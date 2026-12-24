@@ -27,7 +27,7 @@ export const nextView = (v) => { const k = Object.keys(VIEWS); return k[(k.index
 // Position `out` from the mode's rig camera, the player and the chosen view.
 export function applyCamera(out, rig, p, view, mode) {
   const kart = p.k, s = kart || p.b;
-  if (!s) { out.position.copy(rig.position); out.quaternion.copy(rig.quaternion); return; }
+  if (!s) { out.position.copy(rig.position); out.quaternion.copy(rig.quaternion); if (out.fov !== rig.fov) { out.fov = rig.fov; out.updateProjectionMatrix(); } return; }
   const y = s.y || 0;
   let fx = 1, fz = 0;
   if (kart) { fx = Math.cos(kart.yaw); fz = -Math.sin(kart.yaw); } else if (p.camYaw != null) { fx = -Math.sin(p.camYaw); fz = -Math.cos(p.camYaw); }

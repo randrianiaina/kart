@@ -261,3 +261,30 @@ body.playing.multi #camBtn{display:none}
 .gain .up{margin:0;padding:12px 16px;border-radius:var(--r-sm);background:var(--gold);color:var(--ink);font:800 20px/1.2 var(--display)}
 .gain .up span{display:block;margin-top:4px;font:600 15px/1.4 var(--sans)}
 @media (max-width:640px){.lvl{grid-template-columns:auto 1fr;gap:12px}.lvs{grid-column:1/-1;text-align:left;display:flex;gap:8px;align-items:baseline}.lvn{width:48px;height:48px;font-size:27px}}
+
+/* ---------- football and fight ---------- */
+.matchbox{display:flex;flex-direction:column;gap:18px}
+#menu .modes{grid-template-columns:repeat(5,1fr);gap:8px}
+#menu .modes .mode{padding:14px 12px}#menu .modes .mode svg{width:36px;height:36px}#menu .modes .mode b{font-size:18px}#menu .modes .mode span{display:none}
+@media (max-width:700px){#menu .modes{grid-template-columns:1fr 1fr}#menu .modes .mode{flex-direction:row;align-items:center;padding:10px 12px}#menu .modes .mode svg{width:28px;height:28px;flex:none}#menu .modes .mode b{font-size:16px}}
+/* the score or the timer sits at the top centre: the touch pause button moves aside */
+body.shared #touch .tpause{left:auto;right:14px;margin:0;top:74px}
+.fscore{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:stretch;border-radius:14px;overflow:hidden;background:var(--ink-glass);font:700 16px var(--sans);white-space:nowrap}
+.fscore span{display:flex;align-items:center;padding:0 16px;box-shadow:inset 0 -5px 0 var(--c)}
+.fscore b{display:flex;align-items:center;gap:10px;background:var(--paper);color:var(--ink);padding:6px 16px;font:800 28px/1 var(--display)}
+.fscore b i{width:2px;height:20px;background:rgba(20,33,61,.3)}
+.fscore time{display:flex;align-items:center;padding:0 14px;background:var(--gold);color:var(--ink);font:800 18px var(--display)}
+.fradar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);width:160px;padding:5px;border-radius:12px;background:var(--ink-glass);opacity:.78}
+@media (max-height:480px){.fradar{width:112px}.view .goal{bottom:92px}}
+.fradar svg{display:block;width:100%}.fradar .fl{fill:none;stroke:rgba(255,255,255,.45);stroke-width:.35}
+.fpow{position:absolute;left:14px;width:200px;height:14px;border-radius:7px;background:var(--ink-glass);box-shadow:0 0 0 2px var(--c);overflow:hidden}.fpow i{display:block;height:100%;background:var(--c)}
+.view .goal{bottom:150px}
+.fbars{position:absolute;left:14px;right:14px;top:14px;display:grid;grid-template-columns:1fr 1fr;gap:8px 104px}
+.fb{display:flex;flex-direction:column;gap:4px;transition:opacity .3s}.fb.ko{opacity:.45}
+.fbn{display:flex;justify-content:space-between;font:800 18px/1.1 var(--display);text-shadow:0 1px 5px rgba(8,14,30,.9)}.fbn span{color:var(--gold);letter-spacing:.1em}
+.fb.r .fbn{flex-direction:row-reverse}
+.fbh{height:22px;border-radius:6px;background:var(--ink-glass);overflow:hidden;display:flex}.fb.r .fbh,.fb.r .fbp{justify-content:flex-end}
+.fbh i{background:var(--c);transition:width .12s}
+.fbp{height:8px;width:60%;border-radius:4px;background:var(--ink-glass);overflow:hidden;display:flex}.fb.r .fbp{align-self:flex-end}.fbp i{background:var(--mist)}.fbp.full i{background:var(--gold)}
+.ftime{position:absolute;left:50%;top:14px;transform:translateX(-50%);width:84px;padding:9px 0;text-align:center;border-radius:14px;background:var(--paper);color:var(--ink);font:800 34px/1 var(--display)}
+@media (max-width:640px){.fscore{font-size:13px}.fscore span{padding:0 9px}.fscore b{font-size:22px;padding:6px 10px}.fradar{width:130px}.fbars{gap:6px 76px}.ftime{width:62px;font-size:26px}.fbn{font-size:15px}}

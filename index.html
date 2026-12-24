@@ -25,6 +25,8 @@
   <symbol id="i-kart" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 30h30l6-6h-8l-4-6h-8l-3 6H8z"/><circle cx="13" cy="34" r="5"/><circle cx="35" cy="34" r="5"/><path d="M22 18a4 4 0 1 1 8 0"/></symbol>
   <symbol id="i-run" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 42h10v-8h10v-8h10v-8h10"/><circle cx="28" cy="7" r="3"/><path d="M22 20l5-7 5 4 4-2M27 13l-2 8"/></symbol>
   <symbol id="i-map" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12l11-5 14 5 11-5v29l-11 5-14-5-11 5z"/><path d="M17 7v29M31 12v29"/><path d="M22 22l4 4m0-4l-4 4"/></symbol>
+  <symbol id="i-ball" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><circle cx="24" cy="24" r="18"/><path d="M24 16l8 6-3 9H19l-3-9zM24 16V6M32 22l9-4M29 31l5 8M19 31l-5 8M16 22l-9-4"/></symbol>
+  <symbol id="i-fist" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><path d="M12 22v-8a4 4 0 0 1 8 0v6-9a4 4 0 0 1 8 0v9-7a4 4 0 0 1 8 0v13c0 9-5 14-13 14S10 35 10 27a5 5 0 0 1 5-5h9a4 4 0 0 1 0 8h-6"/><path d="M41 8l3-3M43 15h4M38 4V1"/></symbol>
   <symbol id="i-pad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 7h10a5 5 0 0 1 4.8 6.4l-1.2 4A3 3 0 0 1 15.7 18L14 16h-4l-1.7 2a3 3 0 0 1-4.9-.6l-1.2-4A5 5 0 0 1 7 7z"/><path d="M8 10v4M6 12h4"/><circle cx="16" cy="11" r=".6"/><circle cx="18" cy="13" r=".6"/></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></symbol>
@@ -49,12 +51,16 @@
   <section class="screen on" id="menu">
     <div class="title"><h1>Tana<br><span class="rush">Rush</span></h1></div>
     <div class="panel">
-      <p class="lead">Karts, plateformes et aventure dans les rues d’Antananarivo. Seul, à quatre sur le même écran avec des manettes, ou en ligne avec vos amis.</p>
+      <p class="lead">Cinq jeux dans les rues d’Antananarivo, seul ou à quatre sur le même écran avec des manettes. Courses, plateformes et aventure se jouent aussi en ligne.</p>
       <div class="modes" role="radiogroup" aria-label="Jeu">
         <button class="mode on" type="button" role="radio" aria-checked="true" data-mode="kart"><svg><use href="#i-kart"/></svg><b>Course de karts</b><span>Dix-sept circuits de Tana et des communes, objets et dérapages.</span></button>
         <button class="mode" type="button" role="radio" aria-checked="false" data-mode="platform"><svg><use href="#i-run"/></svg><b>Course de plateformes</b><span>Le premier à l’arche d’arrivée gagne.</span></button>
         <button class="mode" type="button" role="radio" aria-checked="false" data-mode="adventure"><svg><use href="#i-map"/></svg><b>Aventure à plusieurs</b><span>Trouvez les 12 fragments, ouvrez le temple.</span></button>
+        <button class="mode" type="button" role="radio" aria-checked="false" data-mode="foot"><svg><use href="#i-ball"/></svg><b>Football</b><span>Matchs à 5, à 7 ou à 11.</span></button>
+        <button class="mode" type="button" role="radio" aria-checked="false" data-mode="fight"><svg><use href="#i-fist"/></svg><b>Baston</b><span>De 2 à 4 combattants, en 2 manches gagnantes.</span></button>
       </div>
+      <p class="shint" id="modeHint"></p>
+      <div class="matchbox" id="matchBox" hidden></div>
       <div class="stylebox" id="trackBox"><p class="slabel">Circuit</p><div class="tracks" id="tracks" role="radiogroup" aria-label="Circuit"></div><p class="shint" id="trackHint"></p></div>
       <div class="stylebox garage"></div>
       <details class="help"><summary>Caméra et vue</summary><div class="cambox"></div></details>
@@ -77,6 +83,8 @@
           <tr><td>Sauter, accélérer</td><td>A ou RT</td><td>Espace</td><td>Entrée</td></tr>
           <tr><td>Courir, déraper, freiner</td><td>B ou LT</td><td>Maj gauche</td><td>Maj droite</td></tr>
           <tr><td>Objet</td><td>X ou RB</td><td>E</td><td>/ ou :</td></tr>
+          <tr><td>Football</td><td colspan="3">A : passe ou change de joueur. X ou E : tir (gardez appuyé) ou tacle. B : sprint.</td></tr>
+          <tr><td>Baston</td><td colspan="3">X ou E : frappe, avec une direction pour le pied ou le balayage. B : parade. A : saut. Jauge pleine : B puis X.</td></tr>
           <tr><td>Pause</td><td>Start</td><td>Échap</td><td>Retour arrière</td></tr>
         </table>
       <p class="shint">Modèle de la GT : « Car Concept » par Eric Chadwick, © 2024 Darmstadt Graphics Group, CC BY 4.0, allégé.</p>

@@ -155,6 +155,7 @@ export function styleObject(root, id) {
       if (st.pixel && m.map) { m.map.magFilter = THREE.NearestFilter; m.map.minFilter = THREE.NearestFilter; m.map.needsUpdate = true; }
       if (st.night) {
         // wet streets: shiny dark surfaces; coloured objects glow a little
+        if (m.userData.bright) { m.color.multiplyScalar(1.5); m.roughness = Math.min(m.roughness, 0.6); continue; } // floodlit: a match must stay readable
         const h = {}; m.color.getHSL(h);
         if (h.s > 0.45 && h.l > 0.3 && h.l < 0.8) { m.emissive.copy(m.color); m.emissiveIntensity = Math.max(m.emissiveIntensity, 0.35); }
         else { m.color.multiplyScalar(0.3); m.roughness = Math.min(m.roughness, 0.35); m.metalness = Math.max(m.metalness, 0.3); }

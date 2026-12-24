@@ -14,9 +14,12 @@ import { VIEWS, SLIDERS, cam as camSet, saveCam, resetCam, nextView, applyCamera
 import Kart from './modes/kart.js';
 import Platform from './modes/platform.js';
 import Adventure from './modes/adventure.js';
+import Foot, { SIZES } from './modes/foot.js';
+import Fight from './modes/fight.js';
 
-const MODES = { kart: Kart, platform: Platform, adventure: Adventure };
-const ICON = { kart: 'i-kart', platform: 'i-run', adventure: 'i-map' };
+const MODES = { kart: Kart, platform: Platform, adventure: Adventure, foot: Foot, fight: Fight };
+const ICON = { kart: 'i-kart', platform: 'i-run', adventure: 'i-map', foot: 'i-ball', fight: 'i-fist' };
+const LOCAL_ONLY = ['foot', 'fight']; // not synchronised between devices yet
 const $ = (id) => document.getElementById(id);
 const input = new Input();
 const canvas = $('c');
@@ -135,7 +138,7 @@ renderCamera();
 $('camBtn').addEventListener('click', (e) => { e.currentTarget.blur(); if (game && !game.attract) game.views.forEach((_, i) => game.cycleView(i)); });
 document.querySelectorAll('#menu .mode').forEach((b) => b.addEventListener('click', () => pickMode(b.dataset.mode)));
 function pickMode(m) {
-  modeId = m;
+  modeId = m; renderMatch(); modeHint();
   document.querySelectorAll('.mode').forEach((b) => { const on = b.dataset.mode === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
   $('botsWrap').hidden = m !== 'kart';
   if ($('trackBox')) $('trackBox').hidden = m !== 'kart';
@@ -143,6 +146,25 @@ function pickMode(m) {
 document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => show('menu')));
 
 /* ---------- local lobby ---------- */
+/* ---------- football and fight options ---------- */
+const match = { size: 5, minutes: 3, versus: false, fighters: 2, diff: 'normal' };
+try { const m = JSON.parse(localStorage.getItem('tr-match') || '{}'); if (SIZES[m.size]) match.size = +m.size; if ([2, 3, 5].includes(m.minutes)) match.minutes = m.minutes; if ([2, 3, 4].includes(m.fighters)) match.fighters = m.fighters; if (Prog.DIFFS[m.diff]) match.diff = m.diff; match.versus = !!m.versus; } catch (e) {}
+function modeHint() { $('modeHint').textContent = document.querySelector(`#menu [data-mode=${modeId}] span`).textContent; }
+modeHint();
+function renderMatch() {
+  const el = $('matchBox'); el.hidden = !LOCAL_ONLY.includes(modeId); if (el.hidden) { el.innerHTML = ''; return; }
+  const box = (label, key, list) => `<div class="stylebox"><p class="slabel">${label}</p><div class="styles" role="radiogroup" aria-label="${label}">${list.map(([v, n]) => `<button type="button" role="radio" aria-checked="${v === match[key]}" class="${v === match[key] ? 'on' : ''}" data-m="${key}" data-v="${v}">${n}</button>`).join('')}</div></div>`;
+  const diff = box('Difficulté de l’ordinateur', 'diff', Object.entries(Prog.DIFFS).map(([k, d]) => [k, d.name]));
+  el.innerHTML = modeId === 'foot'
+    ? box('Format', 'size', Object.entries(SIZES).map(([k, s]) => [+k, s.name])) + box('Durée du match', 'minutes', [[2, '2 minutes'], [3, '3 minutes'], [5, '5 minutes']]) + box('À plusieurs sur cet écran', 'versus', [[false, 'Dans la même équipe'], [true, 'Les uns contre les autres']]) + diff
+    : box('Combattants', 'fighters', [[2, 'Duel'], [3, 'À 3'], [4, 'À 4']]) + diff + '<p class="shint">L’ordinateur complète les places libres. Le premier à gagner 2 manches l’emporte.</p>';
+  el.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.m, v = b.dataset.v; match[k] = k === 'diff' ? v : k === 'versus' ? v === 'true' : +v;
+    try { localStorage.setItem('tr-match', JSON.stringify(match)); } catch (e) {}
+    renderMatch(); const f = el.querySelector(`[data-m="${k}"].on`); if (f) f.focus({ preventScroll: true });
+  }));
+}
+
 /* ---------- solo ---------- */
 function setColor(c) { myColor = c; try { localStorage.setItem('tr-color', c); } catch (e) {} if (game && game.attract) { game.dispose(); game = null; startAttract(); } }
 function refreshSolo() { renderSolo({ track: trackId, veh: myVeh, drive: driveId, color: myColor, pickTrack: (t) => pickTrack(t, true), pickColor: setColor, refresh: refreshSolo }); }
@@ -154,7 +176,7 @@ function startSolo(kind) {
   lastSolo = kind;
   const seed = (Math.random() * 1e9) | 0;
   const me = (veh) => [{ id: 'L0', name: myName || 'Vous', color: myColor, dev: 'any', local: true, ...photoFields({ ...myPhotos, veh }) }];
-  if (kind === 'free') return startGame({ mode: modeId, track: trackId, drive: driveId, seed, players: me(myVeh), solo: { kind } });
+  if (kind === 'free') return startGame({ mode: modeId, track: trackId, drive: driveId, seed, players: me(myVeh), solo: { kind, diff: LOCAL_ONLY.includes(modeId) ? match.diff : undefined }, opt: { ...match, versus: false } });
   if (kind === 'cup') {
     if (!Prog.P.cup) Prog.startCup(solo.cup, solo.diff, driveId, myVeh);
     const C = Prog.P.cup;
@@ -187,11 +209,12 @@ $('startLocal').addEventListener('click', () => startLocal());
 function startLocal() {
   if (!localSlots.length) return;
   const players = localSlots.map((s, i) => ({ id: 'L' + i, name: s.name, color: s.color, dev: s.dev, local: true, ...photoFields(s) }));
-  startGame({ mode: modeId, track: trackId, drive: driveId, seed: (Math.random() * 1e9) | 0, players, bots: modeId === 'kart' && $('bots').checked });
+  startGame({ mode: modeId, track: trackId, drive: driveId, seed: (Math.random() * 1e9) | 0, players, bots: modeId === 'kart' && $('bots').checked, opt: { ...match } });
 }
 
 /* ---------- online ---------- */
 $('goOnline').addEventListener('click', () => {
+  if (LOCAL_ONLY.includes(modeId)) { toast(MODES[modeId].title + ' : pas encore en ligne', 'Jouez en solo ou à plusieurs sur cet écran. La course, les plateformes et l’aventure se jouent en ligne.', 4500); return; }
   if (!navigator.onLine) { toast('Pas de connexion', 'Le jeu en ligne a besoin d’Internet. Jouez sur cet écran, avec manettes ou contre l’ordinateur.', 4000); return; } $('name').value = myName; renderSwatches(); renderMyPhotos(); $('netErr').textContent = ''; show('online'); });
 function renderMyPhotos() { $('myFace').classList.toggle('has', !!myPhotos.face); $('myCar').classList.toggle('has', !!myPhotos.car); $('myFace').querySelector('span').textContent = myPhotos.face ? 'Visage ajouté' : 'Mon visage'; $('myCar').querySelector('span').textContent = myPhotos.car ? 'Voiture ajoutée' : 'Ma voiture'; }
 $('myFace').addEventListener('click', async () => { if (await takePhoto(myPhotos, 'face')) { savePhotos(); renderMyPhotos(); } });
@@ -241,7 +264,7 @@ function enterRoom() {
 }
 function renderRoom() {
   $('roster').innerHTML = roster.map((p) => `<li><span class="av" style="--c:${hex(p.carTone ?? p.color)}">${p.face ? `<img src="${p.face}" alt="">` : esc(p.name.slice(0, 1).toUpperCase())}</span>${esc(p.name)}${p.id === 'host' ? ' <em>hôte</em>' : ''}</li>`).join('') || '<li>Connexion à l’hôte…</li>';
-  $('roomModes').innerHTML = Object.entries(MODES).map(([k, M]) => `<button class="mode ${k === modeId ? 'on' : ''}" type="button" role="radio" aria-checked="${k === modeId}" data-mode="${k}" ${net && net.host ? '' : 'disabled'}><svg><use href="#${ICON[k]}"/></svg><b>${M.title}</b></button>`).join('');
+  $('roomModes').innerHTML = Object.entries(MODES).filter(([k]) => !LOCAL_ONLY.includes(k)).map(([k, M]) => `<button class="mode ${k === modeId ? 'on' : ''}" type="button" role="radio" aria-checked="${k === modeId}" data-mode="${k}" ${net && net.host ? '' : 'disabled'}><svg><use href="#${ICON[k]}"/></svg><b>${M.title}</b></button>`).join('');
   $('roomModes').querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => { pickMode(b.dataset.mode); broadcastLobby(); renderRoom(); }));
   trackChips($('roomTracks'), net && net.host); $('roomTracks').hidden = modeId !== 'kart';
   renderGarage();
@@ -330,10 +353,13 @@ class Game {
       veh: cfg.attract ? [myVeh, 'formula', 'taxi', 'buggy'][i] : vehicleId(cfg.players[0] && cfg.players[0].veh) }); }
     this.attract = !!cfg.attract;
     this.views = this.players.filter((p) => p.local && !p.bot);
+    this.shared = !!MODES[cfg.mode].shared; // one camera for everybody
+    this.screens = this.shared ? this.views.slice(0, 1) : this.views;
     this.clock = cfg.attract ? 1 : -3.6; // seconds since the start signal
     this.lit = 0;
     this.lastSend = 0; this.done = false; this.paused = false;
     this.ctx = {
+      opt: cfg.opt || {}, diffId: (this.solo && this.solo.diff) || (cfg.opt && cfg.opt.diff) || 'normal',
       solo: !!this.solo, diff: this.solo ? Prog.DIFFS[this.solo.diff] : null, trial: !!this.solo && this.solo.kind === 'trial',
       goals: this.solo && this.solo.kind === 'trial' ? (Prog.targets(this.track, this.drive, vehicleId(cfg.players[0].veh)) || []).map((g, i) => [Prog.MEDALS[3 - i], g]) : null,
       renderer, sfx, seed: this.seed, track: this.track, drive: this.drive, isHost: this.isHost, online: this.online,
@@ -347,22 +373,23 @@ class Game {
     // against the computer, a solo player starts from the back of the grid
     const last = this.solo && cfg.bots ? this.players.length - 1 : 0;
     this.players.forEach((p, i) => this.mode.spawn(p, last ? last - i : i));
+    if (this.mode.begin) this.mode.begin();
     if (this.ctx.trial) { const g = Prog.ghostOf(this.track, this.drive, vehicleId(cfg.players[0].veh)); if (g && Array.isArray(g.d) && g.d.length > 8) this.mode.setGhost(g); }
     this.style = effStyle();
     applyStyle(this.mode.scene, renderer, this.style);
     this.ratio = pixelRatioFor(this.style, BASE_RATIO); this.maxRatio = this.ratio; this.perf = { t: 0, n: 0 };
     renderer.setPixelRatio(this.ratio); canvas.classList.toggle('pixel', !!STYLES[this.style].pixel);
-    this.cams = (this.attract ? [null] : this.views).map(() => new THREE.PerspectiveCamera(65, 1, 0.1, 900));
+    this.cams = (this.attract ? [null] : this.screens).map(() => new THREE.PerspectiveCamera(65, 1, 0.1, 900));
     this.camFollow = 0; this.camT = 0;
     // the mode drives a hidden rig per view; the drawn camera applies the chosen view to it
     this.rigs = this.cams.map(() => new THREE.PerspectiveCamera(65, 1, 0.1, 900));
     this.viewIds = this.cams.map(() => camSet.view);
-    document.body.classList.toggle('multi', this.views.length > 1);
+    document.body.classList.toggle('shared', this.shared); document.body.classList.toggle('multi', this.views.length > 1 || this.shared);
     this.layout();
     this.onResize = () => this.layout(); addEventListener('resize', this.onResize);
     this.last = performance.now(); this.acc = 0;
     this.raf = requestAnimationFrame((t) => this.loop(t));
-    renderer.shadowMap.enabled = !MOBILE && this.views.length <= 2;
+    renderer.shadowMap.enabled = !MOBILE && this.screens.length <= 2;
     if (this.solo && this.solo.kind === 'cup') toast(Prog.CUPS[this.solo.cup].name, `Course ${Prog.P.cup.i + 1} sur ${Prog.CUPS[this.solo.cup].tracks.length} : ${TRACKS[this.track].name}`, 3200);
     else if (this.ctx.trial) toast('Contre-la-montre', this.mode.ghost ? 'Battez votre record, rejoué par la voiture transparente.' : 'Trois tours, seul en piste.', 3200);
     else if (!this.attract) toast(MODES[cfg.mode].title, MODES[cfg.mode].goal, 3200);
@@ -397,7 +424,7 @@ class Game {
     if (this.comp) { this.comp.setPixelRatio(r); this.comp.setSize(innerWidth, innerHeight); }
   }
   layout() {
-    const W = innerWidth, H = innerHeight, n = this.attract ? 1 : this.views.length;
+    const W = innerWidth, H = innerHeight, n = this.attract ? 1 : this.screens.length;
     renderer.setSize(W, H, false);
     let rects;
     if (n <= 1) rects = [[0, 0, W, H]];
@@ -417,11 +444,12 @@ class Game {
     this.adapt(t);
     // game clock: advances with frames (paused when the game is paused locally)
     if (this.started && !(this.paused && !this.online)) this.clock += dt; this.started = true;
-    if (!this.attract) this.views.forEach((p, i) => { if (input.pressed(p.dev, 'view')) this.cycleView(i); });
+    if (!this.attract && !this.shared) this.views.forEach((p, i) => { if (input.pressed(p.dev, 'view')) this.cycleView(i); });
     // pause / start buttons
     if (!this.attract) for (const p of this.views) if (input.pressed(p.dev, 'start')) { this.togglePause(); break; }
     const step = 1 / 60;
-    this.acc += dt;
+    // a paused game stands still, computer players included (online, the others keep playing)
+    if (!(this.paused && !this.online)) this.acc += dt;
     let n = 0;
     while (this.acc >= step && n < 4) {
       if (this.mode.step) this.mode.step(step);
@@ -434,7 +462,7 @@ class Game {
       this.acc -= step; n++;
     }
     if (n >= 4) this.acc = 0;
-    this.mode.frame(dt, t / 1000, this.players);
+    this.mode.frame(this.paused && !this.online ? 0 : dt, t / 1000, this.players);
     // network: send my players (and bots/enemies when hosting) 20 times a second
     if (this.online && t - this.lastSend > 50) {
       this.lastSend = t;
@@ -462,7 +490,7 @@ class Game {
     }
     if (this.views[0] && this.views[0].k) { const k = this.views[0].k; sfx.engine(k.rpm * 45); }
     // render each local viewport
-    this.views.forEach((p, i) => {
+    this.screens.forEach((p, i) => {
       const [x, y, w, h] = this.rects[i], cam = this.cams[i];
       const rig = this.rigs[i]; this.mode.camera(p, rig, dt);
       applyCamera(cam, rig, p, this.viewIds[i], this.mode);
@@ -531,6 +559,7 @@ class Game {
   reward(res) {
     if (this.views.length !== 1) return null;
     const p = this.views[0], k = p.k, i = res.rows.findIndex((r) => r.id === p.id);
+    if (this.mode.outcome) return Prog.record({ mode: this.modeId, kind: 'free', diff: this.ctx.diffId, ...this.mode.outcome(p) });
     const finished = this.modeId === 'adventure' ? !!this.mode.won : (k ? k.ft : p.ft) != null;
     const race = this.modeId !== 'adventure';
     const r = { mode: this.modeId, kind: this.solo ? this.solo.kind : 'free', track: this.track, drive: this.drive, veh: k && k.veh, diff: this.solo && this.solo.diff, place: race && i >= 0 ? i + 1 : null, of: race ? res.rows.length : 1, finished, time: k && k.ft, st: k && k.st };
