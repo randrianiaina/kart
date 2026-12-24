@@ -150,7 +150,7 @@ export default class Kart {
   /* ---------- players ---------- */
   spawn(p, i) {
     const s = (N - 8 - Math.floor(i / 2) * 9) % N, off = (i % 2 ? -1 : 1) * 3.4, P = this.P[s], n = this.Nn[s];
-    const mesh = makeKart(p.color); this.scene.add(mesh);
+    const mesh = makeKart(p.color, { face: p.face, tone: p.tone, car: p.car, carTone: p.carTone }); this.scene.add(mesh);
     enableShadows(mesh);
     const tag = makeTag(p.name, p.color); tag.position.y = 2.6; mesh.add(tag);
     p.k = { x: P.x + n.x * off, z: P.z + n.z * off, yaw: Math.atan2(-this.T[s].z, this.T[s].x), speed: 0, s, lap: 0, ft: null, spin: 0, boost: 0, drift: 0, dSide: 0, item: null, itemHeld: false, prog: s - N, wheel: 0, botMax: 33 + this.r() * 5, botLane: (this.r() - 0.5) * 6, botItemT: 2 + this.r() * 4 };

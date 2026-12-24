@@ -95,7 +95,7 @@ export default class Platform {
   spawn(p, i) {
     const [sx, sz] = this.spawnPts[i % this.spawnPts.length];
     p.b = newBody(sx, 0.05, sz); p.b.face = 0; p.cp = 0; p.ft = null; p.fell = 0;
-    p.mesh = makeCharacter(p.color); this.scene.add(p.mesh); enableShadows(p.mesh);
+    p.mesh = makeCharacter(p.color, { face: p.face, tone: p.tone }); this.scene.add(p.mesh); enableShadows(p.mesh);
     const tag = makeTag(p.name, p.color); tag.position.y = 2.3; p.mesh.add(tag); p.tag = tag;
   }
   remove(p) { if (p.mesh) this.scene.remove(p.mesh); }
