@@ -2,6 +2,7 @@
 // of an already built scene, so every game mode gets every style for free.
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import * as THREE from 'three';
+import { goldenHour } from './ultra.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -24,7 +25,7 @@ export const STYLES = {
   cyberpunk: { name: 'Cyberpunk', hint: 'Nuit de néons et reflets mouillés.', night: true, hdri: 'night', hdriLevel: 0.6, bloom: [0.85, 0.45, 0.72], sky: 0x0b0820, fog: 0.009, sat: 1.25 },
   voxel: { name: 'Cubes', hint: 'Rendu pixelisé à gros blocs.', pixel: 0.28, flat: true, toon: 6, lowpoly: true, sat: 1.15 },
   racing: { name: 'Course réaliste', hint: 'Soleil de fin de journée, reflets et éclat sur la carrosserie.', bloom: [0.35, 0.4, 0.85], sun: 3.4, warm: true, shadow: 4096, smaa: true, hdri: 'sunset', photoSky: 0xd9b48f },
-  ultra: { name: 'Ultra réaliste', hint: 'Occlusion ambiante, éclat et ombres fines. Demande une carte graphique récente.', bloom: [0.3, 0.4, 0.88], ao: true, sun: 3.2, warm: true, shadow: 4096, smaa: true, ratio: 2, hdri: 'sky', photoSky: 0xc7d6e2 },
+  ultra: { name: 'Ultra réaliste', hint: 'Heure dorée, rues pavées, maisons à balcons et lanternes, avec son propre affichage. Demande une carte graphique récente.', bloom: [0.34, 0.55, 0.86], ao: true, warm: true, golden: true, shadow: 4096, smaa: true, ratio: 1.5 },
 };
 
 /* ---------- automatic choice ---------- */
@@ -38,7 +39,7 @@ export function autoStyle(renderer, mobile) {
   const weak = /swiftshader|llvmpipe|software|mali-[gt]?[0-7]\d?\b|adreno \(tm\) [1-5]\d\d|powervr|intel\(r\) hd graphics [2-5]/i.test(gpu);
   const strong = /nvidia|geforce|rtx|radeon rx|apple m[1-9]|adreno \(tm\) [7-9]\d\d/i.test(gpu);
   // always a realistic look; slow devices keep up thanks to the dynamic resolution
-  autoPick = !mobile && !weak && strong && cores >= 8 ? 'racing' : 'realistic';
+  autoPick = !mobile && !weak && strong && cores >= 8 ? 'ultra' : 'realistic';
   return autoPick;
 }
 export const resolveStyle = (id, renderer, mobile) => (id === 'auto' || !STYLES[id] ? autoStyle(renderer, mobile) : id);
@@ -94,7 +95,7 @@ function lowGeo(g) {
 
 export function applyStyle(scene, renderer, id) {
   const st = STYLES[id] || STYLES.realistic;
-  scene.userData.style = id;
+  scene.userData.style = id; scene.userData.renderer = renderer;
   const sun = scene.userData.sun;
   // sky, fog and light
   if (st.sky) { scene.background = new THREE.Color(st.sky); scene.fog.color.set(st.sky); }
@@ -111,6 +112,7 @@ export function applyStyle(scene, renderer, id) {
     }
     if (st.night && (o.userData.sky || o.userData.cloud)) o.visible = false; // no sun or clouds at night
   });
+  if (st.golden) goldenHour(scene, renderer, scene.userData.moodId);
   if (st.night) scene.environmentIntensity = 0.25;
   styleObject(scene, id);
   // cyberpunk: a few coloured lights that follow the action
@@ -119,7 +121,7 @@ export function applyStyle(scene, renderer, id) {
     [[0xff3cac, -8], [0x2de2e6, 8]].forEach(([c, x]) => { const l = new THREE.PointLight(c, 28, 36, 1.6); l.position.set(x, 6, 0); g.add(l); });
     scene.add(g); scene.userData.neon = g;
   }
-  renderer.toneMappingExposure = st.photoSky ? 0.9 : 0.92;
+  renderer.toneMappingExposure = st.golden ? 1.08 : st.photoSky ? 0.9 : 0.92;
   // real sky light and reflections; the two most realistic styles also show the photo sky
   if (st.hdri) loadSky(renderer, st.hdri).then(({ raw, env }) => {
     if (scene.userData.style !== id) return;
@@ -172,24 +174,27 @@ export function followStyle(scene, x, y, z) { const g = scene.userData.neon; if 
 
 // last touch: blur that grows with speed towards the edges, soft vignette, a little contrast
 const FINAL = {
-  uniforms: { tDiffuse: { value: null }, uBlur: { value: 0 }, uGrade: { value: 1 } },
+  uniforms: { tDiffuse: { value: null }, uBlur: { value: 0 }, uGrade: { value: 1 }, uWarm: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uBlur,uGrade; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uBlur,uGrade,uWarm; varying vec2 vUv;
 void main(){ vec2 d=vUv-vec2(.5,.52); float r=length(d*vec2(1.,.8)); vec3 c=texture2D(tDiffuse,vUv).rgb; float k=uBlur*smoothstep(.2,.75,r);
  if(k>.001){ float w=1.; for(int i=1;i<8;i++){ float f=float(i)/8.; c+=texture2D(tDiffuse,vUv-d*k*f).rgb; w+=1.; } c/=w; }
- c=mix(c,c*c*(3.-2.*c),.22*uGrade); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,1.+.1*uGrade); c*=1.-.34*smoothstep(.42,.9,r)*uGrade; gl_FragColor=vec4(c,1.); }`,
+ c=mix(c,c*c*(3.-2.*c),(.22-.16*uWarm)*uGrade); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,1.+.1*uGrade-.26*uWarm); c=mix(c,mix(c*vec3(1.,.88,.8)+vec3(.024,.014,.01),c*vec3(1.05,1.,.9),smoothstep(.0,.55,l)),uWarm); c*=1.-.34*smoothstep(.42,.9,r)*uGrade; c*=1.-uWarm*.3*(smoothstep(.3,-.05,vUv.y)+.6*smoothstep(.86,1.05,vUv.y)); gl_FragColor=vec4(c,1.); }`,
 };
 // Post-processing chain for a single full-screen view (bloom, ambient occlusion, anti-aliasing).
 export function makeComposer(renderer, scene, camera, id, w, h) {
   const st = STYLES[id] || STYLES.realistic;
   if (!st.bloom && !st.ao && !st.smaa) return null;
-  const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: st.ao ? 0 : 4 }));
+  const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: st.ao && !matchMedia('(pointer:coarse)').matches ? 0 : 4 }));
   comp.addPass(new RenderPass(scene, camera));
-  if (st.ao) { const ao = new GTAOPass(scene, camera, w, h); ao.output = GTAOPass.OUTPUT.Default; ao.blendIntensity = 1; comp.addPass(ao); }
+  const ao_ = st.ao && !matchMedia('(pointer:coarse)').matches; // too heavy for phones
+  if (ao_) { const ao = new GTAOPass(scene, camera, w, h); ao.output = GTAOPass.OUTPUT.Default; ao.blendIntensity = st.golden ? 0.8 : 1; comp.addPass(ao);
+    // leaves are cut-out cards: the occlusion pass would shade their invisible corners
+    const hide = ao.overrideVisibility.bind(ao); ao.overrideVisibility = () => { hide(); scene.traverse((o) => { if (o.userData.noAO || o.userData.noCast && o.material && (o.material.transparent || o.material.alphaTest)) { if (!ao._visibilityCache.has(o)) ao._visibilityCache.set(o, o.visible); o.visible = false; } }); }; }
   if (st.bloom) comp.addPass(new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), ...st.bloom));
   comp.addPass(new OutputPass());
-  if (st.smaa && st.ao) comp.addPass(new SMAAPass(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()));
-  if (!st.night && !st.toon && !st.flat) { const f = new ShaderPass(FINAL); comp.addPass(f); comp.final = f.uniforms; }
+  if (st.smaa && ao_) comp.addPass(new SMAAPass(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()));
+  if (!st.night && !st.toon && !st.flat) { const f = new ShaderPass(FINAL); comp.addPass(f); comp.final = f.uniforms; if (st.golden) f.uniforms.uWarm.value = 0.8 * (scene.userData.mood || { warm: 1 }).warm; }
   return comp;
 }
 

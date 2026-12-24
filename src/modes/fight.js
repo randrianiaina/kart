@@ -1,9 +1,10 @@
 // "Baston": a cartoon brawl on the steps of Analakely, two to four fighters, last one standing
 // wins the round. First to two rounds wins.
+import { dressStairs } from '../ultra.js';
 import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeCharacter, makeHouse, makeTree, rng, glow, RoundedBoxGeometry, PLAYER_COLORS } from '../gfx.js';
 
 import { humansReady, SKINS } from '../human.js';
-import { natureReady, plantTrees } from '../nature.js';
+import { natureReady, plantTrees, wind } from '../nature.js';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const EDGE = 10, NEED = 2, ROUND = 60;
 // t0: wind-up, t1: the blow lands until, t2: recovery until (seconds)
@@ -34,6 +35,7 @@ export default class Fight {
     const sc = this.scene, r = this.r;
     const stone = tex.stone(); stone.repeat.set(26, 8);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 26).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: stone, roughness: 0.85 })); floor.position.z = 2; floor.userData.noCast = true; sc.add(floor);
+    if (this.ctx.ultra) { floor.visible = false; this.scene.userData.moodId = 'clear'; this.fans = dressStairs(sc, this.ctx.renderer, r); this.marks(); return; }
     const stair = tex.stone(); stair.repeat.set(10, 0.4);
     const sm = new THREE.MeshStandardMaterial({ map: stair, color: 0xe9dcc6, roughness: 0.9 });
     for (let k = 0; k < 13; k++) { const s = new THREE.Mesh(new THREE.BoxGeometry(17, 0.42 * (k + 1), 1), sm); s.position.set(0, 0.21 * (k + 1), -6 - k); sc.add(s); }
@@ -46,6 +48,11 @@ export default class Fight {
     const cloth = [0xe0483a, 0x2e9e6a, 0xffc93c, 0x3fb6e8];
     for (let i = 0; i < 4; i++) { const x = [-15.5, -20, 15.5, 20][i], g = new THREE.Group(); const roof = new THREE.Mesh(new RoundedBoxGeometry(3.6, 0.14, 2.6, 2, 0.05), new THREE.MeshStandardMaterial({ color: cloth[i], roughness: 0.8 })); roof.position.y = 2.7; roof.rotation.x = 0.16; g.add(roof); const tb = new THREE.Mesh(new RoundedBoxGeometry(3.2, 0.9, 1.5, 2, 0.05), new THREE.MeshStandardMaterial({ color: 0x8a5f3a, roughness: 0.85 })); tb.position.y = 0.45; g.add(tb); for (const [px, pz] of [[-1.6, -1.1], [1.6, -1.1], [-1.6, 1.1], [1.6, 1.1]]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.7, 8), tb.material); p.position.set(px, 1.35, pz); g.add(p); } for (let k = 0; k < 14; k++) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 9), new THREE.MeshStandardMaterial({ color: cloth[(k + i) % 4], roughness: 0.6 })); f.position.set(-1.3 + (k % 7) * 0.43, 1.03, k < 7 ? -0.25 : 0.25); g.add(f); } g.position.set(x, 0, -3.4); sc.add(g); }
     for (const x of [-EDGE - 1, EDGE + 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 3.6, 12), new THREE.MeshStandardMaterial({ color: 0x23262d, metalness: 0.5, roughness: 0.5 })); p.position.set(x, 1.8, -2); sc.add(p); const l = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 14), glow(0xffd98a, 1.5)); l.position.set(x, 3.75, -2); sc.add(l); }
+    this.marks();
+  }
+  // the edges of the ring and the sparks of the blows
+  marks() {
+    const sc = this.scene;
     const line = new THREE.MeshStandardMaterial({ color: 0xffc93c, roughness: 0.7 });
     for (const x of [-EDGE, EDGE]) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 5), line); s.position.set(x, 0.02, 0); sc.add(s); }
     const spark = new THREE.SphereGeometry(0.075, 10, 8).scale(1, 0.38, 0.38);
@@ -55,7 +62,7 @@ export default class Fight {
   add(p, bot) {
     const n = this.all.length, mesh = makeCharacter(p.color, { face: p.face, tone: p.tone ?? undefined, sex: p.sex || (n % 2 ? 'woman' : 'man'), skin: p.skin || SKINS[(n * 2 + 1) % 6], trousers: true, shorts: [0x20242c, 0x2b3a55, 0x3b2f28, 0x2d3a30][n % 4], trim: 0xf2f0ea, gloves: true }); mesh.scale.setScalar(1.75); this.scene.add(mesh); enableShadows(mesh);
     if (!mesh.userData.human) elbows(mesh);
-    const tag = makeTag(p.name, p.color); tag.position.y = 1.62; mesh.add(tag);
+    const tag = makeTag(p.name, p.color); tag.position.y = 1.62; tag.visible = !(this.ctx.ultra && this.count === 2); mesh.add(tag);
     const f = { id: p.id, name: p.name, color: p.color, p, bot, mesh, wins: 0, prev: {}, dealt: 0, wait: 0, plan: {} };
     this.all.push(f); return f;
   }
@@ -173,6 +180,7 @@ export default class Fight {
   }
 
   frame(dt, t) {
+    wind.value = t; if (this.fans) this.fans.userData.u.uT.value = t;
     for (const f of this.all) {
       if (f.mesh.userData.human) { this.person(f, f.mesh, f.mesh.userData.human, dt, t); continue; }
       const g = f.mesh, u = g.userData, m = f.move && MOVES[f.move], w = Math.sin(f.walk * 2.6), mv = Math.min(1, Math.abs(f.vx) / 3), a = 1 - Math.exp(-dt * 26);

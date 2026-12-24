@@ -13,6 +13,7 @@ export const DIFFS = {
 };
 export const POINTS = [10, 7, 5, 3];
 export const CUPS = {
+  villes: { name: 'Coupe des Villes', tracks: ['antsirabe', 'fianarantsoa', 'toamasina'] },
   centre: { name: 'Coupe du Centre', tracks: ['anosy', 'analakely', 'masay'] },
   route: { name: 'Coupe des Grandes routes', tracks: ['rocade', 'bypass', 'iavoloha'] },
   collines: { name: 'Coupe des Collines', tracks: ['ambohimanga', 'alasora', 'ambohimangakely', 'ambohidratrimo'] },

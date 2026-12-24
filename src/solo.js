@@ -25,7 +25,7 @@ export function levelCard() {
     `<small>${next.length ? `Au niveau ${L.level + 1} : ${next.join(', ')}` : `Niveau ${L.level + 1} à atteindre`}</small></div><div class="lvs"><b>${G.starCount()}</b><span>étoiles sur ${G.maxStars()}</span></div></div>`;
 }
 const diffBox = () => `<div class="stylebox"><p class="slabel">Difficulté</p>${chips(Object.entries(G.DIFFS).map(([k, d]) => [k, d.name]), solo.diff, 'diff')}<p class="shint">Une victoire vaut ${G.DIFFS[solo.diff].stars} étoile${G.DIFFS[solo.diff].stars > 1 ? 's' : ''} sur le circuit.</p></div>`;
-const trackBox = (cur, mark) => `<div class="stylebox"><p class="slabel">Circuit</p>${chips(Object.keys(TRACKS).map((t) => [t, `${label(t)} ${mark(t)}`]), cur, 'strack')}<p class="shint">${TRACKS[cur].hint}</p></div>`;
+const trackBox = (cur, mark) => `<div class="stylebox"><p class="slabel">Circuit</p>${chips(Object.keys(TRACKS).map((t) => [t, `<span class="nm">${label(t)} ${mark(t)}</span>`]), cur, 'strack').replace(/data-strack="([\w-]+)"/g, '$& style="--img:url(assets/shots/t-$1.webp)"')}<p class="shint">${TRACKS[cur].hint}</p></div>`;
 
 // h: { track, veh, drive, color, pickTrack, pickColor, garage, start }
 export function renderSolo(h) {

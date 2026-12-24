@@ -187,10 +187,10 @@ export function crowdAtlas(renderer) {
   crowdTex = rt.texture; crowdTex.userData = { keep: true }; return crowdTex;
 }
 // places: [[x, y, z], …]; the cards turn towards the camera around the vertical axis and can cheer
-export function makeCrowd(renderer, places, rnd = Math.random) {
+export function makeCrowd(renderer, places, rnd = Math.random, calm = false) {
   const g = new THREE.PlaneGeometry(0.95, 1.9); g.translate(0, 0.95, 0); const n = places.length, a = new Float32Array(n * 3);
   const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ map: crowdAtlas(renderer), alphaTest: 0.45, roughness: 0.95 }), n), M = new THREE.Matrix4();
-  places.forEach(([x, y, z], i) => { const s = 0.9 + rnd() * 0.14; M.makeScale(s, s, s).setPosition(x, y, z); m.setMatrixAt(i, M); a[i * 3] = Math.floor(rnd() * 12); a[i * 3 + 1] = rnd() * 6.28; a[i * 3 + 2] = rnd(); });
+  places.forEach(([x, y, z], i) => { const s = 0.9 + rnd() * 0.14; M.makeScale(s, s, s).setPosition(x, y, z); m.setMatrixAt(i, M); a[i * 3] = calm ? [2, 3, 6, 7, 10, 11][Math.floor(rnd() * 6)] : Math.floor(rnd() * 12); a[i * 3 + 1] = rnd() * 6.28; a[i * 3 + 2] = rnd(); });
   g.setAttribute('aWho', new THREE.InstancedBufferAttribute(a, 3));
   const u = { uT: { value: 0 }, uJoy: { value: 0.12 } }; m.userData.u = u; m.userData.noCast = true; m.material.userData.bright = true;
   m.material.onBeforeCompile = (s) => {

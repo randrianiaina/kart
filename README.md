@@ -2,7 +2,7 @@
 
 Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes dans un décor d'Antananarivo :
 
-- **Course de karts** : 3 à 6 tours selon la longueur sur 13 circuits (Lac Anosy, Analakely, Rizières d'Ivato, Ambohimanga, Rocade d'Iarivo, Marais Masay, Bypass, Iavoloha, Ambohijanaka, Alasora, Ambohimangakely, Betsizaraina, Ambohidratrimo), boîtes d'objets (turbo, akondro, voanio), plaques de turbo, dérapages et mini-turbos, karts pilotés par l'ordinateur.
+- **Course de karts** : 3 à 6 tours selon la longueur sur 22 circuits (Antsirabe, Fianarantsoa, Toamasina, Lac Anosy, Analakely, Rizières d'Ivato, Ambohimanga, Rocade d'Iarivo, Marais Masay, Bypass, Iavoloha, Ambohijanaka, Alasora, Ambohimangakely, Betsizaraina, Ambohidratrimo), boîtes d'objets (turbo, akondro, voanio), plaques de turbo, dérapages et mini-turbos, karts pilotés par l'ordinateur.
 - **Course de plateformes** : parcours de plateformes au-dessus de la ville (sauts, double saut, plateformes mobiles, ressorts, points de contrôle). Le premier à l'arrivée gagne.
 - **Aventure en coopération** : sur une île, retrouvez ensemble les 12 fragments puis entrez dans le temple. Attention aux bugs : on les écrase en sautant dessus.
 
@@ -36,6 +36,15 @@ Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes
 | Objet / action | X ou RB | E | / ou : |
 | Caméra (aventure) | Stick droit | J / L | — |
 | Pause | Start | Échap | Retour arrière |
+
+## Style « Ultra réaliste »
+
+Heure dorée, rues pavées, maisons à balcons, jacarandas, lanternes et collines habitées, avec ses propres écrans : menu en images, affichage en jeu brun et ambre, commandes de l'appareil utilisé en bas de l'écran.
+
+- `src/ultra.js` : ciel, textures et décor, construits par le code ; `src/court.js` : terrain à 3 contre 3 de Toamasina, où les murs renvoient le ballon.
+- `src/hud.js` et `ultra.css` : affichage et écrans de ce style. Les autres styles gardent `style.css`.
+- `assets/shots/` : images du menu, prises dans le jeu.
+- `assets/fonts/` : Rubik, Nunito et JetBrains Mono (SIL Open Font License).
 
 ## Lancer en local
 

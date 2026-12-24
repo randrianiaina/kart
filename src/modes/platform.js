@@ -1,4 +1,5 @@
 // Platform race: a course of floating platforms over the city. First to the finish arch wins.
+import { dressValley, blockMaterials } from '../ultra.js';
 import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeCharacter, animateCharacter, makeHouse, makeLabel, rng, glow, COLORS, RoundedBoxGeometry } from '../gfx.js';
 import { newBody, stepBody } from '../char.js';
 
@@ -19,7 +20,7 @@ export default class Platform {
 
   build() {
     const r = this.r, sc = this.scene;
-    const mats = [0x4fd8e8, 0xc9ef62, 0xff8a96, 0xffc857].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, metalness: 0.1 }));
+    const mats = this.ctx.ultra ? blockMaterials() : [0x4fd8e8, 0xc9ef62, 0xff8a96, 0xffc857].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, metalness: 0.1 }));
     const topM = new THREE.MeshStandardMaterial({ map: (() => { const t = tex.stone(); t.repeat.set(2, 2); return t; })(), roughness: 0.8 });
     const add = (x, y, z, w, d, h = 1.2, kind = 'static', extra = {}) => {
       const g = new THREE.Group();
@@ -76,6 +77,7 @@ export default class Platform {
     const lab = makeLabel('ARRIVÉE', 9); lab.position.set(-0.32, 7, 0); lab.rotation.y = -Math.PI / 2; arch.add(lab);
     arch.position.set(this.finish.x, y, z); sc.add(arch);
     this.length = this.finish.x;
+    if (this.ctx.ultra) { this.scene.userData.moodId = 'clear'; dressValley(sc, this.length, -40); return; }
     // city far below and around
     const grass = tex.grass(); grass.repeat.set(grass.userData.photo ? 170 : 60, grass.userData.photo ? 100 : 60);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 800).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95 })); ground.position.set(220, -40, 0); ground.userData.noCast = true; sc.add(ground);

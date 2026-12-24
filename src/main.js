@@ -16,6 +16,8 @@ import { VIEWS, SLIDERS, cam as camSet, saveCam, resetCam, nextView, applyCamera
 import Kart from './modes/kart.js';
 import Platform from './modes/platform.js';
 import Adventure from './modes/adventure.js';
+import { setUltra } from './ultra.js';
+import { HUD } from './hud.js';
 import Foot, { SIZES } from './modes/foot.js';
 import Fight from './modes/fight.js';
 
@@ -33,6 +35,7 @@ let modeId = 'kart';
 let styleId = 'auto', trackId = 'anosy', myVeh = 'kart', driveId = 'arcade';
 try { const s = localStorage.getItem('tr-style'), t = localStorage.getItem('tr-track'); if (STYLES[s]) styleId = s; if (TRACKS[t]) trackId = t; myVeh = vehicleId(localStorage.getItem('tr-veh')); driveId = localStorage.getItem('tr-drive') === 'sim' ? 'sim' : 'arcade'; } catch (e) {}
 const effStyle = () => resolveStyle(styleId, renderer, MOBILE);
+const skinScreens = () => { document.body.classList.toggle('ultra', effStyle() === 'ultra'); document.querySelector('meta[name=theme-color]').content = effStyle() === 'ultra' ? '#241614' : '#14213d'; };
 const BASE_RATIO = renderer ? renderer.getPixelRatio() : 1;
 let screen = 'menu';
 let game = null;          // running game
@@ -74,6 +77,7 @@ input.onPads = () => { padsLine(); if (screen === 'local') renderSlots(); };
 padsLine();
 
 function renderStyles() {
+  skinScreens();
   $('styles').innerHTML = Object.entries(STYLES).map(([k, s]) => `<button type="button" role="radio" aria-checked="${k === styleId}" class="${k === styleId ? 'on' : ''}" data-style="${k}">${s.name}</button>`).join('');
   $('styleHint').textContent = styleId === 'auto' ? `${STYLES[effStyle()].name}, choisi pour cet appareil. La résolution s’ajuste aussi pour rester fluide.` : STYLES[styleId].hint;
   $('styles').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
@@ -142,9 +146,11 @@ document.querySelectorAll('#menu .mode').forEach((b) => b.addEventListener('clic
 function pickMode(m) {
   modeId = m; renderMatch(); modeHint();
   document.querySelectorAll('.mode').forEach((b) => { const on = b.dataset.mode === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+  const mc = document.querySelector('.ultra #menu .modes .mode.on'); if (mc && innerWidth <= 860) mc.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   $('botsWrap').hidden = m !== 'kart';
   if ($('trackBox')) $('trackBox').hidden = m !== 'kart';
 }
+$('helpBtn').addEventListener('click', (e) => { const o = $('menuFoot').classList.toggle('open'); $('helpBox').open = o; e.currentTarget.setAttribute('aria-expanded', o); });
 document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => show('menu')));
 
 /* ---------- local lobby ---------- */
@@ -382,8 +388,13 @@ class Game {
       running: () => this.clock >= 0 && !this.done,
       emit: (ev) => this.emit(ev),
       toast, rumble: (p, s, ms) => p && p.dev && input.rumble(p.dev, s, ms),
+      // what the player holds, for the controls shown on screen
+      device: (p) => (p.dev === 'kb2' ? 'kb2' : p.dev === 'kb1' ? 'kb1' : p.dev === 'touch' || (MOBILE && !input.pads().length) ? 'touch' : (p.dev || '').startsWith('gp') || input.pads().length ? 'pad' : 'kb1'),
+      fps: () => this.fps || 0,
       restyle: (o) => styleObject(o, this.style),
     };
+    this.ctx.ultra = effStyle() === 'ultra'; setUltra(this.ctx.ultra);
+    document.body.dataset.mode = cfg.mode;
     this.mode = new MODES[cfg.mode](this.ctx);
     // against the computer, a solo player starts from the back of the grid
     const last = this.solo && cfg.bots ? this.players.length - 1 : 0;
@@ -397,6 +408,8 @@ class Game {
     this.cams = (this.attract ? [null] : this.screens).map(() => new THREE.PerspectiveCamera(65, 1, 0.1, 900));
     this.camFollow = 0; this.camT = 0;
     // the mode drives a hidden rig per view; the drawn camera applies the chosen view to it
+    // behind the menu the race is already under way, away from the start gantry
+    if (this.attract) for (let i = 0; i < 420; i++) for (const p of this.players) this.mode.local(p, null, 1 / 60);
     this.rigs = this.cams.map(() => new THREE.PerspectiveCamera(65, 1, 0.1, 900));
     this.viewIds = this.cams.map(() => camSet.view);
     document.body.classList.toggle('shared', this.shared); document.body.classList.toggle('multi', this.views.length > 1 || this.shared);
@@ -430,7 +443,7 @@ class Game {
     if (!P.t0) { P.t0 = t; P.n = 0; return; }
     P.n++;
     if (t - P.t0 < 2000) return;
-    const fps = (P.n * 1000) / (t - P.t0); P.t0 = t; P.n = 0;
+    const fps = (P.n * 1000) / (t - P.t0); P.t0 = t; P.n = 0; this.fps = Math.round(fps);
     if (STYLES[this.style].pixel || document.hidden) return;
     let r = this.ratio;
     if (fps < 40) r = Math.max(0.5, r * 0.82); else if (fps > 57) r = Math.min(this.maxRatio, r * 1.1);
@@ -494,10 +507,10 @@ class Game {
     if (this.attract) { // cinematic chase camera that hops between the computer drivers
       this.camT += dt; if (this.camT > 9) { this.camT = 0; this.camFollow = (this.camFollow + 1) % this.players.length; }
       const p = this.players[this.camFollow], cam = this.cams[0], k = p.k, a = 1 - Math.exp(-dt * 2.5);
-      const fx = Math.cos(k.yaw), fz = -Math.sin(k.yaw), side = Math.sin(this.camT * 0.35) * 9;
-      const tx = k.x - fx * 13 - fz * side, tz = k.z - fz * 13 + fx * side;
-      cam.position.x += (tx - cam.position.x) * a; cam.position.y += (7.5 + (k.y || 0) - cam.position.y) * a; cam.position.z += (tz - cam.position.z) * a;
-      if (Math.abs(cam.position.y - 7.5 - (k.y || 0)) > 25 || Math.hypot(cam.position.x - tx, cam.position.z - tz) > 80) cam.position.set(tx, 7.5 + (k.y || 0), tz); // first frame or a jump between drivers
+      const fx = Math.cos(k.yaw), fz = -Math.sin(k.yaw), U = this.ctx.ultra, side = Math.sin(this.camT * 0.35) * (U ? 3 : 9), back = U ? 8.5 : 13, up = U ? 2.7 : 7.5;
+      const tx = k.x - fx * back - fz * side, tz = k.z - fz * back + fx * side;
+      cam.position.x += (tx - cam.position.x) * a; cam.position.y += (up + (k.y || 0) - cam.position.y) * a; cam.position.z += (tz - cam.position.z) * a;
+      if (Math.abs(cam.position.y - up - (k.y || 0)) > 25 || Math.hypot(cam.position.x - tx, cam.position.z - tz) > 80) cam.position.set(tx, up + (k.y || 0), tz); // first frame or a jump between drivers
       cam.lookAt(k.x + fx * 6, 1 + (k.y || 0), k.z + fz * 6); followSun(this.mode.scene, k.x, k.y || 0, k.z);
       followStyle(this.mode.scene, k.x, 0, k.z); this.draw(cam, 0, 0, innerWidth, H);
       if (this.players.every((q) => q.k && q.k.ft != null)) { this.dispose(); game = null; startAttract(); }
@@ -506,7 +519,7 @@ class Game {
     if (this.views[0] && this.views[0].k) {
       const p0 = this.views[0], k = p0.k, quiet = this.paused && !this.online;
       if (quiet) sfx.silence(); else sfx.drive({ rpm: k.rpm, gas: k.gas || 0, speed: k.speed, skid: k.skid || 0, off: Math.abs(k.lat || 0) > 8.4, size: k.V.gears > 5 ? 0.85 : k.V.top < 34 ? 1.15 : 1 });
-      if (this.comp && this.comp.final) this.comp.final.uBlur.value = quiet ? 0 : Math.max(0, Math.min(0.13, (Math.abs(k.speed) - 16) * 0.0032)) + (k.boost > 0 ? 0.03 : 0);
+      if (this.comp && this.comp.final) this.comp.final.uBlur.value = quiet ? 0 : Math.max(0, Math.min(0.13, (Math.abs(k.speed) - 16) * 0.0032)) * (this.ctx.ultra ? 0.5 : 1) + (k.boost > 0 ? 0.03 : 0);
     }
     // render each local viewport
     this.screens.forEach((p, i) => {
@@ -519,7 +532,7 @@ class Game {
       const pos = p.k || p.b; if (pos) followStyle(this.mode.scene, pos.x, pos.y || 0, pos.z);
       this.draw(cam, x, H - y - h, w, h);
       own.forEach((o) => (o.visible = true)); if (p.tag) p.tag.visible = true;
-      const el = $('v' + i); if (el) { const html = this.mode.hud(p, this.players); if (el._h !== html) { el.innerHTML = html; el._h = html; } }
+      const el = $('v' + i); if (el) { const html = this.ctx.ultra && HUD[this.modeId] ? HUD[this.modeId](this.mode, p, this.players) : this.mode.hud(p, this.players); if (el._h !== html) { el.innerHTML = html; el._h = html; } }
     });
     input.endFrame();
     // finished?

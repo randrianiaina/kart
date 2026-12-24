@@ -1,5 +1,5 @@
 // The vehicles: how they drive and how they look.
-import { THREE, RoundedBoxGeometry, makeKart, faceMaterial, glow, paintMat, helmeted } from './gfx.js';
+import { THREE, RoundedBoxGeometry, makeKart, faceMaterial, glow, paintMat, helmeted, canvasTex, photoTexture } from './gfx.js';
 import { humansReady } from './human.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -206,6 +206,58 @@ function makeShape(id, color, opts) {
   return finish(G, body, wheels, { flame: boostFlame(body, tail, sill + 0.12, 0.4), eye: [ex, ey, ez], steering, hide });
 }
 
+/* ---------- town cars: closed bodies with real panels ---------- */
+// Original designs. Side profile with wheel arches, a tapered cabin with inset windows, brightwork.
+const TOWNCARS = {
+  taxi: { low: [[-1.86, 0.34], ['a', -1.12], ['a', 1.16], [1.78, 0.34], [1.9, 0.4], [1.9, 0.72], [1.86, 0.86, 1.7, 0.88], [0.98, 0.95], [-1.22, 0.96], [-1.8, 0.92], [-1.93, 0.88, -1.93, 0.72], [-1.93, 0.4], [-1.86, 0.34]], w: 1.6,
+    cab: { x: [-1.3, 1.02], t: [-0.92, 0.42], y: [0.93, 1.45], h: [0.75, 0.6] }, wins: [[0.05, 0.47], [0.53, 0.95]], ax: [1.16, -1.12], r: 0.33, door: [0.98, -0.02, -0.98], paint: 0xe3cfa2, sign: 'TAXI', rack: false, eye: [0.0, 1.16, -0.32], front: [1.95, 0.66], rear: [-1.985, 0.68] },
+  taxibe: { low: [[-2.2, 0.36], ['a', -1.36], ['a', 1.34], [1.95, 0.36], [2.07, 0.42], [2.08, 0.82], [2.04, 0.98, 1.9, 1.04], [1.62, 1.12], [-2.2, 1.12], [-2.26, 1.05, -2.26, 0.9], [-2.26, 0.42], [-2.2, 0.36]], w: 1.78,
+    cab: { x: [-2.2, 1.66], t: [-2.12, 1.16], y: [1.09, 1.92], h: [0.85, 0.74] }, wins: [[0.03, 0.27], [0.3, 0.54], [0.57, 0.75], [0.78, 0.96]], ax: [1.34, -1.36], r: 0.36, door: [1.5, 0.62, -0.5, -2.0], paint: 0xe9dbb8, stripe: true, sign: 'TAXI-BE', rack: true, eye: [0.75, 1.5, -0.38], front: [2.13, 0.72], rear: [-2.315, 0.84] },
+};
+let signMat = {};
+function makeTownCar(id, color, opts) {
+  const S = TOWNCARS[id], G = new THREE.Group(), body = new THREE.Group(), R = S.r; G.add(body);
+  const paint = paintMat(opts.car ? color : S.paint, 0.42), band = paintMat(color, 0.42), dark = std({ color: 0x17181a, roughness: 0.7 }), chrome = std({ color: 0xcfd1cc, metalness: 1, roughness: 0.24 }), pane = std({ color: 0x1b2429, metalness: 0.7, roughness: 0.1 });
+  paint.metalness = band.metalness = 0.12;
+  // lower body: arches cut out of the profile
+  const sh = new THREE.Shape(); sh.moveTo(...S.low[0]); for (const p of S.low.slice(1)) p[0] === 'a' ? sh.absarc(p[1], R, R + 0.07, Math.PI, 0, true) : p.length === 4 ? sh.quadraticCurveTo(...p) : sh.lineTo(...p);
+  const ge = new THREE.ExtrudeGeometry(sh, { depth: S.w - 0.16, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.05, bevelSegments: 4, curveSegments: 14 }); ge.translate(0, 0, -(S.w - 0.16) / 2); put(body, ge, paint);
+  put(body, new THREE.BoxGeometry(S.ax[0] - S.ax[1] + 0.7, 0.3, S.w * 0.72), dark, (S.ax[0] + S.ax[1]) / 2, 0.42, 0);
+  // cabin: a tapered block; windows are panes laid on its faces
+  const C = S.cab, cabin = new THREE.Group(), V = (x, y, z) => new THREE.Vector3(x, y, z); body.add(cabin);
+  const c = [V(C.x[0], C.y[0], -C.h[0]), V(C.x[1], C.y[0], -C.h[0]), V(C.x[1], C.y[0], C.h[0]), V(C.x[0], C.y[0], C.h[0]), V(C.t[0], C.y[1], -C.h[1]), V(C.t[1], C.y[1], -C.h[1]), V(C.t[1], C.y[1], C.h[1]), V(C.t[0], C.y[1], C.h[1])];
+  const face = (a, b, d, e, mat, u0 = 0, v0 = 0, u1 = 1, v1 = 1, off = 0) => { const P = (u, v) => a.clone().lerp(b, u).lerp(e.clone().lerp(d, u), v), q = [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)], n = q[1].clone().sub(q[0]).cross(q[3].clone().sub(q[0])).normalize(); q.forEach((p) => p.addScaledVector(n, off)); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(q.flatMap((p) => p.toArray()), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(q.flatMap(() => n.toArray()), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]); const m = new THREE.Mesh(g, mat); cabin.add(m); return m; };
+  const F = [[c[3], c[2], c[6], c[7]], [c[1], c[0], c[4], c[5]], [c[2], c[1], c[5], c[6]], [c[0], c[3], c[7], c[4]]]; F.forEach((f) => face(...f, paint));
+  const seal = (f, u0, v0, u1, v1) => { face(...f, dark, u0 - 0.012, v0 - 0.035, u1 + 0.012, v1 + 0.035, 0.006); face(...f, pane, u0, v0, u1, v1, 0.012); };
+  for (const [a, b] of S.wins) { seal(F[0], a, 0.14, b, 0.86); seal(F[1], 1 - b, 0.14, 1 - a, 0.86); } seal(F[2], 0.07, 0.1, 0.93, 0.9); seal(F[3], 0.1, 0.18, 0.9, 0.86);
+  put(cabin, new RoundedBoxGeometry(C.t[1] - C.t[0] + 0.12, 0.09, C.h[1] * 2 + 0.1, 4, 0.045), paint, (C.t[0] + C.t[1]) / 2, C.y[1] + 0.02, 0);
+  // doors, handles, side trim, mirrors
+  const half = S.w / 2 + 0.002, top = C.y[0]; for (const sd of [-1, 1]) {
+    for (const x of S.door) put(body, new THREE.BoxGeometry(0.014, top - 0.5, 0.012), dark, x, (top + 0.42) / 2, sd * half);
+    for (const x of S.door.slice(1)) put(body, new RoundedBoxGeometry(0.16, 0.035, 0.04, 2, 0.012), chrome, x + 0.18, top - 0.14, sd * (half + 0.01));
+    put(body, new THREE.BoxGeometry(S.ax[0] - S.ax[1] - R * 2 - 0.2, 0.05, 0.03), S.stripe ? band : chrome, (S.ax[0] + S.ax[1]) / 2, 0.62, sd * half);
+    if (S.stripe) put(body, new THREE.BoxGeometry(S.ax[0] - S.ax[1] - R * 2 - 0.16, 0.2, 0.014), band, (S.ax[0] + S.ax[1]) / 2, 0.76, sd * half); else put(body, new THREE.BoxGeometry(S.ax[0] - S.ax[1] - R * 2 - 0.16, 0.09, 0.014), band, (S.ax[0] + S.ax[1]) / 2, 0.71, sd * half);
+    put(cabin, new RoundedBoxGeometry(0.08, 0.14, 0.17, 2, 0.03), dark, C.x[1] - 0.12, top + 0.1, sd * (half + 0.1));
+    for (const x of S.ax) put(body, new THREE.TorusGeometry(R + 0.085, 0.03, 8, 22, Math.PI), S.stripe ? paint : chrome, x, R, sd * (half - 0.02));
+  }
+  // both ends: bumpers, grille, round lamps in front, upright ones behind, number plates
+  const [fx, fy] = S.front, [bx, by] = S.rear, lamp = glow(0xffe7b0, 1.5), tail = glow(0xe0281a, 1.3), amber = glow(0xff9a2e, 0.7), plate = std({ color: 0x101112, roughness: 0.6 });
+  for (const [x, s] of [[fx + 0.06, 1], [bx - 0.06, -1]]) { put(body, new RoundedBoxGeometry(0.12, 0.13, S.w + 0.04, 3, 0.05), S.stripe ? dark : chrome, x, 0.44, 0); put(body, new THREE.BoxGeometry(0.02, 0.12, 0.46), plate, x + s * 0.06, 0.45, 0); }
+  put(body, new RoundedBoxGeometry(0.05, 0.2, S.w * 0.52, 2, 0.02), dark, fx, fy, 0); for (let k = 0; k < 4; k++) put(body, new THREE.BoxGeometry(0.03, 0.014, S.w * 0.5), chrome, fx + 0.03, fy - 0.07 + k * 0.047, 0);
+  const T = S.stripe ? 0.3 : 0.2; for (const sd of [-1, 1]) { const z = sd * (S.w / 2 - 0.2); put(body, new THREE.CylinderGeometry(0.125, 0.125, 0.06, 24).rotateZ(Math.PI / 2), chrome, fx, fy, z); put(body, new THREE.CylinderGeometry(0.1, 0.1, 0.06, 24).rotateZ(Math.PI / 2), lamp, fx + 0.02, fy, z); put(body, new RoundedBoxGeometry(0.05, T, 0.16, 2, 0.02), tail, bx, by, sd * (S.w / 2 - 0.13)); put(body, new RoundedBoxGeometry(0.052, 0.08, 0.16, 2, 0.02), amber, bx, by + T / 2 + 0.05, sd * (S.w / 2 - 0.13)); }
+  // tailgate: seam, handle and a painted band
+  put(body, new THREE.BoxGeometry(0.01, 0.012, S.w * 0.74), dark, bx + 0.004, by - 0.17, 0); put(body, new RoundedBoxGeometry(0.03, 0.04, 0.34, 2, 0.01), chrome, bx - 0.005, by + 0.03, 0); put(body, new THREE.BoxGeometry(0.012, 0.05, S.w * 0.6), band, bx, by - 0.09, 0);
+  // roof: the lit sign, a rack with luggage for the minibus
+  const mx = (C.t[0] + C.t[1]) / 2; if (S.rack) { for (const sd of [-1, 1]) put(cabin, new THREE.CylinderGeometry(0.018, 0.018, 1.9, 6).rotateZ(Math.PI / 2), dark, mx - 0.4, C.y[1] + 0.18, sd * 0.6); for (let k = 0; k < 6; k++) { put(cabin, new THREE.CylinderGeometry(0.014, 0.014, 1.2, 6).rotateX(Math.PI / 2), dark, mx - 1.3 + k * 0.36, C.y[1] + 0.18, 0); } }
+  signMat[id] ||= std({ color: 0x1a120c, emissive: 0xffffff, emissiveIntensity: 1.0, emissiveMap: canvasTex(256, 64, (g) => { g.fillStyle = '#f6dfa6'; g.fillRect(0, 0, 256, 64); g.fillStyle = '#2a1710'; g.font = '800 46px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(S.sign, 128, 35, 236); }) });
+  const sx = S.rack ? C.t[1] - 0.25 : mx, sg = put(cabin, new RoundedBoxGeometry(0.16, 0.2, 0.72, 3, 0.04), std({ color: 0xf0e0b8, roughness: 0.5 }), sx, C.y[1] + 0.17, 0); for (const s of [-1, 1]) put(sg, new THREE.PlaneGeometry(0.66, 0.165).rotateY((s * Math.PI) / 2), signMat[id], s * 0.082, 0, 0);
+  if (opts.car) photoTexture(opts.car).then((t) => { for (const s of [-1, 1]) put(body, new THREE.PlaneGeometry(0.9, 0.5).rotateY(s > 0 ? 0 : Math.PI), std({ map: t, roughness: 0.5 }), S.door[1] + 0.45, 0.72, s * (half + 0.02)); }).catch(() => {});
+  const [ex, ey, ez] = S.eye, steering = steeringWheel(body, ex + 0.5, ey - 0.3, ez, 0.17), rim = std({ color: 0xd9d6cc, metalness: 0.7, roughness: 0.35 }), z = S.w / 2 - 0.1, wheels = wheelSet(body, rim, [[S.ax[0], z, R, 0.2], [S.ax[0], -z, R, 0.2], [S.ax[1], z, R, 0.2], [S.ax[1], -z, R, 0.2]]);
+  // plain pressed-steel wheels with a hub cap instead of racing spokes
+  for (const w of wheels) for (const s of [-1, 1]) { put(w.spin, new THREE.CylinderGeometry(R * 0.6, R * 0.62, 0.02, 24).rotateX(Math.PI / 2), rim, 0, 0, s * 0.108); put(w.spin, new THREE.SphereGeometry(R * 0.3, 16, 8).scale(1, 1, 0.35), chrome, 0, 0, s * 0.118); }
+  return finish(G, body, wheels, { flame: boostFlame(body, bx - 0.05, 0.36, 0.45), eye: [ex, ey, ez], steering, hide: [cabin] });
+}
+
 function makeFormula(color, opts) {
   const G = new THREE.Group(), body = new THREE.Group(); G.add(body);
   const paint = paintMat(color), carbon = std({ color: 0x1d2024, metalness: 0.5, roughness: 0.35 });
@@ -274,7 +326,7 @@ function makeGT(color, opts) {
 export function makeVehicle(id, color, opts = {}) {
   if (opts.car && opts.carTone != null) color = opts.carTone;
   if (id === 'gt' && gtScene) return makeGT(color, opts);
-  if (id === 'taxi') return makeCar(color, opts, 'taxi');
+  if (TOWNCARS[id]) return makeTownCar(id, color, opts);
   if (id === 'buggy' || id === 'gt') return makeCar(color, opts, 'buggy'); // 4x4 also stands in if the GT file is missing
   if (id === 'formula') return makeFormula(color, opts);
   if (SHAPES[id]) return makeShape(id, color, opts);

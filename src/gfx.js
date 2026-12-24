@@ -8,6 +8,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // golden hour over Tana: signal yellow, sky blue, brick red, navy ink
 export const COLORS = { gold: 0xffc93c, sky: 0x3fb6e8, brick: 0xe0483a, leaf: 0x2e9e6a, ink: 0x14213d, paper: 0xffffff };
+export const skin = { bg: '#14213d' }; // background of the labels drawn in the scene
 export const PLAYER_COLORS = [0x2f7df6, 0xffc93c, 0xe0483a, 0x2e9e6a, 0xf28c28, 0x18b5c4];
 export const MOBILE = matchMedia('(pointer:coarse)').matches;
 
@@ -68,7 +69,7 @@ export function sceneWithSky(renderer, sky = 0xbfd6e6, fogDensity = 0.006) {
 export function followSun(scene, x, y, z) {
   const sun = scene.userData.sun;
   if (!sun) return;
-  sun.position.set(x - 40, y + 80, z + 30);
+  const d = scene.userData.sunDir; if (d) sun.position.set(x + d.x * 120, y + d.y * 120, z + d.z * 120); else sun.position.set(x - 40, y + 80, z + 30);
   sun.target.position.set(x, y, z);
   sun.target.updateMatrixWorld();
 }
@@ -263,7 +264,7 @@ export const tex = {
   // rows of rice plants for the paddies (used as an alpha map)
   rice: () => canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; for (let y = 4; y < h; y += 8) for (let x = 2; x < w; x += 5) g.fillRect(x + ((y / 8) % 2) * 2, y, 2, 3); }),
   checker: () => canvasTex(64, 64, (g, w, h) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) % 2 ? '#111' : '#f4f4f4'; g.fillRect(x * 8, y * 8, 8, 8); } }, true),
-  label: (text, col = '#ffc93c', bg = '#14213d') => canvasTex(512, 128, (g, w, h) => {
+  label: (text, col = '#ffc93c', bg = skin.bg) => canvasTex(512, 128, (g, w, h) => {
     g.fillStyle = bg; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 40); g.fill();
     g.fillStyle = col; g.fillRect(4, 24, 14, h - 48);
     g.font = '800 70px "Bricolage Grotesque Variable", "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -530,7 +531,8 @@ function roofGeo(w, d, rh) {
 const houseMats = new Map();
 const hmat = (key, make) => { if (!houseMats.has(key)) houseMats.set(key, make()); return houseMats.get(key); };
 // Tana-style house: plastered or brick walls with windows, steep tiled gable roof, often a wooden balcony.
-export function makeHouse(w, h, d, wallColor, roofColor, wallMap) {
+export function makeHouse(w, h, d, wallColor, roofColor, wallMap, flat = false) {
+  if (skin.house) return skin.house(w, h, d, flat);
   const g = new THREE.Group();
   if (wallMap && !wallMap.userData.normal) wallMap.userData = { normal: tex.plaster().userData.normal };
   const wm = hmat('w' + wallColor + (wallMap ? wallMap.uuid : ''), () => std({ color: wallColor, map: wallMap, roughness: 0.9 }));
@@ -540,7 +542,7 @@ export function makeHouse(w, h, d, wallColor, roofColor, wallMap) {
   const pl = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.5, d + 0.2), hmat('plinth', () => std({ color: 0x6d6258, roughness: 0.95 }))); pl.position.y = 0.25; g.add(pl);
   const rh = Math.min(w, d) * 0.55 + 0.8, roofMap = hmat('tilesmap', () => tex.tiles());
   const rm = hmat('r' + roofColor, () => std({ color: new THREE.Color(roofColor).lerp(new THREE.Color(0xffffff), 0.35), map: roofMap, roughness: 0.85, side: THREE.DoubleSide }));
-  const roof = new THREE.Mesh(roofGeo(w + 0.9, d + 0.9, rh), rm); roof.position.y = h; g.add(roof);
+  const roof = new THREE.Mesh(roofGeo(w + 0.9, d + 0.9, rh), rm); roof.position.y = h; roof.visible = !flat; g.add(roof);
   // eave board under the roof edge
   const eave = new THREE.Mesh(new THREE.BoxGeometry(w + 0.9, 0.25, d + 0.9), hmat('eave', () => std({ color: 0x3b2a1f, roughness: 0.8 }))); eave.position.y = h + 0.05; g.add(eave);
   if (h > 5.5 && (Math.round(w * 13 + d * 7) % 5) < 3) {

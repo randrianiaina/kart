@@ -1,6 +1,24 @@
 // Kart circuits. Each loop is a closed Catmull-Rom curve through `ctrl` (x, z in metres),
 // checked so that no two stretches of road come within 60 m of each other.
 export const TRACKS = {
+  antsirabe: {
+    name: 'Antsirabe', hint: 'L’avenue de la Gare : pavés, jacarandas et façades de la ville d’eaux.', wall: 11.5,
+    ctrl: [[0, 0], [70, 4], [138, -6], [196, 18], [214, 70], [180, 108], [120, 104], [84, 132], [30, 152], [-34, 140], [-74, 104], [-62, 58], [-70, 14], [-40, -6]],
+    ground: 'laterite', sky: 0xe6cba4, fog: 0.0045, lake: null, landmark: 'square',
+    trees: 160, treeColors: [0x8f7ad8, 0x3d6b3a], jacaranda: 0.85, houses: 'city',
+  },
+  fianarantsoa: {
+    name: 'Fianarantsoa', hint: 'La haute ville : montée raide entre les maisons rouges, puis longue descente.', wall: 11.5,
+    ctrl: [[0, 0], [60, 8], [112, -14], [168, 0], [190, 52], [160, 96], [104, 92], [70, 124], [96, 168], [60, 204], [0, 196], [-44, 156], [-40, 100], [-74, 60], [-56, 14]],
+    ground: 'laterite', sky: 0xcfe0e4, fog: 0.0042, lake: null, landmark: 'square', relief: { x: 34, z: 150, h: 26, r: 120 },
+    trees: 120, treeColors: [0x6f8a6a, 0x4f7a3a], jacaranda: 0.05, houses: 'city',
+  },
+  toamasina: {
+    name: 'Toamasina', hint: 'Le boulevard du front de mer, sous les cocotiers.', wall: 12.5,
+    ctrl: [[0, 0], [90, -6], [180, 0], [236, 28], [240, 80], [196, 104], [132, 92], [90, 116], [30, 128], [-40, 116], [-80, 76], [-62, 20]],
+    ground: 'laterite', sky: 0xd9e2da, fog: 0.004, lake: null, landmark: 'square',
+    trees: 120, treeColors: [0x6f8a6a, 0x4f7a3a], jacaranda: 0, houses: 'city',
+  },
   anosy: {
     name: 'Lac Anosy', hint: 'Le tour du lac et de son monument, circuit équilibré.',
     ctrl: [[0, 0], [70, -14], [130, 6], [158, 60], [132, 118], [70, 132], [34, 100], [-6, 126], [-62, 132], [-112, 96], [-128, 36], [-96, -8], [-46, -22]],

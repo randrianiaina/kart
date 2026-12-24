@@ -57,8 +57,7 @@ export default class Adventure {
         if (Math.hypot(x - CAMP[0], z - CAMP[1]) < 14 || H(x, z) < 1.6) continue;
         const y = Math.min(H(x - w / 2, z - d / 2), H(x + w / 2, z + d / 2), H(x - w / 2, z + d / 2), H(x + w / 2, z - d / 2)) - 0.3;
         const flat = k % 3 === 0;
-        const house = makeHouse(w, h, d, WALLC[k % 6], ROOF[k % 3], wall);
-        if (flat) house.children[1].visible = false;
+        const house = makeHouse(w, h, d, WALLC[k % 6], ROOF[k % 3], wall, flat);
         house.position.set(x, y, z); sc.add(house);
         this.solids.push({ x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + h, z0: z - d / 2, z1: z + d / 2 });
         if (flat) { solid(x + w / 2 + 0.9, z, 1.5, 1.5, Math.min(2, h - 1), crate, y); this.roofs.push([x, y + h + 1, z]); }
@@ -100,7 +99,7 @@ export default class Adventure {
     sc.add(trunk, crown);
     }
     // camp fire at the spawn
-    const fire = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.5, 20), glow(0xff5a1f, 2.4)); fire.position.set(CAMP[0] + 7, H(CAMP[0] + 7, CAMP[1] - 3) + 0.8, CAMP[1] - 3); sc.add(fire); this.fire = fire;
+    const fire = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.5, 20), glow(0xff5a1f, 2.4)); fire.position.set(CAMP[0] + 7, H(CAMP[0] + 7, CAMP[1] - 3) + 0.8, CAMP[1] - 3); sc.add(fire); this.fire = fire; if (this.ctx.ultra) { fire.material = new THREE.MeshBasicMaterial({ color: 0xff6a1e, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }); const core = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.95, 16), new THREE.MeshBasicMaterial({ color: 0xffc45a, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })); core.position.y = -0.22; fire.add(core); }
     // 12 fragments: rooftops, hilltops, the rock stairs, the beach, behind the temple…
     const spots = [
       ...this.roofs.slice(0, 4),
