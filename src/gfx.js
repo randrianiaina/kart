@@ -351,6 +351,27 @@ export function makeCharacter(color = PLAYER_COLORS[0], opts = {}) {
   return P;
 }
 
+// The same character with each limb merged into a single mesh (colours kept per vertex): six draw
+// calls instead of about thirty, for crowds such as a football match. Returns a factory.
+export function bakeCharacter(color) {
+  const P = makeCharacter(color); P.scale.setScalar(1); P.updateMatrixWorld(true);
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, userData: { bright: true } });
+  const merge = (group) => {
+    const pos = [], nor = [], col = [], v = new THREE.Vector3();
+    for (const o of group.children) {
+      if (!o.isMesh) continue; o.updateMatrix(); const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, n3 = new THREE.Matrix3().getNormalMatrix(o.matrix), c = o.material.color;
+      const p = g.attributes.position, n = g.attributes.normal;
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrix); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyMatrix3(n3).normalize(); nor.push(v.x, v.y, v.z); col.push(c.r, c.g, c.b); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g;
+  };
+  const parts = { root: merge(P) }; for (const k in P.userData) parts[k] = merge(P.userData[k]);
+  return () => {
+    const G = new THREE.Group(); G.add(new THREE.Mesh(parts.root, mat)); G.userData = {};
+    for (const k in P.userData) { const q = new THREE.Group(); q.position.copy(P.userData[k].position); q.add(new THREE.Mesh(parts[k], mat)); G.add(q); G.userData[k] = q; }
+    return G;
+  };
+}
 export function animateCharacter(P, speed, onGround, t) {
   const u = P.userData;
   if (!onGround) { u.legL.rotation.z = 0.5; u.legR.rotation.z = -0.3; u.armL.rotation.z = -2.4; u.armR.rotation.z = -2.2; return; }

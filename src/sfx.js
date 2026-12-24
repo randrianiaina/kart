@@ -37,6 +37,13 @@ export const sfx = {
   jump: () => tone(380, 0.14, 'triangle', 0.08, 240),
   gem: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.16, 'triangle', 0.1), i * 70)),
   stomp: () => { tone(200, 0.12, 'square', 0.1, -120); noise(0.12, 0.12, 700); },
+  kick: (p = 0.6) => { noise(0.09, 0.12 + p * 0.14, 420); tone(150, 0.09, 'sine', 0.2 * p + 0.06, -70); },
+  post: () => tone(520, 0.4, 'triangle', 0.16, -60),
+  whistle: (n = 1) => { for (let i = 0; i < n; i++) setTimeout(() => { tone(2350, i === n - 1 && n > 1 ? 0.7 : 0.28, 'square', 0.035); tone(2420, i === n - 1 && n > 1 ? 0.7 : 0.28, 'square', 0.03); }, i * 420); },
+  crowd: (p = 1) => { noise(1.6 * p + 0.4, 0.2 * p, 900); noise(1.1 * p + 0.3, 0.14 * p, 1700); },
+  swing: () => noise(0.09, 0.05, 1500),
+  punch: (p = 0.4) => { noise(0.1 + p * 0.1, 0.2 + p * 0.15, 330); tone(120, 0.12, 'sine', 0.22, -60); },
+  block: () => { noise(0.06, 0.12, 1200); tone(260, 0.07, 'triangle', 0.1, -60); },
   finish: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.2, 'triangle', 0.12), i * 120)),
   // engine follows the speed of the first kart on this screen
   engine(speed) {

@@ -38,6 +38,10 @@ export const BADGES = {
   cup: ['Champion', 'Gagner un championnat'],
   cups: ['Grand chelem', 'Gagner les 5 championnats'],
   gold: ['Chrono en or', 'Obtenir 5 médailles d’or au contre-la-montre'],
+  foot: ['Buteur', 'Gagner un match de football'],
+  foot11: ['Onze de Tana', 'Gagner un match à 11'],
+  fight: ['Gros bras', 'Gagner une baston'],
+  perfect: ['Intouchable', 'Gagner une manche de baston sans un coup reçu'],
   jump: ['Pieds légers', 'Terminer la course de plateformes'],
   temple: ['Explorateur', 'Ouvrir le temple de l’aventure'],
 };
@@ -116,8 +120,13 @@ export function record(r) {
   const add = (text, xp) => { xp = Math.round(xp); if (xp > 0) lines.push([text, xp]); P.xp += Math.max(0, xp); };
   const D = DIFFS[r.diff] || DIFFS.normal, won = r.finished && r.place === 1 && r.of > 1;
   const kart = r.mode === 'kart', S = P.stats;
-  if (r.finished) add(r.mode === 'adventure' ? 'Temple ouvert' : 'Arrivée', kart ? 40 : 60);
-  if (r.finished && r.of > 1 && r.kind !== 'trial') add(`${r.place}${r.place === 1 ? 're' : 'e'} place`, ([60, 35, 15][r.place - 1] || 0) * D.xp);
+  const match = r.mode === 'foot' || r.mode === 'fight';
+  if (match && r.finished) {
+    add(r.mode === 'foot' ? 'Match terminé' : 'Combat terminé', 40);
+    if (r.draw) add('Match nul', 25); else if (r.place === 1) add('Victoire', 60 * D.xp);
+    if (r.goals) add(`${r.goals} but${r.goals > 1 ? 's' : ''}`, Math.min(5, r.goals) * 10);
+  } else if (r.finished) add(r.mode === 'adventure' ? 'Temple ouvert' : 'Arrivée', kart ? 40 : 60);
+  if (!match && r.finished && r.of > 1 && r.kind !== 'trial') add(`${r.place}${r.place === 1 ? 're' : 'e'} place`, ([60, 35, 15][r.place - 1] || 0) * D.xp);
   const clean = kart && r.finished && !r.st.walls && !r.st.hits;
   if (clean) add('Course propre', 20);
   // stars: winning against the computer, more for a higher difficulty
@@ -145,6 +154,7 @@ export function record(r) {
   badge(out, add, {
     first: won && kart, clean, hard: won && kart && r.diff === 'hard' && r.kind !== 'free', sim: won && kart && r.drive === 'sim',
     drift: S.drift >= 300, tour: Object.keys(TRACKS).every((t) => P.tracks[t]), garage: Object.keys(P.vehs).length >= 5,
+    foot: r.mode === 'foot' && won && !r.draw, foot11: r.mode === 'foot' && won && !r.draw && r.size === 11, fight: r.mode === 'fight' && won, perfect: r.mode === 'fight' && r.perfect,
     gold: golds >= 5, jump: r.mode === 'platform' && r.finished, temple: r.mode === 'adventure' && r.finished,
   });
   return finish(out, before);
