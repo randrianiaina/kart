@@ -29,5 +29,59 @@ export const TRACKS = {
     lake: null, landmark: 'rova',
     trees: 1400, treeColors: [0x2f5a2c, 0x3d6b3a], jacaranda: 0.1, houses: 'village',
   },
+  rocade: {
+    name: 'Rocade d’Iarivo', hint: 'Grande voie rapide éclairée, larges courbes et rond-point central.',
+    ctrl: [[0, 0], [150, -10], [260, 20], [300, 90], [250, 150], [130, 160], [20, 150], [-80, 120], [-110, 60], [-80, 10]],
+    ground: 'grass', sky: 0xd2e2ea, fog: 0.0032, lake: null, landmark: 'roundabout', lamps: true, paddies: true,
+    trees: 60, treeColors: [0x4f7a3a, 0x3d6b3a], jacaranda: 0, houses: 'village',
+  },
+  masay: {
+    name: 'Marais Masay', hint: 'Autour du marais, au pied des tours de bureaux d’Ankorondrano.',
+    ctrl: [[0, 0], [80, -20], [150, 10], [170, 80], [130, 140], [60, 150], [-10, 130], [-60, 90], [-50, 30]],
+    ground: 'grass', sky: 0xc9d9e3, fog: 0.005, lake: { x: 52, z: 68, r: 34, sx: 1.25, sz: 0.95 }, landmark: 'towers', reeds: true,
+    trees: 120, treeColors: [0x8f7ad8, 0x3d6b3a], jacaranda: 0.35, houses: 'city',
+  },
+  bypass: {
+    name: 'Bypass', hint: 'Route rapide en S entre rizières et briqueteries.',
+    ctrl: [[0, 0], [100, -30], [200, -10], [260, 50], [230, 120], [150, 110], [90, 150], [10, 170], [-70, 140], [-100, 70], [-60, 20]],
+    ground: 'laterite', sky: 0xd8e3e8, fog: 0.0038, lake: null, landmark: 'kilns', kilns: true, paddies: true,
+    trees: 90, treeColors: [0x6f8a6a, 0x4f7a3a], jacaranda: 0, euca: 0.6, houses: 'village',
+  },
+  iavoloha: {
+    name: 'Iavoloha', hint: 'Avenue droite et pelouses du palais, circuit très rapide.',
+    ctrl: [[0, 0], [180, 0], [220, 30], [220, 110], [180, 140], [0, 140], [-40, 110], [-40, 30]],
+    ground: 'grass', sky: 0xcfe0ea, fog: 0.004, lake: null, landmark: 'palace', lamps: true,
+    trees: 160, treeColors: [0x8f7ad8, 0x3d6b3a], jacaranda: 0.5, houses: 'hills',
+  },
+  ambohijanaka: {
+    name: 'Ambohijanaka', hint: 'Route de village sinueuse entre collines et rizières, autour de l’église.',
+    ctrl: [[0, 0], [50, -25], [100, -10], [120, 30], [170, 40], [180, 95], [130, 120], [110, 170], [50, 160], [20, 120], [-30, 140], [-70, 100], [-50, 50]],
+    ground: 'laterite', sky: 0xd0e0e6, fog: 0.0055, lake: null, landmark: 'church', paddies: true,
+    trees: 260, treeColors: [0x6f8a6a, 0x3d6b3a], jacaranda: 0, euca: 0.5, houses: 'village',
+  },
+  alasora: {
+    name: 'Alasora', hint: 'La colline royale, les rizières et les fours à briques.',
+    ctrl: [[0, 0], [70, 10], [110, -30], [170, -10], [180, 60], [140, 90], [160, 140], [90, 160], [40, 120], [-20, 150], [-70, 110], [-60, 40]],
+    ground: 'laterite', sky: 0xd5e1e6, fog: 0.005, lake: null, landmark: 'rova', kilns: true, paddies: true,
+    trees: 220, treeColors: [0x6f8a6a, 0x3d6b3a], jacaranda: 0.1, euca: 0.4, houses: 'village',
+  },
+  ambohimangakely: {
+    name: 'Ambohimangakely', hint: 'Épingles serrées dans les eucalyptus, sur les collines de l’est.',
+    ctrl: [[0, 0], [60, -30], [130, -20], [155, 40], [122, 75], [155, 112], [110, 160], [40, 150], [0, 110], [-50, 130], [-90, 80], [-60, 30]],
+    ground: 'grass', sky: 0xc6d8d4, fog: 0.006, lake: null, landmark: 'church',
+    trees: 1100, treeColors: [0x6f8a6a, 0x3d6b3a], jacaranda: 0, euca: 0.85, houses: 'village',
+  },
+  betsizaraina: {
+    name: 'Betsizaraina', hint: 'Campagne vallonnée, champs et tombeaux familiaux.',
+    ctrl: [[0, 0], [90, 0], [140, 40], [120, 100], [160, 150], [100, 190], [30, 160], [-30, 180], [-90, 130], [-80, 60], [-40, 30]],
+    ground: 'grass', sky: 0xd2e1e4, fog: 0.005, lake: null, landmark: 'tombs', paddies: true,
+    trees: 300, treeColors: [0x6f8a6a, 0x3d6b3a], jacaranda: 0.05, euca: 0.5, houses: 'village',
+  },
+  ambohidratrimo: {
+    name: 'Ambohidratrimo', hint: 'Autour de la colline historique, au nord-ouest de la ville.',
+    ctrl: [[0, 0], [60, -20], [120, 0], [150, 50], [200, 80], [180, 140], [120, 130], [80, 170], [20, 150], [-30, 100], [-80, 90], [-90, 30], [-40, 10]],
+    ground: 'grass', sky: 0xcbdcdc, fog: 0.0055, lake: null, landmark: 'rova', paddies: true,
+    trees: 600, treeColors: [0x6f8a6a, 0x2f5a2c], jacaranda: 0.1, euca: 0.5, houses: 'village',
+  },
 };
 export const TRACK_IDS = Object.keys(TRACKS);

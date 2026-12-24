@@ -2,7 +2,7 @@
 
 Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes dans un décor d'Antananarivo :
 
-- **Course de karts** : 3 tours sur 4 circuits (Lac Anosy, Analakely, Rizières d'Ivato, Colline d'Ambohimanga), boîtes d'objets (turbo, akondro, voanio), plaques de turbo, dérapages et mini-turbos, karts pilotés par l'ordinateur.
+- **Course de karts** : 3 tours sur 13 circuits (Lac Anosy, Analakely, Rizières d'Ivato, Ambohimanga, Rocade d'Iarivo, Marais Masay, Bypass, Iavoloha, Ambohijanaka, Alasora, Ambohimangakely, Betsizaraina, Ambohidratrimo), boîtes d'objets (turbo, akondro, voanio), plaques de turbo, dérapages et mini-turbos, karts pilotés par l'ordinateur.
 - **Course de plateformes** : parcours de plateformes au-dessus de la ville (sauts, double saut, plateformes mobiles, ressorts, points de contrôle). Le premier à l'arrivée gagne.
 - **Aventure en coopération** : sur une île, retrouvez ensemble les 12 fragments puis entrez dans le temple. Attention aux bugs : on les écrase en sautant dessus.
 

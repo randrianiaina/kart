@@ -6,6 +6,11 @@ const LAPS = 3, N = 900, HALF = 8, WALL = 15;
 const ITEMS = ['turbo', 'akondro', 'voanio'];
 const ITEM_LABEL = { turbo: 'Turbo', akondro: 'Akondro, à laisser derrière vous', voanio: 'Voanio, à lancer devant vous' };
 const ITEM_ICON = { turbo: 'i-bolt', akondro: 'i-banana', voanio: 'i-coco' };
+function flagTex() {
+  const c = document.createElement('canvas'); c.width = 96; c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 32, 64); g.fillStyle = '#fc3d32'; g.fillRect(32, 0, 64, 32); g.fillStyle = '#007e3a'; g.fillRect(32, 32, 64, 32);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 const fmt = (s) => (s == null ? '—' : `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`);
 
 export default class Kart {
@@ -120,6 +125,14 @@ export default class Kart {
     } else if (T0.landmark === 'market') this.market(cx, cz);
     else if (T0.landmark === 'tower') this.tower(cx, cz);
     else if (T0.landmark === 'rova') { this.rova(cx, cz); clear = 26; }
+    else if (T0.landmark === 'roundabout') this.roundabout(cx, cz);
+    else if (T0.landmark === 'towers') this.towers(cx, cz, keep);
+    else if (T0.landmark === 'palace') { this.palace(cx, cz); clear = 50; }
+    else if (T0.landmark === 'church') this.church(cx, cz);
+    else if (T0.landmark === 'tombs') this.tombs(cx, cz);
+    if (T0.kilns) this.kilns(cx, cz);
+    if (T0.lamps) this.lamps();
+    if (T0.reeds && T0.lake) this.reeds(T0.lake);
     // rice paddies: flooded plots with earth dykes
     if (T0.paddies) {
       const plots = [];
@@ -144,14 +157,15 @@ export default class Kart {
       const x = cx + (r() - 0.5) * 560, z = cz + (r() - 0.5) * 500;
       if (this.trackDist(x, z) < WALL + 4 || keep(x, z, clear) || (T0.lake && Math.hypot((x - T0.lake.x) / T0.lake.sx, (z - T0.lake.z) / T0.lake.sz) < T0.lake.r + 4)) continue;
       if (T0.paddies && this.trackDist(x, z) > WALL + 14 && r() < 0.8) continue; // trees mostly along the road
-      trees.push([x, z, 0.8 + r() * 0.7, r() < T0.jacaranda]);
+      trees.push([x, z, 0.8 + r() * 0.7, r() < T0.jacaranda, r() < (T0.euca || 0)]);
     }
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.3, 1, 12), new THREE.MeshStandardMaterial({ color: 0x4a3b30, roughness: 0.95 }), Math.max(1, trees.length));
     const crown = new THREE.InstancedMesh(blobGeo(3, 0.4, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }), Math.max(1, trees.length * 2));
     trunk.count = trees.length; crown.count = trees.length * 2;
-    trees.forEach(([x, z, s, jac], i) => {
-      m.compose(new THREE.Vector3(x, 1.2 * s, z), q, new THREE.Vector3(s, 2.4 * s, s)); trunk.setMatrixAt(i, m);
-      for (let k = 0; k < 2; k++) { m.compose(new THREE.Vector3(x + (k - 0.5) * s, (2.8 + k * 0.5) * s, z + (k ? 0.4 : -0.3) * s), q, new THREE.Vector3(1.4 * s, 1.2 * s, 1.4 * s)); crown.setMatrixAt(i * 2 + k, m); crown.setColorAt(i * 2 + k, c.setHex(jac ? T0.treeColors[0] : T0.treeColors[1]).offsetHSL(0, 0, (r() - 0.5) * 0.06)); }
+    trees.forEach(([x, z, s, jac, euca], i) => {
+      const tall = euca ? 2.4 : 1; // eucalyptus: tall trunk, narrow crown
+      m.compose(new THREE.Vector3(x, 1.2 * s * tall, z), q, new THREE.Vector3(s * (euca ? 0.7 : 1), 2.4 * s * tall, s * (euca ? 0.7 : 1))); trunk.setMatrixAt(i, m);
+      for (let k = 0; k < 2; k++) { m.compose(new THREE.Vector3(x + (k - 0.5) * s * (euca ? 0.4 : 1), (2.8 + k * (euca ? 1.6 : 0.5)) * s * (euca ? 1.9 : 1), z + (k ? 0.4 : -0.3) * s), q, euca ? new THREE.Vector3(0.9 * s, 2 * s, 0.9 * s) : new THREE.Vector3(1.4 * s, 1.2 * s, 1.4 * s)); crown.setMatrixAt(i * 2 + k, m); crown.setColorAt(i * 2 + k, c.setHex(jac ? T0.treeColors[0] : T0.treeColors[1]).offsetHSL(0, 0, (r() - 0.5) * 0.06)); }
     });
     sc.add(trunk, crown);
     // houses: far hills, a dense city along the road, or scattered villages
@@ -190,6 +204,106 @@ export default class Kart {
     // the stand faces the track from the outside of the loop
     const out = Math.sign((p.x - cx) * nn.x + (p.z - cz) * nn.z) || 1;
     stand.position.set(p.x + nn.x * (WALL + 4) * out, 0, p.z + nn.z * (WALL + 4) * out); stand.rotation.y = ang + (out < 0 ? Math.PI : 0); sc.add(stand);
+  }
+
+  // Rocade: a large roundabout with a fountain in the middle of the loop
+  roundabout(cx, cz) {
+    const sc = this.scene;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(14, 22, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tex.asphalt(), roughness: 0.85 })); ring.position.set(cx, 0.03, cz); ring.userData.noCast = true; sc.add(ring);
+    const lawn = new THREE.Mesh(new THREE.CylinderGeometry(14, 14.5, 0.5, 64), new THREE.MeshStandardMaterial({ map: (() => { const t = tex.grass(); t.repeat.set(4, 4); return t; })(), roughness: 0.95 })); lawn.position.set(cx, 0.25, cz); sc.add(lawn);
+    const basin = new THREE.Mesh(new THREE.CylinderGeometry(5, 5.4, 1, 48), new THREE.MeshStandardMaterial({ color: 0xd9d4c8, roughness: 0.7 })); basin.position.set(cx, 0.8, cz); sc.add(basin);
+    const water = new THREE.Mesh(new THREE.CircleGeometry(4.6, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3f7f9a, metalness: 0.8, roughness: 0.1 })); water.position.set(cx, 1.32, cz); sc.add(water);
+    const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.6, 5, 16, 1, true), new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, roughness: 0.1 })); jet.position.set(cx, 3.8, cz); jet.userData.noCast = true; sc.add(jet);
+  }
+
+  // Marais Masay: glass office towers on the shore of the marsh
+  towers(cx, cz, keep) {
+    const r = this.r, sc = this.scene;
+    const glass = [0x5b7f95, 0x3f6074, 0x7c97a8, 0x4d6b6e].map((c) => new THREE.MeshStandardMaterial({ color: c, metalness: 0.85, roughness: 0.12 }));
+    const frame = new THREE.MeshStandardMaterial({ color: 0xe8e4dc, roughness: 0.6 });
+    for (let i = 0, n = 0; i < 200 && n < 12; i++) {
+      const a = r() * Math.PI * 2, d = 50 + r() * 14, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d * 0.85;
+      if (this.trackDist(x, z) < WALL + 9) continue;
+      const w = 7 + r() * 5, h = 22 + r() * 34, dd = 7 + r() * 5;
+      const t = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), glass[n % 4]); t.position.set(x, h / 2, z); t.rotation.y = r() * 1.5; sc.add(t);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 1, dd + 0.6), frame); cap.position.set(x, h + 0.5, z); cap.rotation.y = t.rotation.y; sc.add(cap);
+      n++;
+    }
+  }
+
+  // reeds around the marsh
+  reeds(L) {
+    const r = this.r, n = 900, m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
+    const reed = new THREE.InstancedMesh(new THREE.ConeGeometry(0.12, 1.8, 5), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), n);
+    for (let i = 0; i < n; i++) {
+      const a = r() * Math.PI * 2, d = L.r * (0.9 + r() * 0.2);
+      m.compose(new THREE.Vector3(L.x + Math.cos(a) * d * L.sx, 0.8, L.z + Math.sin(a) * d * L.sz), q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), (r() - 0.5) * 0.3), new THREE.Vector3(1, 0.7 + r() * 0.8, 1));
+      reed.setMatrixAt(i, m); reed.setColorAt(i, c.setHSL(0.2 + r() * 0.06, 0.45, 0.3 + r() * 0.15));
+    }
+    this.scene.add(reed);
+  }
+
+  // Iavoloha: a long white palace behind a lawn and a flagpole
+  palace(cx, cz) {
+    const sc = this.scene;
+    const white = new THREE.MeshStandardMaterial({ color: 0xf3efe6, roughness: 0.6 }), roof = new THREE.MeshStandardMaterial({ color: 0x8c3b2e, roughness: 0.7 });
+    const lawn = new THREE.Mesh(new THREE.CircleGeometry(46, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5f9a4a, roughness: 0.9 })); lawn.scale.set(1.5, 1, 0.9); lawn.position.set(cx, 0.04, cz); lawn.userData.noCast = true; sc.add(lawn);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(46, 9, 12), white); body.position.set(cx, 4.5, cz + 8); sc.add(body);
+    for (const sd of [-1, 1]) { const wing = new THREE.Mesh(new THREE.BoxGeometry(10, 11, 16), white); wing.position.set(cx + sd * 25, 5.5, cz + 8); sc.add(wing); }
+    const top = new THREE.Mesh(new THREE.BoxGeometry(48, 1.2, 13), roof); top.position.set(cx, 9.6, cz + 8); sc.add(top);
+    for (let k = 0; k < 8; k++) { const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 8, 16), white); col.position.set(cx - 10.5 + k * 3, 4, cz + 1.4); sc.add(col); }
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 16, 12), new THREE.MeshStandardMaterial({ color: 0xcfcfcf, metalness: 0.8, roughness: 0.3 })); pole.position.set(cx, 8, cz - 22); sc.add(pole);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 3), new THREE.MeshStandardMaterial({ map: flagTex(), side: THREE.DoubleSide, roughness: 0.8 })); flag.position.set(cx + 2.3, 14.3, cz - 22); sc.add(flag);
+  }
+
+  // a brick village church with a bell tower
+  church(cx, cz) {
+    const sc = this.scene, brick = new THREE.MeshStandardMaterial({ color: 0xa3553a, map: tex.wall(8), roughness: 0.9 }), dark = new THREE.MeshStandardMaterial({ color: 0x4e5357, roughness: 0.8 });
+    const nave = new THREE.Mesh(new THREE.BoxGeometry(8, 7, 18), brick); nave.position.set(cx, 3.5, cz); sc.add(nave);
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 6, 4, 4, 1).scale(1, 1, 2.2), dark); roof.rotation.y = Math.PI / 4; roof.position.set(cx, 9, cz); sc.add(roof);
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(5, 15, 5), brick); tower.position.set(cx, 7.5, cz - 11); sc.add(tower);
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(3.6, 7, 4), dark); spire.rotation.y = Math.PI / 4; spire.position.set(cx, 18.5, cz - 11); sc.add(spire);
+    const cross = new THREE.Mesh(new THREE.BoxGeometry(0.25, 2, 0.25), dark); cross.position.set(cx, 23, cz - 11); sc.add(cross);
+  }
+
+  // family tombs (fasana): white stone blocks with steps
+  tombs(cx, cz) {
+    const r = this.r, sc = this.scene, stone = new THREE.MeshStandardMaterial({ color: 0xe9e5dc, roughness: 0.75 });
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2 + r() * 0.3, d = 10 + r() * 10, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(6, 1.6, 5), stone); base.position.set(x, 0.8, z); base.rotation.y = a; sc.add(base);
+      const topb = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.2, 3.4), stone); topb.position.set(x, 2.2, z); topb.rotation.y = a; sc.add(topb);
+      const stele = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3, 1.4), stone); stele.position.set(x, 4.2, z); stele.rotation.y = a; sc.add(stele);
+    }
+  }
+
+  // brick kilns: stacked piles of red bricks with blackened tops, in the fields
+  kilns(cx, cz) {
+    const r = this.r, sc = this.scene;
+    const brick = new THREE.MeshStandardMaterial({ color: 0xa24a2c, map: tex.wall(11), roughness: 0.95 }), soot = new THREE.MeshStandardMaterial({ color: 0x2b2522, roughness: 1 });
+    for (let i = 0, n = 0; i < 300 && n < 18; i++) {
+      const x = cx + (r() - 0.5) * 420, z = cz + (r() - 0.5) * 360;
+      if (this.trackDist(x, z) < WALL + 10 || Math.hypot(x - cx, z - cz) < 30) continue;
+      const w = 5 + r() * 4, h = 3 + r() * 3, d = 4 + r() * 3, rot = r() * 3;
+      const pile = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), brick); pile.position.set(x, h / 2, z); pile.rotation.y = rot; sc.add(pile);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, 0.6, d * 0.9), soot); top.position.set(x, h + 0.3, z); top.rotation.y = rot; sc.add(top);
+      n++;
+    }
+  }
+
+  // street lamps along both sides, their heads glow (and light up at night styles)
+  lamps() {
+    const n = Math.floor(N / 24) * 2, m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.16, 8, 8), new THREE.MeshStandardMaterial({ color: 0x9aa1a6, metalness: 0.7, roughness: 0.4 }), n);
+    const head = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, 0.25, 0.5), new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xfff1cf, emissiveIntensity: 1.4 }), n);
+    let k = 0;
+    for (let i = 0; i < N && k < n; i += 24) for (const sd of [-1, 1]) {
+      const p = this.P[i], nn = this.Nn[i], d = (WALL + 2.5) * sd;
+      q.setFromAxisAngle(up, Math.atan2(-nn.z, nn.x) + (sd < 0 ? Math.PI : 0));
+      m.compose(new THREE.Vector3(p.x + nn.x * d, 4, p.z + nn.z * d), q, new THREE.Vector3(1, 1, 1)); pole.setMatrixAt(k, m);
+      m.compose(new THREE.Vector3(p.x + nn.x * (d - sd * 1.4), 8, p.z + nn.z * (d - sd * 1.4)), q, new THREE.Vector3(1, 1, 1)); head.setMatrixAt(k, m); k++;
+    }
+    head.userData.noCast = true; this.scene.add(pole, head);
   }
 
   // Analakely: rows of white market pavilions with red-tiled roofs, and parasols
