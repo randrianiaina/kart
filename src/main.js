@@ -18,6 +18,7 @@ import Kart from './modes/kart.js';
 import Platform from './modes/platform.js';
 import Adventure from './modes/adventure.js';
 import { setUltra } from './ultra.js';
+import { cullFar } from './batch.js';
 import { HUD } from './hud.js';
 import Foot, { SIZES } from './modes/foot.js';
 import Fight from './modes/fight.js';
@@ -418,7 +419,8 @@ class Game {
     };
     // games decided by the host: see sync.js
     if (this.online && MODES[cfg.mode].synced) { this.sync = this.isHost ? new Host(this, net.conn) : new Guest(this, net.conn, sfx, net.conn.id); if (this.isHost) this.sync.wrap(this.ctx, sfx); else this.ctx.lag = () => this.sync.lag(); }
-    this.ctx.ultra = effStyle() === 'ultra'; setUltra(this.ctx.ultra);
+    this.ctx.ultra = effStyle() === 'ultra'; // the town with its balconies and its trees, in every style except the two made of blocks
+    this.ctx.rich = !['lowpoly', 'voxel'].includes(effStyle()); setUltra(this.ctx.ultra, this.ctx.rich);
     document.body.dataset.mode = cfg.mode;
     this.mode = new MODES[cfg.mode](this.ctx);
     // against the computer, a solo player starts from the back of the grid
@@ -574,6 +576,7 @@ class Game {
     }
   }
   draw(cam, x, y, w, h) {
+    cullFar(this.mode.scene, cam);
     if (this.comp) { renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); this.comp.render(); renderer.setScissorTest(true); return; }
     renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.render(this.mode.scene, cam);
   }

@@ -2,6 +2,7 @@
 // the turbo; the bike falls back past the balance point. Built on the kart race.
 import Kart from './kart.js';
 import { THREE, enableShadows } from '../gfx.js';
+import { compact } from '../batch.js';
 import { BIKES, bikeId, makeMoto } from '../bikes.js';
 import { makeVehicle } from '../vehicles.js';
 
@@ -20,7 +21,7 @@ export default class Moto extends Kart {
     // the traffic follows the clock, so every device sees it in the same place
     const C = [0xe9dcc0, 0xd9a03a, 0xc9402f, 0x3f7f7a, 0xe9dcc0, 0x7d8a96], n = this.trial ? 0 : clamp(Math.round(this.len / 105), 4, 8); this.traffic = [];
     for (let i = 0; i < n; i++) {
-      const id = ['taxi', 'taxibe', 'taxi', 'omby'][i % 4], mesh = makeVehicle(id, C[i % 6]), oncoming = i % 3 === 2; mesh.traverse((o) => { if (o.userData && o.userData.driver) o.visible = false; }); enableShadows(mesh); this.scene.add(mesh);
+      const id = ['taxi', 'taxibe', 'taxi', 'omby'][i % 4], mesh = makeVehicle(id, C[i % 6]), oncoming = i % 3 === 2; mesh.traverse((o) => { if (o.userData && o.userData.driver) o.visible = false; }); enableShadows(mesh); if (ctx.rich) compact(mesh); this.scene.add(mesh);
       this.traffic.push({ mesh, s0: (90 + ((i + 0.5) * (N - 120)) / n) % N, v: (oncoming ? -7.5 : 8.5 + (i % 2) * 2.5), lat: oncoming ? -5.4 : 5.2, x: 0, z: 0, s: 0, long: id === 'taxibe' ? 2.4 : 2.1 });
     }
     this.moveTraffic(0, 0);

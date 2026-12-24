@@ -39,7 +39,7 @@ export default class Fight {
     const sc = this.scene, r = this.r;
     const stone = tex.stone(); stone.repeat.set(26, 8);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 26).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: stone, roughness: 0.85 })); floor.position.z = 2; floor.userData.noCast = true; sc.add(floor);
-    if (this.ctx.ultra) { floor.visible = false; this.scene.userData.moodId = 'clear'; this.fans = dressStairs(sc, this.ctx.renderer, r); this.marks(); return; }
+    if (this.ctx.rich) { floor.visible = false; this.scene.userData.moodId = 'clear'; this.fans = dressStairs(sc, this.ctx.renderer, r); this.marks(); return; }
     const stair = tex.stone(); stair.repeat.set(10, 0.4);
     const sm = new THREE.MeshStandardMaterial({ map: stair, color: 0xe9dcc6, roughness: 0.9 });
     for (let k = 0; k < 13; k++) { const s = new THREE.Mesh(new THREE.BoxGeometry(17, 0.42 * (k + 1), 1), sm); s.position.set(0, 0.21 * (k + 1), -6 - k); sc.add(s); }

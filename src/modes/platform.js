@@ -79,7 +79,7 @@ export default class Platform {
     const lab = makeLabel('ARRIVÉE', 9); lab.position.set(-0.32, 7, 0); lab.rotation.y = -Math.PI / 2; arch.add(lab);
     arch.position.set(this.finish.x, y, z); sc.add(arch);
     this.length = this.finish.x; this.makeCoins();
-    if (this.ctx.ultra) { this.scene.userData.moodId = 'clear'; dressValley(sc, this.length, -40); return; }
+    if (this.ctx.rich) { this.scene.userData.moodId = 'clear'; dressValley(sc, this.length, -40); return; }
     // city far below and around
     const grass = tex.grass(); grass.repeat.set(grass.userData.photo ? 170 : 60, grass.userData.photo ? 100 : 60);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 800).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95 })); ground.position.set(220, -40, 0); ground.userData.noCast = true; sc.add(ground);

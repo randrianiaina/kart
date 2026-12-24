@@ -3,6 +3,7 @@
 import { THREE, makeTag, sceneWithSky, followSun, enableShadows } from '../gfx.js';
 import { makeBmx } from '../bikes.js';
 import { makeCourse, buildDownhill, HW } from '../downhill.js';
+import { compact, mergeUnder } from '../batch.js';
 import { Fx, wind } from '../nature.js';
 
 const G = 9.8, TAU = Math.PI * 2, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -16,10 +17,10 @@ export default class Bmx {
 
   constructor(ctx) {
     this.ctx = ctx; this.level = LEVEL[ctx.diffId] || LEVEL.normal; this.scene = sceneWithSky(ctx.renderer, 0xe0c9a0, 0.0028); this.scene.userData.moodId = 'clear'; this.scene.userData.renderer = ctx.renderer;
-    this.C = makeCourse(); this.end = this.C.len - 22; this.fans = buildDownhill(this.scene, ctx.renderer, this.C).fans; this.first = null; enableShadows(this.scene);
+    this.C = makeCourse(); this.end = this.C.len - 22; this.fans = buildDownhill(this.scene, ctx.renderer, this.C).fans; this.first = null; enableShadows(this.scene); if (ctx.rich) mergeUnder(this.scene, { cell: 130 });
   }
   spawn(p, i) {
-    const m = makeBmx(p.color, { sex: p.sex, skin: p.skin, face: p.face, tone: p.tone ?? undefined }); this.scene.add(m); enableShadows(m); p.mesh = m; const t = makeTag(p.name, p.color); t.position.y = 2.15; m.add(t); p.tag = t;
+    const m = makeBmx(p.color, { sex: p.sex, skin: p.skin, face: p.face, tone: p.tone ?? undefined }); this.scene.add(m); enableShadows(m); if (this.ctx.rich) compact(m, !p.face); p.mesh = m; const t = makeTag(p.name, p.color); t.position.y = 2.15; m.add(t); p.tag = t;
     const lat = [-2.7, -0.9, 0.9, 2.7, -1.8, 1.8][i % 6], s = 1.5 - Math.floor(i / 4) * 1.8; p.b = { s: Math.max(0.6, s), lat, v: 0, vl: 0, vy: 0, y: this.C.base(1), x: 0, z: 0, yaw: 0, air: false, p: 0, pr: 0, w: 0, wr: 0, bar: 0, sup: 0, fly: 0, crouch: 0, charge: 0, fall: 0, safe: 0, pts: 0, wheel: 0, pedal: 0, T: 0, got: {}, chain: 0, chainT: 0, falls: 0, tricks: 0, grind: null, grindM: 0, best: 0, lane: lat, near: 0 }; this.put(p.b);
   }
   remove(p) { if (p.mesh) this.scene.remove(p.mesh); }

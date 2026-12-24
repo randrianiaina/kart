@@ -6,6 +6,7 @@ import { VEHICLES, vehicleId, makeVehicle } from '../vehicles.js';
 import { natureReady, roadMaterial, plantTrees, guardRail, Fx, wind } from '../nature.js';
 import { humansReady, makeCrowd } from '../human.js';
 import { placeOf, dressTrack, paveMaterial } from '../ultra.js';
+import { compact, mergeUnder } from '../batch.js';
 import { ITEMS, pickItem, startResult, DRIFT, driftLevel, band, RAMP, rampSpots, makeRamp, makeZebu, makeShield } from '../karting.js';
 import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeHouse, blobGeo, makeLabel, rng, glow, COLORS, RoundedBoxGeometry } from '../gfx.js';
 
@@ -33,7 +34,7 @@ export default class Kart {
   constructor(ctx) {
     this.ctx = ctx; this.r = rng(ctx.seed);
     this.T0 = TRACKS[ctx.track] || TRACKS.anosy;
-    this.wall = this.T0.wall || WALL; this.ultra = !!ctx.ultra; this.place = this.ultra ? placeOf(ctx.track in TRACKS ? ctx.track : 'anosy') : null;
+    this.wall = this.T0.wall || WALL; this.ultra = !!ctx.rich; this.place = this.ultra ? placeOf(ctx.track in TRACKS ? ctx.track : 'anosy') : null;
     this.scene = sceneWithSky(ctx.renderer, this.T0.sky, this.T0.fog);
     if (this.ultra) { this.scene.userData.moodId = this.place.mood; if (this.T0.real) this.place = { ...this.place, houses: 0, walk: 0, earth: 0, lamps: 0 }; }
     this.diff = ctx.diff || null; this.trial = !!ctx.trial;
@@ -45,7 +46,7 @@ export default class Kart {
     this.buildRamps();
     this.buildDecor();
     if (this.trial) { for (const b of this.boxes) this.scene.remove(b.mesh); this.boxes = []; this.laps = 3; }
-    enableShadows(this.scene);
+    enableShadows(this.scene); for (const b of this.boxes) b.mesh.userData.keep = true; if (ctx.rich) mergeUnder(this.scene, { cell: 130 });
   }
 
   // flatten the terrain under the circuit and blend it into the hills around
@@ -597,6 +598,7 @@ export default class Kart {
     const s = (N - 8 - Math.floor(i / 2) * 9) % N, off = (i % 2 ? -1 : 1) * 3.4, P = this.P[s], n = this.Nn[s];
     const { veh, V, mesh } = this.machine(p); this.scene.add(mesh);
     enableShadows(mesh);
+    if (this.ctx.rich) compact(mesh, !p.face && !p.car);
     const tag = makeTag(p.name, p.color); tag.position.y = 2.6; mesh.add(tag);
     p.k = { pt: 0, pb: 0, gas: 0, brk: 0, bump: 0, st: { drift: 0, pads: 0, items: 0, walls: 0, hits: 0, dist: 0 }, maxLap: 0, splits: [], bestLap: null, V, veh, hv: null, vis: 0, gear: 1, rpm: 0, shift: 0, ax: 0, ay: 0, y: this.Y[s], pitch: 0, x: P.x + n.x * off, z: P.z + n.z * off, yaw: Math.atan2(-this.T[s].z, this.T[s].x), speed: 0, s, lap: 0, ft: null, spin: 0, boost: 0, drift: 0, dSide: 0, item: null, itemHeld: false, prog: s - N, wheel: 0, botMax: V.top * (this.diff ? this.diff.speed - 0.05 + this.r() * 0.08 : 0.91 + this.r() * 0.13), botLane: (this.r() - 0.5) * 6, botItemT: 2 + this.r() * 4 };
     p.mesh = mesh; p.tag = tag; p.k.guard = makeShield(); mesh.add(p.k.guard);
