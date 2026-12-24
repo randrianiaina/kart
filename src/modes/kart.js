@@ -46,7 +46,9 @@ export default class Kart {
       const x = d.gx0 + i * cell, z = d.gz0 + j * cell;
       let best = 1e18, bi = 0; for (let k = 0; k < N; k += 3) { const p = this.P[k], q = (x - p.x) ** 2 + (z - p.z) ** 2; if (q < best) { best = q; bi = k; } }
       const dist = Math.sqrt(best), road = this.Y[bi] - 0.08;
-      if (dist < WALL + 5) g[j * G + i] = road;
+      // dug out under the asphalt, so that no hill pokes through the road between two grid points
+      if (dist < HALF - 0.4) g[j * G + i] = road - 0.55;
+      else if (dist < WALL + 5) g[j * G + i] = road;
       else if (dist < WALL + 26) { const t = (dist - WALL - 5) / 21, s = t * t * (3 - 2 * t); g[j * G + i] = road + (g[j * G + i] - road) * s; }
     }
   }
