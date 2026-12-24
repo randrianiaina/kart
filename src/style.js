@@ -111,6 +111,7 @@ export function applyStyle(scene, renderer, id) {
       if (st.shadow && renderer.capabilities.maxTextureSize >= st.shadow) { o.shadow.mapSize.set(st.shadow, st.shadow); o.shadow.map && o.shadow.map.dispose(); o.shadow.map = null; }
     }
     if (st.night && (o.userData.sky || o.userData.cloud)) o.visible = false; // no sun or clouds at night
+    if (st.night && o.isPoints) o.material.opacity *= 0.3;
   });
   if (st.golden) goldenHour(scene, renderer, scene.userData.moodId);
   if (st.night) scene.environmentIntensity = 0.25;
@@ -160,8 +161,9 @@ export function styleObject(root, id) {
       if (st.night) {
         // wet streets: shiny dark surfaces; coloured objects glow a little
         if (m.userData.bright) { m.color.multiplyScalar(1.5); m.roughness = Math.min(m.roughness, 0.6); continue; } // floodlit: a match must stay readable
+        if (m.vertexColors && m.emissiveIntensity > 0.8) { m.emissiveIntensity = 0.55; m.color.multiplyScalar(0.3); continue; } // street lamps: the night bloom does the rest
         const h = {}; m.color.getHSL(h);
-        if (h.s > 0.45 && h.l > 0.3 && h.l < 0.8) { m.emissive.copy(m.color); m.emissiveIntensity = Math.max(m.emissiveIntensity, 0.35); }
+        if (h.s > 0.45 && h.l > 0.3 && h.l < 0.55 && !m.alphaTest) { m.emissive.copy(m.color); m.emissiveIntensity = Math.max(m.emissiveIntensity, 0.35); }
         else { m.color.multiplyScalar(0.3); m.roughness = Math.min(m.roughness, 0.35); m.metalness = Math.max(m.metalness, 0.3); }
       }
       if (st.warm && m.metalness > 0.3) m.roughness = Math.min(m.roughness, 0.25);
