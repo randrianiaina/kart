@@ -6,6 +6,7 @@ import { askPhoto, safePhoto } from './photo.js';
 import { sfx } from './sfx.js';
 import { styleObject, STYLES, applyStyle, followStyle, makeComposer, pixelRatioFor, resolveStyle } from './style.js';
 import { TRACKS } from './tracks.js';
+import { loadReal, realData } from './real.js';
 import Kart from './modes/kart.js';
 import Platform from './modes/platform.js';
 import Adventure from './modes/adventure.js';
@@ -221,7 +222,11 @@ function startOnline(m) {
 }
 
 /* ---------- game ---------- */
+// Real districts load their map file first (a second or two the first time, then cached).
+function needsMap(cfg) { const t = cfg.mode === 'kart' && TRACKS[cfg.track]; return t && t.real && !realData(t.real) ? t.real : null; }
 function startGame(cfg) {
+  const map = needsMap(cfg);
+  if (map) { toast('Chargement de la carte', TRACKS[cfg.track].name, 2000); loadReal(map).then(() => startGame(cfg)).catch(() => { toast('Carte réelle indisponible', 'Vérifiez la connexion puis réessayez.', 3500); }); return; }
   if (!renderer) { toast('3D indisponible', 'Ce navigateur ne peut pas afficher la 3D. Essayez Chrome, Edge ou Firefox à jour.', 5000); return; }
   if (game) game.dispose();
   game = new Game(cfg);
@@ -233,6 +238,8 @@ function endGame() { if (game) game.dispose(); game = null; $('hud').innerHTML =
 /* ---------- attract mode: a race between computer drivers behind the menu ---------- */
 function startAttract() {
   if (!renderer || game) return;
+  const map = needsMap({ mode: 'kart', track: trackId });
+  if (map) { loadReal(map).then(() => startAttract()).catch(() => {}); return; }
   game = new Game({ mode: 'kart', track: trackId, seed: 7, players: [], bots: true, attract: true });
 }
 
@@ -355,8 +362,9 @@ class Game {
       const p = this.players[this.camFollow], cam = this.cams[0], k = p.k, a = 1 - Math.exp(-dt * 2.5);
       const fx = Math.cos(k.yaw), fz = -Math.sin(k.yaw), side = Math.sin(this.camT * 0.35) * 9;
       const tx = k.x - fx * 13 - fz * side, tz = k.z - fz * 13 + fx * side;
-      cam.position.x += (tx - cam.position.x) * a; cam.position.y += (7.5 - cam.position.y) * a; cam.position.z += (tz - cam.position.z) * a;
-      cam.lookAt(k.x + fx * 6, 1, k.z + fz * 6); followSun(this.mode.scene, k.x, 0, k.z);
+      cam.position.x += (tx - cam.position.x) * a; cam.position.y += (7.5 + (k.y || 0) - cam.position.y) * a; cam.position.z += (tz - cam.position.z) * a;
+      if (Math.abs(cam.position.y - 7.5 - (k.y || 0)) > 25 || Math.hypot(cam.position.x - tx, cam.position.z - tz) > 80) cam.position.set(tx, 7.5 + (k.y || 0), tz); // first frame or a jump between drivers
+      cam.lookAt(k.x + fx * 6, 1 + (k.y || 0), k.z + fz * 6); followSun(this.mode.scene, k.x, k.y || 0, k.z);
       followStyle(this.mode.scene, k.x, 0, k.z); this.draw(cam, 0, 0, innerWidth, H);
       if (this.players.every((q) => q.k && q.k.ft != null)) { this.dispose(); game = null; startAttract(); }
       return;

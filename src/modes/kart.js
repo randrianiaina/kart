@@ -1,5 +1,6 @@
 // Kart racing: 3 laps of one of the Tana circuits, item boxes, boost pads, drifts and mini-turbos.
 import { TRACKS } from '../tracks.js';
+import { realData, heightAt } from '../real.js';
 import { leafTex, grassTex, MOBILE } from '../gfx.js';
 import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeKart, makeHouse, blobGeo, makeLabel, rng, glow, COLORS, RoundedBoxGeometry } from '../gfx.js';
 
@@ -22,11 +23,27 @@ export default class Kart {
     this.ctx = ctx; this.r = rng(ctx.seed);
     this.T0 = TRACKS[ctx.track] || TRACKS.anosy;
     this.scene = sceneWithSky(ctx.renderer, this.T0.sky, this.T0.fog);
+    const rd = this.T0.real ? realData(this.T0.real) : null;
+    // a copy of the terrain, carved flat under the circuit
+    this.real = rd; this.terrain = rd && rd.grid ? { ...rd, grid: rd.grid.slice() } : null;
     this.hazards = new Map(); this.uid = 0; this.firstFinish = null;
     this.buildTrack();
     this.buildDecor();
     enableShadows(this.scene);
   }
+
+  // flatten the terrain under the circuit and blend it into the hills around
+  carve() {
+    const d = this.terrain, G = d.G, cell = d.gsize / (G - 1), g = d.grid;
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+      const x = d.gx0 + i * cell, z = d.gz0 + j * cell;
+      let best = 1e18, bi = 0; for (let k = 0; k < N; k += 3) { const p = this.P[k], q = (x - p.x) ** 2 + (z - p.z) ** 2; if (q < best) { best = q; bi = k; } }
+      const dist = Math.sqrt(best), road = this.Y[bi] - 0.08;
+      if (dist < WALL + 5) g[j * G + i] = road;
+      else if (dist < WALL + 26) { const t = (dist - WALL - 5) / 21, s = t * t * (3 - 2 * t); g[j * G + i] = road + (g[j * G + i] - road) * s; }
+    }
+  }
+  groundAt(x, z) { return this.terrain ? heightAt(this.terrain, x, z) : 0; }
 
   /* ---------- track ---------- */
   buildTrack() {
@@ -38,11 +55,19 @@ export default class Kart {
       this.P.push(p); this.T.push(t); this.Nn.push(new THREE.Vector3(-t.z, 0, t.x));
     }
     this.len = curve.getLength();
+    // height of the road along the loop: terrain under the centre line, smoothed twice
+    this.Y = new Float32Array(N);
+    if (this.terrain) {
+      let y = this.P.map((p) => heightAt(this.terrain, p.x, p.z));
+      for (let pass = 0; pass < 3; pass++) { const w = 18, o = new Float32Array(N); for (let i = 0; i < N; i++) { let t = 0; for (let k = -w; k <= w; k++) t += y[(i + k + N) % N]; o[i] = t / (2 * w + 1); } y = o; }
+      this.Y = Float32Array.from(y);
+      this.carve();
+    }
     // road ribbon with UVs
     const pos = [], uv = [], idx = [];
     for (let i = 0; i <= N; i++) {
       const k = i % N, p = this.P[k], n = this.Nn[k];
-      for (const sd of [-1, 1]) { pos.push(p.x + n.x * HALF * sd, 0.02, p.z + n.z * HALF * sd); uv.push(sd < 0 ? 0 : 2, (i / N) * this.len / 8); }
+      for (const sd of [-1, 1]) { pos.push(p.x + n.x * HALF * sd, 0.02 + this.Y[k], p.z + n.z * HALF * sd); uv.push(sd < 0 ? 0 : 2, (i / N) * this.len / 8); }
       if (i > 0) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
@@ -56,10 +81,10 @@ export default class Kart {
     for (let i = 0; i < N; i++) {
       const p = this.P[i], ang = Math.atan2(-this.T[i].z, this.T[i].x);
       q.setFromAxisAngle(up, ang);
-      if (i % 6 === 0 && di < dash.count) { m.compose(new THREE.Vector3(p.x, 0.04, p.z), q, new THREE.Vector3(1, 1, 1)); dash.setMatrixAt(di++, m); }
+      if (i % 6 === 0 && di < dash.count) { m.compose(new THREE.Vector3(p.x, 0.04 + this.Y[i], p.z), q, new THREE.Vector3(1, 1, 1)); dash.setMatrixAt(di++, m); }
       if (i % 2 === 0) for (const sd of [-1, 1]) {
         const n = this.Nn[i];
-        m.compose(new THREE.Vector3(p.x + n.x * (HALF + 0.6) * sd, 0.1, p.z + n.z * (HALF + 0.6) * sd), q, new THREE.Vector3(this.len / N * 2.05, 1, 1));
+        m.compose(new THREE.Vector3(p.x + n.x * (HALF + 0.6) * sd, 0.1 + this.Y[i], p.z + n.z * (HALF + 0.6) * sd), q, new THREE.Vector3(this.len / N * 2.05, 1, 1));
         curb.setMatrixAt(ci, m); curb.setColorAt(ci, c.setHex((i / 2) % 2 ? 0xd8343b : 0xf4f1ea)); ci++;
       }
     }
@@ -69,24 +94,24 @@ export default class Kart {
     let wi = 0;
     for (let i = 0; i < N; i += 3) for (const sd of [-1, 1]) for (const hh of [0.25, 0.75]) {
       const p = this.P[i], n = this.Nn[i];
-      m.compose(new THREE.Vector3(p.x + n.x * (WALL + 0.8) * sd, hh, p.z + n.z * (WALL + 0.8) * sd), q.identity(), new THREE.Vector3(1, 1, 1));
+      m.compose(new THREE.Vector3(p.x + n.x * (WALL + 0.8) * sd, hh + this.Y[i], p.z + n.z * (WALL + 0.8) * sd), q.identity(), new THREE.Vector3(1, 1, 1));
       wall.setMatrixAt(wi++, m);
     }
     this.scene.add(wall);
     // start line (checkered) + gantry
     const sl = new THREE.Mesh(new THREE.PlaneGeometry(2.2, HALF * 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: (() => { const t = tex.checker(); t.repeat.set(1, 4); return t; })(), roughness: 0.6 }));
-    sl.position.set(this.P[0].x, 0.05, this.P[0].z); sl.rotation.y = Math.atan2(-this.T[0].z, this.T[0].x); sl.userData.noCast = true; this.scene.add(sl);
+    sl.position.set(this.P[0].x, 0.05 + this.Y[0], this.P[0].z); sl.rotation.y = Math.atan2(-this.T[0].z, this.T[0].x); sl.userData.noCast = true; this.scene.add(sl);
     const gantry = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: 0xc9ccc4, metalness: 0.8, roughness: 0.3 });
     for (const sd of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 7, 16), steel); post.position.set(0, 3.5, sd * (HALF + 1.5)); gantry.add(post); }
     const beam = new THREE.Mesh(new RoundedBoxGeometry(1, 1.6, HALF * 2 + 4, 3, 0.2), new THREE.MeshStandardMaterial({ color: 0x1d5a63, roughness: 0.5 })); beam.position.y = 7.3; gantry.add(beam);
     const lab = makeLabel('TANA RUSH', HALF * 2 + 2); lab.position.set(0.52, 7.3, 0); lab.rotation.y = Math.PI / 2; gantry.add(lab);
     const lab2 = lab.clone(); lab2.position.x = -0.52; lab2.rotation.y = -Math.PI / 2; gantry.add(lab2);
-    gantry.position.copy(this.P[0]); gantry.rotation.y = Math.atan2(-this.T[0].z, this.T[0].x); this.scene.add(gantry);
+    gantry.position.copy(this.P[0]); gantry.position.y = this.Y[0]; gantry.rotation.y = Math.atan2(-this.T[0].z, this.T[0].x); this.scene.add(gantry);
     // boost pads
     this.pads = [Math.floor(N * 0.18), Math.floor(N * 0.47), Math.floor(N * 0.8)].map((s, k) => {
       const off = (k % 2 ? -1 : 1) * 3.5, p = this.P[s], n = this.Nn[s];
       const pad = new THREE.Mesh(new THREE.PlaneGeometry(5, 3.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0xffa53d, emissiveMap: chevrons(), emissiveIntensity: 1.6, roughness: 0.4 }));
-      pad.position.set(p.x + n.x * off, 0.05, p.z + n.z * off); pad.rotation.y = Math.atan2(-this.T[s].z, this.T[s].x); pad.userData.noCast = true; this.scene.add(pad);
+      pad.position.set(p.x + n.x * off, 0.05 + this.Y[s], p.z + n.z * off); pad.rotation.y = Math.atan2(-this.T[s].z, this.T[s].x); pad.userData.noCast = true; this.scene.add(pad);
       return { s, off };
     });
     // item boxes: 3 rows of 4
@@ -97,7 +122,7 @@ export default class Kart {
       for (const off of [-5.2, -1.8, 1.8, 5.2]) {
         const p = this.P[s], n = this.Nn[s];
         const b = new THREE.Mesh(new RoundedBoxGeometry(1.5, 1.5, 1.5, 3, 0.2), boxMat);
-        b.position.set(p.x + n.x * off, 1.2, p.z + n.z * off); this.scene.add(b);
+        b.position.set(p.x + n.x * off, 1.2 + this.Y[s], p.z + n.z * off); this.scene.add(b);
         this.boxes.push({ mesh: b, back: 0 });
       }
     }
@@ -113,7 +138,15 @@ export default class Kart {
     const keep = (x, z, rad) => Math.hypot(x - cx, z - cz) < rad;
     const gtex = tex[T0.ground](); gtex.repeat.set(70, 70);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: gtex, roughness: 0.95, color: T0.ground === 'asphalt' ? 0x9a9590 : 0xffffff }));
-    ground.position.set(cx, 0, cz); ground.userData.noCast = true; sc.add(ground);
+    ground.position.set(cx, this.terrain ? -0.6 : 0, cz); ground.userData.noCast = true; sc.add(ground);
+    if (this.terrain) {
+      const d = this.terrain, geo = new THREE.PlaneGeometry(d.gsize, d.gsize, d.G - 1, d.G - 1).rotateX(-Math.PI / 2), pa = geo.attributes.position;
+      for (let k = 0; k < pa.count; k++) pa.setY(k, d.grid[k]);
+      geo.computeVertexNormals(); geo.attributes.uv.array.forEach((u, k, arr) => (arr[k] = u * d.gsize / 9));
+      const gt = tex.grass(); gt.repeat.set(1, 1);
+      const hills = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: gt, roughness: 0.95 }));
+      hills.position.set(d.gx0 + d.gsize / 2, 0, d.gz0 + d.gsize / 2); hills.receiveShadow = true; hills.userData.noCast = true; sc.add(hills);
+    }
     let clear = 34;
     if (T0.lake) {
       const L = T0.lake;
@@ -246,19 +279,16 @@ export default class Kart {
     stand.add(crowd, heads);
     // the stand faces the track from the outside of the loop
     const out = Math.sign((p.x - cx) * nn.x + (p.z - cz) * nn.z) || 1;
-    stand.position.set(p.x + nn.x * (WALL + 4) * out, 0, p.z + nn.z * (WALL + 4) * out); stand.rotation.y = ang + (out < 0 ? Math.PI : 0); sc.add(stand);
+    stand.position.set(p.x + nn.x * (WALL + 4) * out, this.Y[s0], p.z + nn.z * (WALL + 4) * out); stand.rotation.y = ang + (out < 0 ? Math.PI : 0); sc.add(stand);
   }
 
   // Real district from a 3D-printable city map (terraprinter.com, OpenStreetMap data):
   // buildings, streets and water as meshes, trees as points. Loaded after the race is set up.
   realCity(name) {
-    const sc = this.scene, Q = 0.02;
-    fetch(new URL(`../../assets/real/${name}.bin`, import.meta.url)).then((r) => r.arrayBuffer()).then((buf) => {
-      if (this.disposed) return;
-      const [nb, nr, nw, nt] = new Uint32Array(buf, 0, 4);
-      let off = 16;
-      const take = (n) => { const a = new Int16Array(buf, off, n); off += n * 2; return a; };
-      const B = take(nb * 9), R = take(nr * 9), W = take(nw * 9), T = take(nt * 3), C = new Uint8Array(buf, off, nb);
+    const sc = this.scene, Q = 1, D = this.real;
+    if (!D) { this.ctx.toast('Carte réelle indisponible', 'Les bâtiments du quartier n’ont pas pu être chargés.', 3000); return; }
+    {
+      const { nb, nr, nw, nt, B, R, W, T, C } = D;
       const near = (x, z) => this.trackDist(x, z);
       // buildings: drop the ones the circuit runs through, give walls windows and roofs their own material
       const walls = [], wuv = [], wcol = [], roofs = [], rcol = [];
@@ -290,8 +320,18 @@ export default class Kart {
       city.add(mesh(walls, wuv, wcol, new THREE.MeshStandardMaterial({ map: wallMap, vertexColors: true, roughness: 0.9 })));
       city.add(mesh(roofs, null, rcol, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })));
       // streets and water, flat on the ground, with UVs from world position
-      const flat = (A, n, y) => { const pos = [], uv = []; for (let i = 0; i < n * 3; i++) { const x = A[i * 3] * Q, z = A[i * 3 + 2] * Q; pos.push(x, y, z); uv.push(x / 8, z / 8); } return [pos, uv]; };
-      const [rp, ru] = flat(R, nr, 0.01); const streets = mesh(rp, ru, null, new THREE.MeshStandardMaterial({ map: (() => { const t = tex.asphalt(); return t; })(), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1 }));
+      // flat districts store y = 0; hilly ones store the height of each street and water vertex
+      // on hills, streets are draped on the carved terrain and left out where the circuit runs
+      const flat = (A, n, y, street) => {
+        const pos = [], uv = [];
+        for (let t = 0; t < n; t++) {
+          const o = t * 9, mx = (A[o] + A[o + 3] + A[o + 6]) / 3, mz = (A[o + 2] + A[o + 5] + A[o + 8]) / 3;
+          if (street && this.terrain && near(mx, mz) < WALL + 8) continue;
+          for (let v = 0; v < 3; v++) { const x = A[o + v * 3], z = A[o + v * 3 + 2]; pos.push(x, (street && this.terrain ? this.groundAt(x, z) + 0.05 : A[o + v * 3 + 1]) + y, z); uv.push(x / 8, z / 8); }
+        }
+        return [pos, uv];
+      };
+      const [rp, ru] = flat(R, nr, 0.01, true); const streets = mesh(rp, ru, null, new THREE.MeshStandardMaterial({ map: (() => { const t = tex.asphalt(); return t; })(), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1 }));
       streets.userData.noCast = true; city.add(streets);
       const [wp] = flat(W, nw, 0.015); const water = mesh(wp, null, null, new THREE.MeshStandardMaterial({ color: 0x2e5a73, metalness: 0.9, roughness: 0.08 }));
       water.userData.noCast = true; city.add(water);
@@ -300,9 +340,10 @@ export default class Kart {
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), r = this.r, cards = [], purple = [];
       const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.3, 1, 10), new THREE.MeshStandardMaterial({ color: 0x4a3b30, roughness: 0.95 }), Math.max(1, pts.length));
       pts.forEach(([x, z, s], i) => {
-        m.compose(new THREE.Vector3(x, 1.4 * s, z), q.identity(), new THREE.Vector3(s, 2.8 * s, s)); trunk.setMatrixAt(i, m);
+        const gy = this.groundAt(x, z);
+        m.compose(new THREE.Vector3(x, gy + 1.4 * s, z), q.identity(), new THREE.Vector3(s, 2.8 * s, s)); trunk.setMatrixAt(i, m);
         const list = r() < this.T0.jacaranda ? purple : cards;
-        for (let k = 0; k < 18; k++) { const an = r() * 6.28, rr = Math.sqrt(r()) * 1.7 * s; e.set(r() * 3.1, r() * 6.28, r() * 3.1); m.compose(new THREE.Vector3(x + Math.cos(an) * rr, (2.6 + r() * 2) * s, z + Math.sin(an) * rr), q.clone().setFromEuler(e), new THREE.Vector3(s, s, s)); list.push(m.clone()); }
+        for (let k = 0; k < 18; k++) { const an = r() * 6.28, rr = Math.sqrt(r()) * 1.7 * s; e.set(r() * 3.1, r() * 6.28, r() * 3.1); m.compose(new THREE.Vector3(x + Math.cos(an) * rr, gy + (2.6 + r() * 2) * s, z + Math.sin(an) * rr), q.clone().setFromEuler(e), new THREE.Vector3(s, s, s)); list.push(m.clone()); }
       });
       trunk.count = pts.length; city.add(trunk);
       for (const [list, hue] of [[cards, 0.28], [purple, 0.72]]) {
@@ -311,9 +352,8 @@ export default class Kart {
         list.forEach((mm, k) => im.setMatrixAt(k, mm)); city.add(im);
       }
       enableShadows(city);
-      if (this.ctx.restyle) this.ctx.restyle(city);
       sc.add(city);
-    }).catch(() => this.ctx.toast('Carte réelle indisponible', 'Les bâtiments du quartier n’ont pas pu être chargés.', 3000));
+    }
   }
 
   // Rocade: a large roundabout with a fountain in the middle of the loop
@@ -477,7 +517,7 @@ export default class Kart {
     const mesh = makeKart(p.color, { face: p.face, tone: p.tone, car: p.car, carTone: p.carTone }); this.scene.add(mesh);
     enableShadows(mesh);
     const tag = makeTag(p.name, p.color); tag.position.y = 2.6; mesh.add(tag);
-    p.k = { x: P.x + n.x * off, z: P.z + n.z * off, yaw: Math.atan2(-this.T[s].z, this.T[s].x), speed: 0, s, lap: 0, ft: null, spin: 0, boost: 0, drift: 0, dSide: 0, item: null, itemHeld: false, prog: s - N, wheel: 0, botMax: 33 + this.r() * 5, botLane: (this.r() - 0.5) * 6, botItemT: 2 + this.r() * 4 };
+    p.k = { y: this.Y[s], pitch: 0, x: P.x + n.x * off, z: P.z + n.z * off, yaw: Math.atan2(-this.T[s].z, this.T[s].x), speed: 0, s, lap: 0, ft: null, spin: 0, boost: 0, drift: 0, dSide: 0, item: null, itemHeld: false, prog: s - N, wheel: 0, botMax: 33 + this.r() * 5, botLane: (this.r() - 0.5) * 6, botItemT: 2 + this.r() * 4 };
     p.mesh = mesh; p.tag = tag;
   }
   remove(p) { if (p.mesh) this.scene.remove(p.mesh); }
@@ -530,6 +570,12 @@ export default class Kart {
     k.s = this.nearest(k.x, k.z, k.s);
     const P = this.P[k.s], n = this.Nn[k.s];
     k.lat = (k.x - P.x) * n.x + (k.z - P.z) * n.z;
+    // hills: follow the road height, slow down uphill and speed up downhill
+    if (this.terrain) {
+      const a = this.Y[(k.s + 4) % N], b = this.Y[(k.s - 4 + N) % N], seg = (this.len / N) * 8;
+      const along = (fx * this.T[k.s].x + fz * this.T[k.s].z), slope = ((a - b) / seg) * along;
+      k.speed -= 9.8 * slope * dt * 0.9; k.pitch = Math.atan(slope); k.y = this.Y[k.s];
+    }
     if (Math.abs(k.lat) > WALL) {
       const sd = Math.sign(k.lat); k.x -= n.x * (k.lat - sd * WALL); k.z -= n.z * (k.lat - sd * WALL); k.lat = sd * WALL;
       if (k.speed > 12) { k.speed *= 0.6; this.ctx.rumble(p, 0.7, 140); }
@@ -570,7 +616,7 @@ export default class Kart {
         ? new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.2, 12, 24, Math.PI * 1.4), new THREE.MeshStandardMaterial({ color: 0xf2cf3a, roughness: 0.5 }))
         : new THREE.Mesh(new THREE.SphereGeometry(0.6, 28, 20), new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.8 }));
       if (ev.type === 'akondro') mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set(ev.x, 0.45, ev.z); mesh.castShadow = true; this.scene.add(mesh);
+      mesh.position.set(ev.x, 0.45 + this.groundAt(ev.x, ev.z), ev.z); mesh.castShadow = true; this.scene.add(mesh);
       this.hazards.set(ev.id, { ...ev, mesh, age: 0, life: ev.type === 'akondro' ? 40 : 4 });
     } else if (ev.k === 'rm') this.dropHazard(ev.id);
   }
@@ -584,7 +630,8 @@ export default class Kart {
       const k = p.k; if (!k) continue;
       if (!p.local && k.tx != null) { const a = 1 - Math.exp(-dt * 12); k.x += (k.tx - k.x) * a; k.z += (k.tz - k.z) * a; let d = k.tyaw - k.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); k.yaw += d * a; k.wheel += k.speed * dt; }
       const m = p.mesh, u = m.userData;
-      m.position.set(k.x, 0, k.z); m.rotation.y = k.yaw + (k.dSide ? k.dSide * -0.35 : 0) + ((p.local ? k.spin > 0 : k.spinV) ? t * 10 : 0);
+      const ky = this.Y[k.s] || 0; m.rotation.order = 'YZX'; m.rotation.z += ((k.pitch || 0) - m.rotation.z) * Math.min(1, dt * 8);
+      m.position.set(k.x, ky, k.z); m.rotation.y = k.yaw + (k.dSide ? k.dSide * -0.35 : 0) + ((p.local ? k.spin > 0 : k.spinV) ? t * 10 : 0);
       u.body.rotation.x = (k.dSide || 0) * 0.08; u.body.position.y = Math.sin(t * 30) * 0.015 * Math.min(1, Math.abs(k.speed) / 20);
       u.wheels.forEach((w) => (w.rotation.z = -k.wheel / 0.4));
       u.flame.visible = p.local ? k.boost > 0 : !!k.boostV; u.flame.scale.x = 0.8 + Math.random() * 0.5;
@@ -594,7 +641,7 @@ export default class Kart {
       h.age += dt;
       if (h.type === 'voanio') { // coconuts roll along the track
         h.s = (h.s + Math.round(70 * dt / (this.len / N))) % N;
-        const P = this.P[h.s], n = this.Nn[h.s]; h.x = P.x + n.x * h.lat; h.z = P.z + n.z * h.lat; h.mesh.position.set(h.x, 0.6, h.z); h.mesh.rotation.z -= dt * 10;
+        const P = this.P[h.s], n = this.Nn[h.s]; h.x = P.x + n.x * h.lat; h.z = P.z + n.z * h.lat; h.mesh.position.set(h.x, 0.6 + this.Y[h.s], h.z); h.mesh.rotation.z -= dt * 10;
       }
       if (h.age > h.life) this.dropHazard(id);
     }
@@ -603,11 +650,11 @@ export default class Kart {
   camera(p, cam, dt) {
     const k = p.k, fx = Math.cos(k.yaw), fz = -Math.sin(k.yaw), a = 1 - Math.exp(-dt * 6);
     const tx = k.x - fx * 8.5, tz = k.z - fz * 8.5;
-    cam.position.x += (tx - cam.position.x) * a; cam.position.z += (tz - cam.position.z) * a; cam.position.y += (3.6 - cam.position.y) * a;
-    if (cam.position.y < 0.5) cam.position.set(tx, 3.6, tz);
-    cam.lookAt(k.x + fx * 5, 1.2, k.z + fz * 5);
+    cam.position.x += (tx - cam.position.x) * a; cam.position.z += (tz - cam.position.z) * a; const ky = this.Y[k.s] || 0; cam.position.y += (3.6 + ky - cam.position.y) * a;
+    if (cam.position.y < ky + 0.5) cam.position.set(tx, 3.6 + ky, tz);
+    cam.lookAt(k.x + fx * 5, 1.2 + ky, k.z + fz * 5);
     const fov = 64 + Math.min(18, Math.max(0, k.speed) * 0.35); if (Math.abs(cam.fov - fov) > 0.1) { cam.fov += (fov - cam.fov) * a; cam.updateProjectionMatrix(); }
-    followSun(this.scene, k.x, 0, k.z);
+    followSun(this.scene, k.x, ky, k.z);
   }
 
   ranking(players) {

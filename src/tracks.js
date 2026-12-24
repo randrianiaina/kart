@@ -95,5 +95,17 @@ export const TRACKS = {
     ground: 'grass', sky: 0xc9d9e3, fog: 0.004, lake: null, landmark: null, real: 'anosy',
     trees: 0, treeColors: [0x8f7ad8, 0x3d6b3a], jacaranda: 0.3, houses: 'none',
   },
+  'reel-ivato': {
+    name: 'Ivato (carte réelle)', hint: 'Au pied de l’aéroport, sur les vraies routes et le vrai relief (données © contributeurs OpenStreetMap, via terraprinter.com).',
+    ctrl: [[-53.2, -15.7], [-71.3, -11.7], [-89.8, 0.9], [-106.3, 18.5], [-119.0, 37.7], [-128.6, 57.6], [-136.9, 78.6], [-144.6, 100.3], [-143.1, 117.5], [-127.6, 126.0], [-106.3, 127.1], [-83.4, 123.5], [-60.4, 118.2], [-38.4, 113.6], [-16.5, 110.2], [6.2, 108.2], [27.3, 106.3], [35.1, 98.6], [30.2, 84.6], [20.0, 67.0], [6.7, 47.1], [-7.9, 26.5], [-22.4, 6.8], [-37.1, -8.6]],
+    ground: 'grass', sky: 0xcddde6, fog: 0.0035, lake: null, landmark: null, real: 'ivato',
+    trees: 0, treeColors: [0x6f8a6a, 0x3d6b3a], jacaranda: 0.1, houses: 'none',
+  },
+  'reel-ambohidratrimo': {
+    name: 'Ambohidratrimo (carte réelle)', hint: 'Au sommet de la colline, autour du centre du village, avec le vrai relief (données © contributeurs OpenStreetMap, via terraprinter.com).',
+    ctrl: [[3.9, -69.0], [-9.6, -53.0], [-21.1, -31.6], [-35.5, -16.2], [-57.0, -14.2], [-83.8, -10.9], [-108.4, 1.7], [-119.4, 16.9], [-116.1, 31.5], [-101.9, 44.0], [-80.4, 53.1], [-55.0, 57.2], [-29.3, 55.0], [-5.2, 46.9], [18.6, 37.3], [43.8, 31.2], [69.9, 30.3], [91.6, 29.2], [102.7, 21.6], [100.6, 4.9], [88.1, -17.2], [68.6, -40.1], [45.8, -59.4], [23.0, -70.5]],
+    ground: 'grass', sky: 0xcbdcdc, fog: 0.0045, lake: null, landmark: null, real: 'ambohidratrimo',
+    trees: 0, treeColors: [0x6f8a6a, 0x2f5a2c], jacaranda: 0.1, houses: 'none',
+  },
 };
 export const TRACK_IDS = Object.keys(TRACKS);
