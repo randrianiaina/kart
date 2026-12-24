@@ -105,11 +105,136 @@ export function speckle(size, base, dots, n, seed) {
     g.globalAlpha = 1;
   }, true);
 }
+/* ---------- procedural PBR surfaces ---------- */
+// Tileable fractal noise -> colour, normal and roughness maps. The colour texture carries the
+// other two in userData, and applyStyle() plugs them into every material that uses it.
+function tileNoise(size, seed, octaves, base) {
+  const H = new Float32Array(size * size), r = rng(seed);
+  let amp = 1, tot = 0;
+  for (let o = 0, per = base; o < octaves; o++, per *= 2, amp *= 0.5) {
+    const g = new Float32Array(per * per); for (let k = 0; k < g.length; k++) g[k] = r();
+    const cell = size / per;
+    for (let y = 0; y < size; y++) {
+      const fy = y / cell, y0 = Math.floor(fy), ty = fy - y0, sy = ty * ty * (3 - 2 * ty), ya = (y0 % per) * per, yb = ((y0 + 1) % per) * per;
+      for (let x = 0; x < size; x++) {
+        const fx = x / cell, x0 = Math.floor(fx), tx = fx - x0, sx = tx * tx * (3 - 2 * tx), xa = x0 % per, xb = (x0 + 1) % per;
+        const v = (g[ya + xa] * (1 - sx) + g[ya + xb] * sx) * (1 - sy) + (g[yb + xa] * (1 - sx) + g[yb + xb] * sx) * sy;
+        H[y * size + x] += v * amp;
+      }
+    }
+    tot += amp;
+  }
+  for (let k = 0; k < H.length; k++) H[k] /= tot;
+  return H;
+}
+const surfCache = {};
+function surface(key, size, build) {
+  if (surfCache[key]) { const t = surfCache[key].clone(); t.userData = surfCache[key].userData; t.needsUpdate = true; return t; }
+  const { color, height, rough, bump = 2 } = build(size);
+  const mk = (fill, srgb) => {
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const g = c.getContext('2d'), im = g.createImageData(size, size); fill(im.data); g.putImageData(im, 0, 0);
+    const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+  };
+  const map = mk((d) => { for (let k = 0; k < size * size; k++) { d[k * 4] = color[k * 3]; d[k * 4 + 1] = color[k * 3 + 1]; d[k * 4 + 2] = color[k * 3 + 2]; d[k * 4 + 3] = 255; } }, true);
+  const normal = mk((d) => {
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const h = (xx, yy) => height[((yy + size) % size) * size + ((xx + size) % size)];
+      let nx = (h(x - 1, y) - h(x + 1, y)) * bump * size / 64, ny = (h(x, y - 1) - h(x, y + 1)) * bump * size / 64, nz = 1;
+      const l = Math.hypot(nx, ny, nz), k = (y * size + x) * 4;
+      d[k] = (nx / l * 0.5 + 0.5) * 255; d[k + 1] = (ny / l * 0.5 + 0.5) * 255; d[k + 2] = (nz / l * 0.5 + 0.5) * 255; d[k + 3] = 255;
+    }
+  });
+  const rmap = rough && mk((d) => { for (let k = 0; k < size * size; k++) { const v = rough[k] * 255; d[k * 4] = d[k * 4 + 1] = d[k * 4 + 2] = v; d[k * 4 + 3] = 255; } });
+  map.userData = { normal, rough: rmap };
+  surfCache[key] = map;
+  return surface(key, size, build);
+}
+const mix = (a, b, t) => a + (b - a) * t;
+function paint(size, n, pal) { // pal: [[t, r, g, b], ...] sorted by t
+  const C = new Uint8ClampedArray(size * size * 3);
+  for (let k = 0; k < size * size; k++) {
+    const v = n(k); let i = 0; while (i < pal.length - 2 && v > pal[i + 1][0]) i++;
+    const [t0, ...c0] = pal[i], [t1, ...c1] = pal[i + 1], t = Math.max(0, Math.min(1, (v - t0) / (t1 - t0 || 1)));
+    C[k * 3] = mix(c0[0], c1[0], t); C[k * 3 + 1] = mix(c0[1], c1[1], t); C[k * 3 + 2] = mix(c0[2], c1[2], t);
+  }
+  return C;
+}
+const SURF = {
+  grass: (S) => {
+    const a = tileNoise(S, 31, 6, 4), b = tileNoise(S, 32, 3, 32), r = rng(33);
+    const blades = new Float32Array(S * S); for (let k = 0; k < S * S; k++) blades[k] = r();
+    const height = a.map((v, k) => v * 0.6 + b[k] * 0.25 + blades[k] * 0.15);
+    const color = paint(S, (k) => a[k] * 0.55 + b[k] * 0.3 + blades[k] * 0.15, [[0.2, 58, 84, 36], [0.45, 82, 116, 52], [0.6, 104, 138, 64], [0.78, 132, 150, 78], [0.95, 150, 146, 92]]);
+    return { color, height, bump: 3, rough: height.map((v) => 0.8 + v * 0.18) };
+  },
+  asphalt: (S) => {
+    const a = tileNoise(S, 41, 5, 8), r = rng(42), grit = new Float32Array(S * S);
+    for (let k = 0; k < S * S; k++) grit[k] = r() < 0.08 ? r() : 0;
+    const height = a.map((v, k) => v * 0.4 + grit[k] * 0.9);
+    const color = paint(S, (k) => a[k] * 0.7 + grit[k] * 0.5, [[0.2, 44, 46, 46], [0.5, 60, 62, 62], [0.75, 78, 80, 80], [1, 120, 120, 116]]);
+    return { color, height, bump: 2.5, rough: a.map((v, k) => 0.72 + v * 0.2 - grit[k] * 0.2) };
+  },
+  laterite: (S) => {
+    const a = tileNoise(S, 51, 6, 4), b = tileNoise(S, 52, 4, 16);
+    const height = a.map((v, k) => v * 0.6 + Math.abs(b[k] - 0.5) * 0.8);
+    const color = paint(S, (k) => a[k] * 0.7 + b[k] * 0.3, [[0.2, 118, 58, 34], [0.45, 152, 82, 50], [0.65, 172, 102, 66], [0.9, 190, 132, 92]]);
+    return { color, height, bump: 3, rough: height.map(() => 0.95) };
+  },
+  stone: (S) => {
+    const a = tileNoise(S, 61, 6, 4), b = tileNoise(S, 62, 3, 8);
+    const height = a.map((v, k) => v * 0.7 + (b[k] > 0.62 ? 0.3 : 0));
+    const color = paint(S, (k) => a[k] * 0.8 + b[k] * 0.2, [[0.2, 150, 144, 132], [0.5, 182, 176, 164], [0.8, 206, 200, 188]]);
+    return { color, height, bump: 2.5, rough: height.map((v) => 0.75 + v * 0.2) };
+  },
+  plaster: (S) => {
+    const a = tileNoise(S, 71, 6, 8);
+    return { color: paint(S, (k) => a[k], [[0, 255, 255, 255], [1, 255, 255, 255]]), height: a, bump: 1.4 };
+  },
+  tiles: (S) => { // clay roof tiles: rows of overlapping half-cylinders
+    const a = tileNoise(S, 81, 4, 8), height = new Float32Array(S * S), rows = 16, cols = 8;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const ry = (y / S) * rows, fy = ry - Math.floor(ry), off = Math.floor(ry) % 2 ? 0.5 : 0, cx = ((x / S) * cols + off) % 1;
+      height[y * S + x] = Math.sin(cx * Math.PI) * 0.7 + fy * 0.3 + a[y * S + x] * 0.15;
+    }
+    const color = paint(S, (k) => height[k] * 0.6 + a[k] * 0.4, [[0, 96, 44, 30], [0.5, 150, 70, 46], [1, 186, 98, 66]]);
+    return { color, height, bump: 4, rough: height.map(() => 0.8) };
+  },
+};
+const SURF_SIZE = MOBILE ? 256 : 512;
+
+// Leaf clusters and grass tufts drawn as alpha-tested cards.
+export function leafTex(hue) {
+  const r = rng(91 + Math.round(hue * 100));
+  return canvasTex(256, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    for (let i = 0; i < 260; i++) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 110, x = w / 2 + Math.cos(a) * d, y = h / 2 + Math.sin(a) * d;
+      const l = 30 + r() * 30; g.fillStyle = `hsl(${hue * 360 + (r() - 0.5) * 16},${45 + r() * 20}%,${l}%)`;
+      g.save(); g.translate(x, y); g.rotate(r() * Math.PI); g.beginPath(); g.ellipse(0, 0, 9 + r() * 6, 4 + r() * 2, 0, 0, Math.PI * 2); g.fill(); g.restore();
+    }
+  });
+}
+export function grassTex() {
+  const r = rng(77);
+  return canvasTex(128, 128, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) {
+      const x = 8 + r() * (w - 16), bh = 50 + r() * 70, lean = (r() - 0.5) * 30;
+      const grd = g.createLinearGradient(0, h, 0, h - bh); grd.addColorStop(0, '#4a6a2e'); grd.addColorStop(1, `hsl(${80 + r() * 25},${40 + r() * 20}%,${42 + r() * 18}%)`);
+      g.fillStyle = grd; g.beginPath(); g.moveTo(x - 2.5, h); g.quadraticCurveTo(x + lean * 0.4, h - bh * 0.6, x + lean, h - bh); g.quadraticCurveTo(x + lean * 0.4 + 1, h - bh * 0.6, x + 2.5, h); g.fill();
+    }
+  });
+}
+
 export const tex = {
-  grass: () => speckle(256, '#5d8a45', ['#4f7a3a', '#6e9c52', '#3f6a30', '#7aa85c'], 9000, 11),
-  asphalt: () => speckle(256, '#3b3d3c', ['#2c2e2d', '#4d4f4d', '#565855'], 7000, 12),
-  laterite: () => speckle(256, '#9b5a3c', ['#874a30', '#ad6a48', '#7a4330'], 7000, 13),
-  stone: () => speckle(128, '#b9b4aa', ['#a5a094', '#cbc6bc', '#8f8a80'], 2500, 14),
+  grass: () => surface('grass', SURF_SIZE, SURF.grass),
+  asphalt: () => surface('asphalt', SURF_SIZE, SURF.asphalt),
+  laterite: () => surface('laterite', SURF_SIZE, SURF.laterite),
+  stone: () => surface('stone', 256, SURF.stone),
+  plaster: () => surface('plaster', 256, SURF.plaster),
+  tiles: () => surface('tiles', 256, SURF.tiles),
   wall: (seed = 3) => {
     const r = rng(seed);
     return canvasTex(128, 256, (g, w, h) => {
@@ -274,12 +399,49 @@ export function makeTree(scale = 1, kind = 'jacaranda') {
   return g;
 }
 
+// Gable roof (a prism with overhangs), UVs scaled so the tile texture keeps its size.
+function roofGeo(w, d, rh) {
+  const x = w / 2, z = d / 2;
+  const P = [
+    // front slope, back slope (quads), then the two gable triangles
+    -x, 0, z, x, 0, z, x, rh, 0, -x, rh, 0,
+    x, 0, -z, -x, 0, -z, -x, rh, 0, x, rh, 0,
+    x, 0, z, x, 0, -z, x, rh, 0,
+    -x, 0, -z, -x, 0, z, -x, rh, 0,
+  ];
+  const sl = Math.hypot(z, rh) / 2.5, ul = w / 2.5;
+  const UV = [0, 0, ul, 0, ul, sl, 0, sl, 0, 0, ul, 0, ul, sl, 0, sl, 0, 0, 1, 0, 0.5, 0.5, 0, 0, 1, 0, 0.5, 0.5];
+  const I = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 11, 12, 13];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I);
+  g.computeVertexNormals();
+  return g;
+}
+const houseMats = new Map();
+const hmat = (key, make) => { if (!houseMats.has(key)) houseMats.set(key, make()); return houseMats.get(key); };
+// Tana-style house: plastered or brick walls with windows, steep tiled gable roof, often a wooden balcony.
 export function makeHouse(w, h, d, wallColor, roofColor, wallMap) {
   const g = new THREE.Group();
-  const walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), std({ color: wallColor, map: wallMap, roughness: 0.9 }));
+  if (wallMap && !wallMap.userData.normal) wallMap.userData = { normal: tex.plaster().userData.normal };
+  const wm = hmat('w' + wallColor + (wallMap ? wallMap.uuid : ''), () => std({ color: wallColor, map: wallMap, roughness: 0.9 }));
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wm);
   walls.position.y = h / 2; g.add(walls);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, h * 0.4 + 0.6, 4), std({ color: roofColor, roughness: 0.85, flatShading: true }));
-  roof.rotation.y = Math.PI / 4; roof.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d)); roof.position.y = h + (h * 0.4 + 0.6) / 2; g.add(roof);
+  // plinth
+  const pl = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.5, d + 0.2), hmat('plinth', () => std({ color: 0x6d6258, roughness: 0.95 }))); pl.position.y = 0.25; g.add(pl);
+  const rh = Math.min(w, d) * 0.55 + 0.8, roofMap = hmat('tilesmap', () => tex.tiles());
+  const rm = hmat('r' + roofColor, () => std({ color: new THREE.Color(roofColor).lerp(new THREE.Color(0xffffff), 0.35), map: roofMap, roughness: 0.85, side: THREE.DoubleSide }));
+  const roof = new THREE.Mesh(roofGeo(w + 0.9, d + 0.9, rh), rm); roof.position.y = h; g.add(roof);
+  // eave board under the roof edge
+  const eave = new THREE.Mesh(new THREE.BoxGeometry(w + 0.9, 0.25, d + 0.9), hmat('eave', () => std({ color: 0x3b2a1f, roughness: 0.8 }))); eave.position.y = h + 0.05; g.add(eave);
+  if (h > 5.5 && (Math.round(w * 13 + d * 7) % 5) < 3) {
+    const wood = hmat('wood', () => std({ color: 0x5a3b26, roughness: 0.75 }));
+    const by = Math.min(h - 1.6, 3.4), slab = new THREE.Mesh(new THREE.BoxGeometry(w * 0.86, 0.22, 1.3), wood); slab.position.set(0, by, d / 2 + 0.65); g.add(slab);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(w * 0.86, 0.08, 0.08), wood); rail.position.set(0, by + 1, d / 2 + 1.25); g.add(rail);
+    for (const k of [-1, -0.33, 0.33, 1]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, by, 8), wood); post.position.set(k * w * 0.4, by / 2, d / 2 + 1.2); g.add(post);
+      const bal = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1, 0.06), wood); bal.position.set(k * w * 0.4, by + 0.5, d / 2 + 1.25); g.add(bal);
+    }
+  }
   return g;
 }
 

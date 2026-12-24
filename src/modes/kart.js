@@ -1,5 +1,6 @@
 // Kart racing: 3 laps of one of the Tana circuits, item boxes, boost pads, drifts and mini-turbos.
 import { TRACKS } from '../tracks.js';
+import { leafTex, grassTex, MOBILE } from '../gfx.js';
 import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeKart, makeHouse, blobGeo, makeLabel, rng, glow, COLORS, RoundedBoxGeometry } from '../gfx.js';
 
 const LAPS = 3, N = 900, HALF = 8, WALL = 15;
@@ -168,6 +169,41 @@ export default class Kart {
       for (let k = 0; k < 2; k++) { m.compose(new THREE.Vector3(x + (k - 0.5) * s * (euca ? 0.4 : 1), (2.8 + k * (euca ? 1.6 : 0.5)) * s * (euca ? 1.9 : 1), z + (k ? 0.4 : -0.3) * s), q, euca ? new THREE.Vector3(0.9 * s, 2 * s, 0.9 * s) : new THREE.Vector3(1.4 * s, 1.2 * s, 1.4 * s)); crown.setMatrixAt(i * 2 + k, m); crown.setColorAt(i * 2 + k, c.setHex(jac ? T0.treeColors[0] : T0.treeColors[1]).offsetHSL(0, 0, (r() - 0.5) * 0.06)); }
     });
     sc.add(trunk, crown);
+    // foliage: alpha-tested leaf cards around each crown, so trees read as leaves and not as balls
+    const cardGeo = new THREE.PlaneGeometry(2.4, 2.4);
+    const leafMat = (hue) => new THREE.MeshStandardMaterial({ map: leafTex(hue), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 });
+    const greenC = [], purpleC = [], e = new THREE.Euler();
+    trees.forEach(([x, z, s, jac, euca]) => {
+      const n = euca ? 12 : 18, list = jac ? purpleC : greenC;
+      for (let k = 0; k < n; k++) {
+        const a = r() * Math.PI * 2, rr = Math.sqrt(r()) * (euca ? 0.8 : 1.6) * s;
+        const y = euca ? (4 + r() * 6) * s : (2.4 + r() * 1.8) * s;
+        e.set(r() * Math.PI, r() * Math.PI * 2, r() * Math.PI);
+        m.compose(new THREE.Vector3(x + Math.cos(a) * rr, y, z + Math.sin(a) * rr), q.clone().setFromEuler(e), new THREE.Vector3(s * (euca ? 0.8 : 1), s * (euca ? 1.4 : 1), s));
+        list.push(m.clone());
+      }
+    });
+    for (const [list, hue] of [[greenC, T0.euca ? 0.24 : 0.28], [purpleC, 0.72]]) {
+      if (!list.length) continue;
+      const im = new THREE.InstancedMesh(cardGeo, leafMat(hue), list.length);
+      list.forEach((mm, k) => { im.setMatrixAt(k, mm); im.setColorAt(k, c.setScalar(0.8 + r() * 0.35)); });
+      im.userData.noCast = MOBILE; sc.add(im);
+    }
+    // grass tufts along the run-off and the infield
+    if (T0.ground !== 'asphalt') {
+      const tuftGeo = (() => { const a = new THREE.PlaneGeometry(1.5, 0.9).translate(0, 0.45, 0), b = a.clone().rotateY(Math.PI / 2); const g = new THREE.BufferGeometry(); const pa = [...a.attributes.position.array, ...b.attributes.position.array], ua = [...a.attributes.uv.array, ...b.attributes.uv.array]; g.setAttribute('position', new THREE.Float32BufferAttribute(pa, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(ua, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pa.length).fill(0).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3)); g.setIndex([0, 2, 1, 2, 3, 1, 4, 6, 5, 6, 7, 5]); return g; })();
+      const want = MOBILE ? 4000 : 14000, far = T0.paddies ? WALL + 9 : WALL + 32, tufts = [];
+      for (let i = 0; i < want * 3 && tufts.length < want; i++) {
+        const k = Math.floor(r() * N), p = this.P[k], n = this.Nn[k], d = (HALF + 1.3 + r() * (far - HALF)) * (r() < 0.5 ? -1 : 1);
+        const x = p.x + n.x * d + (r() - 0.5) * 4, z = p.z + n.z * d + (r() - 0.5) * 4;
+        if (this.trackDist(x, z) < HALF + 1.2) continue;
+        if (T0.lake && Math.hypot((x - T0.lake.x) / T0.lake.sx, (z - T0.lake.z) / T0.lake.sz) < T0.lake.r + 1) continue;
+        tufts.push([x, z]);
+      }
+      const grass = new THREE.InstancedMesh(tuftGeo, new THREE.MeshStandardMaterial({ map: grassTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9 }), tufts.length);
+      tufts.forEach(([x, z], k) => { const sc2 = 0.6 + r() * 0.9; m.compose(new THREE.Vector3(x, 0, z), q.clone().setFromAxisAngle(up, r() * 3), new THREE.Vector3(sc2, sc2 * (0.7 + r() * 0.6), sc2)); grass.setMatrixAt(k, m); grass.setColorAt(k, c.setHSL(0.22 + r() * 0.06, 0.35, 0.62 + r() * 0.25)); });
+      grass.userData.noCast = true; sc.add(grass);
+    }
     // houses: far hills, a dense city along the road, or scattered villages
     const wall = tex.wall(5);
     const WALLC = [0xa05c3d, 0xc9b48f, 0xd8cdb5, 0x8e4f37, 0xb9875c, 0xe6dccb], ROOF = [0x6b2f25, 0x7a3a2c, 0x5d6366];
@@ -198,9 +234,15 @@ export default class Kart {
     const s0 = 6, p = this.P[s0], nn = this.Nn[s0], ang = Math.atan2(-this.T[s0].z, this.T[s0].x);
     const stand = new THREE.Group();
     for (let k = 0; k < 4; k++) { const st = new THREE.Mesh(new RoundedBoxGeometry(26, 0.8, 2.4, 2, 0.1), new THREE.MeshStandardMaterial({ color: 0x8f8a80, roughness: 0.9 })); st.position.set(0, 0.4 + k * 0.9, k * 2.2); stand.add(st); }
-    const crowd = new THREE.InstancedMesh(new THREE.SphereGeometry(0.35, 16, 12), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), 120);
-    for (let k = 0; k < 120; k++) { m.compose(new THREE.Vector3(-12 + (k % 30) * 0.83, 1.3 + Math.floor(k / 30) * 0.9, Math.floor(k / 30) * 2.2), q, new THREE.Vector3(1, 1.3, 1)); crowd.setMatrixAt(k, m); crowd.setColorAt(k, c.setHSL(r(), 0.6, 0.55)); }
-    stand.add(crowd);
+    // spectators: a shirt (capsule) and a head each
+    const crowd = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.22, 0.45, 4, 10), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), 120);
+    const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 14, 10), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), 120);
+    for (let k = 0; k < 120; k++) {
+      const x = -12 + (k % 30) * 0.83 + (r() - 0.5) * 0.3, y = 1.25 + Math.floor(k / 30) * 0.9, z = Math.floor(k / 30) * 2.2;
+      m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1)); crowd.setMatrixAt(k, m); crowd.setColorAt(k, c.setHSL(r(), 0.55, 0.5));
+      m.compose(new THREE.Vector3(x, y + 0.62, z), q, new THREE.Vector3(1, 1.1, 1)); heads.setMatrixAt(k, m); heads.setColorAt(k, c.setHSL(0.07, 0.45, 0.22 + r() * 0.2));
+    }
+    stand.add(crowd, heads);
     // the stand faces the track from the outside of the loop
     const out = Math.sign((p.x - cx) * nn.x + (p.z - cz) * nn.z) || 1;
     stand.position.set(p.x + nn.x * (WALL + 4) * out, 0, p.z + nn.z * (WALL + 4) * out); stand.rotation.y = ang + (out < 0 ? Math.PI : 0); sc.add(stand);

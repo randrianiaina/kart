@@ -17,7 +17,7 @@ for (const fn of ['rotateX', 'rotateY', 'rotateZ', 'translate', 'scale']) {
 
 export const STYLES = {
   auto: { name: 'Auto', hint: '' },
-  realistic: { name: 'Réaliste', hint: 'Lumière et reflets d’un vrai ciel, ombres douces.', hdri: 'park' },
+  realistic: { name: 'Réaliste', hint: 'Vrai ciel photo, relief des matériaux, herbe et feuillage détaillés.', hdri: 'sky', photoSky: 0xc7d6e2 },
   lowpoly: { name: 'Low poly', hint: 'Formes à facettes, couleurs douces.', lowpoly: true, flat: true, sat: 0.75, toon: 5, sky: 0xbfe3f2, hemi: 1.7 },
   cartoon: { name: 'Cartoon', hint: 'Couleurs vives et ombres franches, façon jeu de plateforme.', toon: 3, sat: 1.35, sky: 0x6ec9ff, sun: 3.2, hemi: 1.6 },
   cyberpunk: { name: 'Cyberpunk', hint: 'Nuit de néons et reflets mouillés.', night: true, hdri: 'night', hdriLevel: 0.6, bloom: [0.85, 0.45, 0.72], sky: 0x0b0820, fog: 0.009, sat: 1.25 },
@@ -36,8 +36,8 @@ export function autoStyle(renderer, mobile) {
   const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
   const weak = /swiftshader|llvmpipe|software|mali-[gt]?[0-7]\d?\b|adreno \(tm\) [1-5]\d\d|powervr|intel\(r\) hd graphics [2-5]/i.test(gpu);
   const strong = /nvidia|geforce|rtx|radeon rx|apple m[1-9]|adreno \(tm\) [7-9]\d\d/i.test(gpu);
-  if (mobile) autoPick = weak || cores <= 4 || mem <= 3 ? 'lowpoly' : strong ? 'realistic' : 'cartoon';
-  else autoPick = weak ? 'cartoon' : strong && cores >= 8 ? 'racing' : 'realistic';
+  // always a realistic look; slow devices keep up thanks to the dynamic resolution
+  autoPick = !mobile && !weak && strong && cores >= 8 ? 'racing' : 'realistic';
   return autoPick;
 }
 export const resolveStyle = (id, renderer, mobile) => (id === 'auto' || !STYLES[id] ? autoStyle(renderer, mobile) : id);
@@ -119,6 +119,13 @@ export function applyStyle(scene, renderer, id) {
       if (!m || seen.has(m) || !m.isMeshStandardMaterial) continue;
       seen.add(m);
       if (st.flat) { m.flatShading = true; m.needsUpdate = true; }
+      // surface relief: procedural normal and roughness maps that travel with the colour texture
+      else if (m.map && m.map.userData && m.map.userData.normal && !m.normalMap) {
+        const n = m.map.userData.normal.clone(); n.repeat.copy(m.map.repeat); n.needsUpdate = true;
+        m.normalMap = n; m.normalScale.setScalar(st.warm || st.ao ? 1.2 : 0.9);
+        if (m.map.userData.rough) { const rr = m.map.userData.rough.clone(); rr.repeat.copy(m.map.repeat); rr.needsUpdate = true; m.roughnessMap = rr; m.roughness = 1; }
+        m.needsUpdate = true;
+      }
       if (st.sat) saturate(m.color, st.sat);
       if (st.toon) toonify(m, st.toon);
       if (st.pixel && m.map) { m.map.magFilter = THREE.NearestFilter; m.map.minFilter = THREE.NearestFilter; m.map.needsUpdate = true; }
