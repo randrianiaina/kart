@@ -46,10 +46,11 @@
     <div class="panel">
       <p class="lead">Karts, plateformes et aventure dans les rues d’Antananarivo. Seul, à quatre sur le même écran avec des manettes, ou en ligne avec vos amis.</p>
       <div class="modes" role="radiogroup" aria-label="Jeu">
-        <button class="mode on" type="button" role="radio" aria-checked="true" data-mode="kart"><svg><use href="#i-kart"/></svg><b>Course de karts</b><span>Trois tours du lac, objets et dérapages.</span></button>
+        <button class="mode on" type="button" role="radio" aria-checked="true" data-mode="kart"><svg><use href="#i-kart"/></svg><b>Course de karts</b><span>Quatre circuits de Tana, objets et dérapages.</span></button>
         <button class="mode" type="button" role="radio" aria-checked="false" data-mode="platform"><svg><use href="#i-run"/></svg><b>Course de plateformes</b><span>Le premier à l’arche d’arrivée gagne.</span></button>
         <button class="mode" type="button" role="radio" aria-checked="false" data-mode="adventure"><svg><use href="#i-map"/></svg><b>Aventure à plusieurs</b><span>Trouvez les 12 fragments, ouvrez le temple.</span></button>
       </div>
+      <div class="stylebox" id="trackBox"><p class="slabel">Circuit</p><div class="styles" id="tracks" role="radiogroup" aria-label="Circuit"></div><p class="shint" id="trackHint"></p></div>
       <div class="stylebox"><p class="slabel">Style graphique</p><div class="styles" id="styles" role="radiogroup" aria-label="Style graphique"></div><p class="shint" id="styleHint"></p></div>
       <div class="row">
         <button class="btn go" type="button" id="goLocal"><svg><use href="#i-play"/></svg>Jouer sur cet écran</button>
@@ -118,6 +119,7 @@
       <div class="row"><button class="ibtn" type="button" id="copyLink"><svg><use href="#i-link"/></svg>Copier le lien d’invitation</button></div>
       <ul class="roster" id="roster"></ul>
       <div class="modes small" id="roomModes" role="radiogroup" aria-label="Jeu"></div>
+      <div class="styles" id="roomTracks" role="radiogroup" aria-label="Circuit"></div>
       <div class="row">
         <button class="btn go" type="button" id="startOnline" hidden><svg><use href="#i-play"/></svg>Lancer pour tout le monde</button>
         <button class="btn" type="button" id="leave">Quitter la salle</button>

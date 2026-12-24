@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 
 // Remember how each geometry was transformed, so its low-poly twin can be transformed the same way.
 for (const fn of ['rotateX', 'rotateY', 'rotateZ', 'translate', 'scale']) {
@@ -15,14 +16,42 @@ for (const fn of ['rotateX', 'rotateY', 'rotateZ', 'translate', 'scale']) {
 }
 
 export const STYLES = {
-  realistic: { name: 'Réaliste', hint: 'Lumière naturelle et ombres douces.' },
+  auto: { name: 'Auto', hint: '' },
+  realistic: { name: 'Réaliste', hint: 'Lumière et reflets d’un vrai ciel, ombres douces.', hdri: 'park' },
   lowpoly: { name: 'Low poly', hint: 'Formes à facettes, couleurs douces.', lowpoly: true, flat: true, sat: 0.75, toon: 5, sky: 0xbfe3f2, hemi: 1.7 },
   cartoon: { name: 'Cartoon', hint: 'Couleurs vives et ombres franches, façon jeu de plateforme.', toon: 3, sat: 1.35, sky: 0x6ec9ff, sun: 3.2, hemi: 1.6 },
-  cyberpunk: { name: 'Cyberpunk', hint: 'Nuit de néons et reflets mouillés.', night: true, bloom: [0.85, 0.45, 0.72], sky: 0x0b0820, fog: 0.009, sat: 1.25 },
+  cyberpunk: { name: 'Cyberpunk', hint: 'Nuit de néons et reflets mouillés.', night: true, hdri: 'night', hdriLevel: 0.6, bloom: [0.85, 0.45, 0.72], sky: 0x0b0820, fog: 0.009, sat: 1.25 },
   voxel: { name: 'Cubes', hint: 'Rendu pixelisé à gros blocs.', pixel: 0.28, flat: true, toon: 6, lowpoly: true, sat: 1.15 },
-  racing: { name: 'Course réaliste', hint: 'Soleil de fin de journée, reflets et éclat sur la carrosserie.', bloom: [0.35, 0.4, 0.85], sun: 3.4, warm: true, shadow: 4096, smaa: true },
-  ultra: { name: 'Ultra réaliste', hint: 'Occlusion ambiante, éclat et ombres fines. Demande une carte graphique récente.', bloom: [0.3, 0.4, 0.88], ao: true, sun: 3.2, warm: true, shadow: 4096, smaa: true, ratio: 2 },
+  racing: { name: 'Course réaliste', hint: 'Soleil de fin de journée, reflets et éclat sur la carrosserie.', bloom: [0.35, 0.4, 0.85], sun: 3.4, warm: true, shadow: 4096, smaa: true, hdri: 'sunset', photoSky: 0xd9b48f },
+  ultra: { name: 'Ultra réaliste', hint: 'Occlusion ambiante, éclat et ombres fines. Demande une carte graphique récente.', bloom: [0.3, 0.4, 0.88], ao: true, sun: 3.2, warm: true, shadow: 4096, smaa: true, ratio: 2, hdri: 'sky', photoSky: 0xc7d6e2 },
 };
+
+/* ---------- automatic choice ---------- */
+// Picks a style the device can draw smoothly, from what the browser tells about it.
+let autoPick = null;
+export function autoStyle(renderer, mobile) {
+  if (autoPick) return autoPick;
+  let gpu = '';
+  try { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch (e) {}
+  const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
+  const weak = /swiftshader|llvmpipe|software|mali-[gt]?[0-7]\d?\b|adreno \(tm\) [1-5]\d\d|powervr|intel\(r\) hd graphics [2-5]/i.test(gpu);
+  const strong = /nvidia|geforce|rtx|radeon rx|apple m[1-9]|adreno \(tm\) [7-9]\d\d/i.test(gpu);
+  if (mobile) autoPick = weak || cores <= 4 || mem <= 3 ? 'lowpoly' : strong ? 'realistic' : 'cartoon';
+  else autoPick = weak ? 'cartoon' : strong && cores >= 8 ? 'racing' : 'realistic';
+  return autoPick;
+}
+export const resolveStyle = (id, renderer, mobile) => (id === 'auto' || !STYLES[id] ? autoStyle(renderer, mobile) : id);
+
+/* ---------- photo skies (CC0 HDRIs from Poly Haven, 512 px) ---------- */
+const skies = {};
+function loadSky(renderer, name) {
+  if (!skies[name]) skies[name] = new Promise((ok, ko) => new EXRLoader().load(new URL(`../assets/hdri/${name}.exr`, import.meta.url).href, (t) => {
+    t.mapping = THREE.EquirectangularReflectionMapping;
+    const pm = new THREE.PMREMGenerator(renderer), env = pm.fromEquirectangular(t).texture; pm.dispose();
+    ok({ raw: t, env });
+  }, undefined, ko));
+  return skies[name];
+}
 
 /* ---------- materials ---------- */
 function toonify(mat, steps) {
@@ -109,6 +138,16 @@ export function applyStyle(scene, renderer, id) {
     scene.add(g); scene.userData.neon = g;
   }
   renderer.toneMappingExposure = 1.0;
+  // real sky light and reflections; the two most realistic styles also show the photo sky
+  if (st.hdri) loadSky(renderer, st.hdri).then(({ raw, env }) => {
+    if (scene.userData.style !== id) return;
+    scene.environment = env; scene.environmentIntensity = st.hdriLevel ?? 0.9;
+    if (st.photoSky) {
+      scene.background = raw; scene.backgroundIntensity = 1;
+      scene.fog.color.set(st.photoSky); scene.fog.density *= 0.7;
+      scene.traverse((o) => { if (o.userData.sky || o.userData.cloud) o.visible = false; });
+    }
+  }).catch(() => {});
 }
 
 // Keeps the neon lights next to the player (cyberpunk only).
