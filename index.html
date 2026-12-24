@@ -10,7 +10,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/bricolage-grotesque@5/full.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/bricolage-grotesque@5/standard.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree@5/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree@5/600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree@5/700.css">
@@ -49,11 +49,13 @@
     <div class="panel">
       <p class="lead">Karts, plateformes et aventure dans les rues d’Antananarivo. Seul, à quatre sur le même écran avec des manettes, ou en ligne avec vos amis.</p>
       <div class="modes" role="radiogroup" aria-label="Jeu">
-        <button class="mode on" type="button" role="radio" aria-checked="true" data-mode="kart"><svg><use href="#i-kart"/></svg><b>Course de karts</b><span>Quatre circuits de Tana, objets et dérapages.</span></button>
+        <button class="mode on" type="button" role="radio" aria-checked="true" data-mode="kart"><svg><use href="#i-kart"/></svg><b>Course de karts</b><span>Dix-sept circuits de Tana et des communes, objets et dérapages.</span></button>
         <button class="mode" type="button" role="radio" aria-checked="false" data-mode="platform"><svg><use href="#i-run"/></svg><b>Course de plateformes</b><span>Le premier à l’arche d’arrivée gagne.</span></button>
         <button class="mode" type="button" role="radio" aria-checked="false" data-mode="adventure"><svg><use href="#i-map"/></svg><b>Aventure à plusieurs</b><span>Trouvez les 12 fragments, ouvrez le temple.</span></button>
       </div>
-      <div class="stylebox" id="trackBox"><p class="slabel">Circuit</p><div class="styles" id="tracks" role="radiogroup" aria-label="Circuit"></div><p class="shint" id="trackHint"></p></div>
+      <div class="stylebox" id="trackBox"><p class="slabel">Circuit</p><div class="tracks" id="tracks" role="radiogroup" aria-label="Circuit"></div><p class="shint" id="trackHint"></p></div>
+      <div class="stylebox garage"></div>
+      <details class="help"><summary>Caméra et vue</summary><div class="cambox"></div></details>
       <div class="stylebox"><p class="slabel">Style graphique</p><div class="styles" id="styles" role="radiogroup" aria-label="Style graphique"></div><p class="shint" id="styleHint"></p></div>
       <div class="row">
         <button class="btn go" type="button" id="goLocal"><svg><use href="#i-play"/></svg>Jouer sur cet écran</button>
@@ -72,6 +74,7 @@
           <tr><td>Objet</td><td>X ou RB</td><td>E</td><td>/ ou :</td></tr>
           <tr><td>Pause</td><td>Start</td><td>Échap</td><td>Retour arrière</td></tr>
         </table>
+      <p class="shint">Modèle de la GT : « Car Concept » par Eric Chadwick, © 2024 Darmstadt Graphics Group, CC BY 4.0, allégé.</p>
       </details>
     </div>
   </section>
@@ -123,7 +126,8 @@
       <div class="row"><button class="ibtn" type="button" id="copyLink"><svg><use href="#i-link"/></svg>Copier le lien d’invitation</button></div>
       <ul class="roster" id="roster"></ul>
       <div class="modes small" id="roomModes" role="radiogroup" aria-label="Jeu"></div>
-      <div class="styles" id="roomTracks" role="radiogroup" aria-label="Circuit"></div>
+      <div class="stylebox garage"></div>
+      <div class="tracks" id="roomTracks" role="radiogroup" aria-label="Circuit"></div>
       <div class="row">
         <button class="btn go" type="button" id="startOnline" hidden><svg><use href="#i-play"/></svg>Lancer pour tout le monde</button>
         <button class="btn" type="button" id="leave">Quitter la salle</button>
@@ -131,11 +135,13 @@
     </div>
   </section>
 
+  <button type="button" id="camBtn" aria-label="Changer de vue (V)"><svg><use href="#i-cam"/></svg>Vue</button>
   <!-- pause -->
   <section class="screen dim" id="pause">
     <div class="panel">
       <h2>Pause</h2>
       <p class="lead" id="pauseHint"></p>
+      <div class="cambox"></div>
       <div class="row">
         <button class="btn go" type="button" id="resume"><svg><use href="#i-play"/></svg>Reprendre</button>
         <button class="btn" type="button" id="quit">Retour au menu</button>

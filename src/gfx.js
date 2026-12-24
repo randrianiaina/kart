@@ -105,11 +105,136 @@ export function speckle(size, base, dots, n, seed) {
     g.globalAlpha = 1;
   }, true);
 }
+/* ---------- procedural PBR surfaces ---------- */
+// Tileable fractal noise -> colour, normal and roughness maps. The colour texture carries the
+// other two in userData, and applyStyle() plugs them into every material that uses it.
+function tileNoise(size, seed, octaves, base) {
+  const H = new Float32Array(size * size), r = rng(seed);
+  let amp = 1, tot = 0;
+  for (let o = 0, per = base; o < octaves; o++, per *= 2, amp *= 0.5) {
+    const g = new Float32Array(per * per); for (let k = 0; k < g.length; k++) g[k] = r();
+    const cell = size / per;
+    for (let y = 0; y < size; y++) {
+      const fy = y / cell, y0 = Math.floor(fy), ty = fy - y0, sy = ty * ty * (3 - 2 * ty), ya = (y0 % per) * per, yb = ((y0 + 1) % per) * per;
+      for (let x = 0; x < size; x++) {
+        const fx = x / cell, x0 = Math.floor(fx), tx = fx - x0, sx = tx * tx * (3 - 2 * tx), xa = x0 % per, xb = (x0 + 1) % per;
+        const v = (g[ya + xa] * (1 - sx) + g[ya + xb] * sx) * (1 - sy) + (g[yb + xa] * (1 - sx) + g[yb + xb] * sx) * sy;
+        H[y * size + x] += v * amp;
+      }
+    }
+    tot += amp;
+  }
+  for (let k = 0; k < H.length; k++) H[k] /= tot;
+  return H;
+}
+const surfCache = {};
+function surface(key, size, build) {
+  if (surfCache[key]) { const t = surfCache[key].clone(); t.userData = surfCache[key].userData; t.needsUpdate = true; return t; }
+  const { color, height, rough, bump = 2 } = build(size);
+  const mk = (fill, srgb) => {
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const g = c.getContext('2d'), im = g.createImageData(size, size); fill(im.data); g.putImageData(im, 0, 0);
+    const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
+  };
+  const map = mk((d) => { for (let k = 0; k < size * size; k++) { d[k * 4] = color[k * 3]; d[k * 4 + 1] = color[k * 3 + 1]; d[k * 4 + 2] = color[k * 3 + 2]; d[k * 4 + 3] = 255; } }, true);
+  const normal = mk((d) => {
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const h = (xx, yy) => height[((yy + size) % size) * size + ((xx + size) % size)];
+      let nx = (h(x - 1, y) - h(x + 1, y)) * bump * size / 64, ny = (h(x, y - 1) - h(x, y + 1)) * bump * size / 64, nz = 1;
+      const l = Math.hypot(nx, ny, nz), k = (y * size + x) * 4;
+      d[k] = (nx / l * 0.5 + 0.5) * 255; d[k + 1] = (ny / l * 0.5 + 0.5) * 255; d[k + 2] = (nz / l * 0.5 + 0.5) * 255; d[k + 3] = 255;
+    }
+  });
+  const rmap = rough && mk((d) => { for (let k = 0; k < size * size; k++) { const v = rough[k] * 255; d[k * 4] = d[k * 4 + 1] = d[k * 4 + 2] = v; d[k * 4 + 3] = 255; } });
+  map.userData = { normal, rough: rmap };
+  surfCache[key] = map;
+  return surface(key, size, build);
+}
+const mix = (a, b, t) => a + (b - a) * t;
+function paint(size, n, pal) { // pal: [[t, r, g, b], ...] sorted by t
+  const C = new Uint8ClampedArray(size * size * 3);
+  for (let k = 0; k < size * size; k++) {
+    const v = n(k); let i = 0; while (i < pal.length - 2 && v > pal[i + 1][0]) i++;
+    const [t0, ...c0] = pal[i], [t1, ...c1] = pal[i + 1], t = Math.max(0, Math.min(1, (v - t0) / (t1 - t0 || 1)));
+    C[k * 3] = mix(c0[0], c1[0], t); C[k * 3 + 1] = mix(c0[1], c1[1], t); C[k * 3 + 2] = mix(c0[2], c1[2], t);
+  }
+  return C;
+}
+const SURF = {
+  grass: (S) => {
+    const a = tileNoise(S, 31, 6, 4), b = tileNoise(S, 32, 3, 32), r = rng(33);
+    const blades = new Float32Array(S * S); for (let k = 0; k < S * S; k++) blades[k] = r();
+    const height = a.map((v, k) => v * 0.6 + b[k] * 0.25 + blades[k] * 0.15);
+    const color = paint(S, (k) => a[k] * 0.55 + b[k] * 0.3 + blades[k] * 0.15, [[0.2, 58, 84, 36], [0.45, 82, 116, 52], [0.6, 104, 138, 64], [0.78, 132, 150, 78], [0.95, 150, 146, 92]]);
+    return { color, height, bump: 3, rough: height.map((v) => 0.8 + v * 0.18) };
+  },
+  asphalt: (S) => {
+    const a = tileNoise(S, 41, 5, 8), r = rng(42), grit = new Float32Array(S * S);
+    for (let k = 0; k < S * S; k++) grit[k] = r() < 0.08 ? r() : 0;
+    const height = a.map((v, k) => v * 0.4 + grit[k] * 0.9);
+    const color = paint(S, (k) => a[k] * 0.7 + grit[k] * 0.5, [[0.2, 44, 46, 46], [0.5, 60, 62, 62], [0.75, 78, 80, 80], [1, 120, 120, 116]]);
+    return { color, height, bump: 2.5, rough: a.map((v, k) => 0.72 + v * 0.2 - grit[k] * 0.2) };
+  },
+  laterite: (S) => {
+    const a = tileNoise(S, 51, 6, 4), b = tileNoise(S, 52, 4, 16);
+    const height = a.map((v, k) => v * 0.6 + Math.abs(b[k] - 0.5) * 0.8);
+    const color = paint(S, (k) => a[k] * 0.7 + b[k] * 0.3, [[0.2, 118, 58, 34], [0.45, 152, 82, 50], [0.65, 172, 102, 66], [0.9, 190, 132, 92]]);
+    return { color, height, bump: 3, rough: height.map(() => 0.95) };
+  },
+  stone: (S) => {
+    const a = tileNoise(S, 61, 6, 4), b = tileNoise(S, 62, 3, 8);
+    const height = a.map((v, k) => v * 0.7 + (b[k] > 0.62 ? 0.3 : 0));
+    const color = paint(S, (k) => a[k] * 0.8 + b[k] * 0.2, [[0.2, 150, 144, 132], [0.5, 182, 176, 164], [0.8, 206, 200, 188]]);
+    return { color, height, bump: 2.5, rough: height.map((v) => 0.75 + v * 0.2) };
+  },
+  plaster: (S) => {
+    const a = tileNoise(S, 71, 6, 8);
+    return { color: paint(S, (k) => a[k], [[0, 255, 255, 255], [1, 255, 255, 255]]), height: a, bump: 1.4 };
+  },
+  tiles: (S) => { // clay roof tiles: rows of overlapping half-cylinders
+    const a = tileNoise(S, 81, 4, 8), height = new Float32Array(S * S), rows = 16, cols = 8;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const ry = (y / S) * rows, fy = ry - Math.floor(ry), off = Math.floor(ry) % 2 ? 0.5 : 0, cx = ((x / S) * cols + off) % 1;
+      height[y * S + x] = Math.sin(cx * Math.PI) * 0.7 + fy * 0.3 + a[y * S + x] * 0.15;
+    }
+    const color = paint(S, (k) => height[k] * 0.6 + a[k] * 0.4, [[0, 96, 44, 30], [0.5, 150, 70, 46], [1, 186, 98, 66]]);
+    return { color, height, bump: 4, rough: height.map(() => 0.8) };
+  },
+};
+const SURF_SIZE = MOBILE ? 256 : 512;
+
+// Leaf clusters and grass tufts drawn as alpha-tested cards.
+export function leafTex(hue) {
+  const r = rng(91 + Math.round(hue * 100));
+  return canvasTex(256, 256, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    for (let i = 0; i < 260; i++) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 110, x = w / 2 + Math.cos(a) * d, y = h / 2 + Math.sin(a) * d;
+      const l = 30 + r() * 30; g.fillStyle = `hsl(${hue * 360 + (r() - 0.5) * 16},${45 + r() * 20}%,${l}%)`;
+      g.save(); g.translate(x, y); g.rotate(r() * Math.PI); g.beginPath(); g.ellipse(0, 0, 9 + r() * 6, 4 + r() * 2, 0, 0, Math.PI * 2); g.fill(); g.restore();
+    }
+  });
+}
+export function grassTex() {
+  const r = rng(77);
+  return canvasTex(128, 128, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) {
+      const x = 8 + r() * (w - 16), bh = 50 + r() * 70, lean = (r() - 0.5) * 30;
+      const grd = g.createLinearGradient(0, h, 0, h - bh); grd.addColorStop(0, '#4a6a2e'); grd.addColorStop(1, `hsl(${80 + r() * 25},${40 + r() * 20}%,${42 + r() * 18}%)`);
+      g.fillStyle = grd; g.beginPath(); g.moveTo(x - 2.5, h); g.quadraticCurveTo(x + lean * 0.4, h - bh * 0.6, x + lean, h - bh); g.quadraticCurveTo(x + lean * 0.4 + 1, h - bh * 0.6, x + 2.5, h); g.fill();
+    }
+  });
+}
+
 export const tex = {
-  grass: () => speckle(256, '#5d8a45', ['#4f7a3a', '#6e9c52', '#3f6a30', '#7aa85c'], 9000, 11),
-  asphalt: () => speckle(256, '#3b3d3c', ['#2c2e2d', '#4d4f4d', '#565855'], 7000, 12),
-  laterite: () => speckle(256, '#9b5a3c', ['#874a30', '#ad6a48', '#7a4330'], 7000, 13),
-  stone: () => speckle(128, '#b9b4aa', ['#a5a094', '#cbc6bc', '#8f8a80'], 2500, 14),
+  grass: () => surface('grass', SURF_SIZE, SURF.grass),
+  asphalt: () => surface('asphalt', SURF_SIZE, SURF.asphalt),
+  laterite: () => surface('laterite', SURF_SIZE, SURF.laterite),
+  stone: () => surface('stone', 256, SURF.stone),
+  plaster: () => surface('plaster', 256, SURF.plaster),
+  tiles: () => surface('tiles', 256, SURF.tiles),
   wall: (seed = 3) => {
     const r = rng(seed);
     return canvasTex(128, 256, (g, w, h) => {
@@ -142,6 +267,19 @@ export const tex = {
 /* ---------- organic geometry ---------- */
 function hash3(x, y, z) { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); }
 const blobCache = {};
+// Breaks up visible tiling on big surfaces (fields, hills): the colour map is sampled again at
+// two much larger scales and used to brighten and darken wide patches.
+export function addMacro(mat) {
+  mat.userData.macro = true;
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      { vec3 a = texture2D(map, vMapUv * 0.043 + 0.21).rgb, b = texture2D(map, vMapUv * 0.0071 + 0.63).rgb;
+        float la = dot(a, vec3(0.3, 0.59, 0.11)), lb = dot(b, vec3(0.3, 0.59, 0.11));
+        diffuseColor.rgb *= mix(0.78, 1.18, smoothstep(0.2, 0.55, la)) * mix(0.85, 1.12, smoothstep(0.2, 0.55, lb)); }`);
+  };
+  mat.customProgramCacheKey = () => 'macro';
+  return mat;
+}
 export function blobGeo(detail = 3, amp = 0.4, seed = 1) {
   const k = `${detail}|${amp}|${seed}`;
   if (blobCache[k]) return blobCache[k];
@@ -221,41 +359,88 @@ export function animateCharacter(P, speed, onGround, t) {
 }
 
 // Kart: forward is +X. Wheels in userData.wheels; driver inside.
+// Racing kart: sculpted fibreglass body (extruded side profile with bevels), side pods, nose
+// fairing, tubular bumpers, engine with exhaust, driver with arms on the wheel, treaded tyres.
+let tyreTex = null;
+function treadTex() {
+  if (tyreTex) return tyreTex;
+  tyreTex = canvasTex(64, 256, (g, w, h) => { g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, w, h); g.fillStyle = '#3a3a3a'; for (let y = 0; y < h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w / 2, y + 8); g.lineTo(w, y); g.lineTo(w, y + 5); g.lineTo(w / 2, y + 13); g.lineTo(0, y + 5); g.fill(); } }, true);
+  tyreTex.colorSpace = THREE.NoColorSpace;
+  return tyreTex;
+}
 export function makeKart(color = PLAYER_COLORS[0], opts = {}) {
   if (opts.car && opts.carTone != null) color = opts.carTone;
   const G = new THREE.Group(), body = new THREE.Group(); G.add(body);
-  const paint = std({ color, metalness: 0.5, roughness: 0.3 });
-  const dark = std({ color: 0x1c1f22, roughness: 0.6 });
-  const rb = (w, h, d, r, mat, x, y, z) => { const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 4, r), mat); m.position.set(x, y, z); body.add(m); return m; };
-  rb(2.6, 0.32, 1.5, 0.12, dark, 0, 0.42, 0);
-  rb(2.2, 0.36, 1.2, 0.16, paint, 0.05, 0.66, 0);
-  rb(0.7, 0.5, 1.0, 0.2, paint, 1.1, 0.62, 0);
-  rb(0.3, 0.6, 0.9, 0.1, dark, -0.7, 0.95, 0); // seat back
-  rb(0.2, 0.12, 1.7, 0.05, paint, -1.25, 1.15, 0); // spoiler
-  for (const sd of [-0.6, 0.6]) rb(0.12, 0.45, 0.08, 0.03, dark, -1.2, 0.9, sd);
-  const steer = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 10, 28), dark); steer.position.set(0.45, 1.05, 0); steer.rotation.y = Math.PI / 2; steer.rotation.x = 0.4; body.add(steer);
+  const paint = std({ color, metalness: 0.35, roughness: 0.22 });
+  const dark = std({ color: 0x1c1f22, roughness: 0.55 });
+  const carbon = std({ color: 0x24272b, metalness: 0.4, roughness: 0.35 });
+  const chrome = std({ color: 0xd9dcd6, metalness: 1, roughness: 0.18 });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); body.add(m); return m; };
+  // floor pan
+  add(new RoundedBoxGeometry(2.5, 0.12, 1.3, 3, 0.05), carbon, 0, 0.32, 0);
+  // main body: side profile extruded across the width, bevelled so every edge is rounded
+  const prof = new THREE.Shape();
+  prof.moveTo(-1.05, 0.38); prof.lineTo(0.55, 0.38); prof.bezierCurveTo(0.95, 0.38, 1.25, 0.45, 1.3, 0.58);
+  prof.bezierCurveTo(1.2, 0.72, 0.8, 0.8, 0.45, 0.82); prof.lineTo(0.15, 0.7); prof.lineTo(-0.55, 0.62);
+  prof.bezierCurveTo(-0.85, 0.62, -1.05, 0.55, -1.05, 0.38);
+  const bodyGeo = new THREE.ExtrudeGeometry(prof, { depth: 0.9, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.07, bevelSegments: 5, curveSegments: 24 });
+  bodyGeo.translate(0, 0, -0.45);
+  add(bodyGeo, paint, 0, 0, 0);
+  // side pods, low and wide, with a darker intake
+  for (const sd of [-1, 1]) {
+    const pod = add(new THREE.CapsuleGeometry(0.2, 1.0, 8, 24).rotateZ(Math.PI / 2), paint, -0.1, 0.5, sd * 0.68); pod.scale.set(1, 0.85, 1.05);
+    add(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 20).rotateZ(Math.PI / 2), dark, 0.52, 0.5, sd * 0.68);
+  }
+  // front fairing and number plate
+  const fair = add(new THREE.CapsuleGeometry(0.16, 1.1, 8, 24).rotateX(Math.PI / 2), paint, 1.38, 0.42, 0); fair.scale.set(1.25, 0.8, 1);
+  const plate = add(new RoundedBoxGeometry(0.04, 0.34, 0.5, 2, 0.04), std({ color: 0xf4f1ea, roughness: 0.5 }), 0.88, 0.95, 0); plate.rotation.z = -0.5;
+  // tubular bumpers
+  const tube = (pts, r = 0.035) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z))), 32, r, 10), chrome, 0, 0, 0);
+  tube([[-1.22, 0.42, -0.62], [-1.32, 0.45, -0.3], [-1.33, 0.46, 0.3], [-1.22, 0.42, 0.62]]);
+  for (const sd of [-1, 1]) tube([[0.8, 0.36, sd * 0.55], [0.2, 0.3, sd * 0.98], [-0.6, 0.3, sd * 0.98], [-1.0, 0.36, sd * 0.6]], 0.03);
+  // seat, steering column, engine and exhaust
+  add(new RoundedBoxGeometry(0.5, 0.65, 0.62, 4, 0.18), dark, -0.48, 0.86, 0).rotation.z = -0.25;
+  const col = add(new THREE.CylinderGeometry(0.025, 0.025, 0.55, 8), chrome, 0.38, 0.95, 0); col.rotation.z = 0.9;
+  const steer = add(new THREE.TorusGeometry(0.18, 0.03, 10, 28), dark, 0.2, 1.12, 0); steer.rotation.y = Math.PI / 2; steer.rotation.x = 0.5;
+  add(new RoundedBoxGeometry(0.42, 0.36, 0.34, 3, 0.06), std({ color: 0x8c9096, metalness: 0.8, roughness: 0.35 }), -0.85, 0.62, 0.48);
+  const ex = add(new THREE.CylinderGeometry(0.06, 0.07, 0.6, 16).rotateZ(Math.PI / 2), chrome, -1.15, 0.62, 0.48);
+  add(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 16).rotateZ(Math.PI / 2), dark, -1.46, 0.62, 0.48);
+  // rear spoiler on two struts
+  add(new RoundedBoxGeometry(0.28, 0.06, 1.6, 3, 0.03), paint, -1.2, 1.12, 0).rotation.z = 0.15;
+  for (const sd of [-0.55, 0.55]) add(new RoundedBoxGeometry(0.08, 0.42, 0.04, 2, 0.02), carbon, -1.15, 0.9, sd);
+  // driver: helmet, visor, torso, arms reaching the wheel
+  const firstDriverPart = body.children.length;
   const helmet = std({ color: 0xf4f4f4, metalness: 0.3, roughness: 0.25 });
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 32, 24), helmet);
-  head.position.set(-0.2, 1.45, 0); body.add(head);
-  const visor = new THREE.Mesh(new THREE.SphereGeometry(0.325, 32, 16, -0.9, 1.8, 1.1, 0.8), std({ color: 0x10161a, metalness: 0.9, roughness: 0.1 }));
-  visor.position.copy(head.position); body.add(visor);
+  const head = add(new THREE.SphereGeometry(0.3, 40, 28), helmet, -0.28, 1.5, 0);
+  const visor = add(new THREE.SphereGeometry(0.305, 40, 18, -0.9, 1.8, 1.1, 0.8), std({ color: 0x10161a, metalness: 0.9, roughness: 0.08 }), -0.28, 1.5, 0);
+  add(new THREE.TorusGeometry(0.3, 0.04, 8, 32).rotateX(Math.PI / 2), paint, -0.28, 1.36, 0);
   if (opts.face) faceMaterial(helmet, opts.face, opts.tone).then(() => { visor.visible = false; helmet.metalness = 0; helmet.roughness = 0.6; }).catch(() => {});
+  const suit = std({ color, roughness: 0.7 });
+  add(new THREE.CapsuleGeometry(0.26, 0.32, 8, 20), suit, -0.38, 1.05, 0).rotation.z = -0.25;
+  for (const sd of [-1, 1]) {
+    const arm = add(new THREE.CapsuleGeometry(0.07, 0.5, 6, 12), suit, -0.03, 1.12, sd * 0.2); arm.rotation.z = Math.PI / 2 + 0.35; arm.rotation.x = -sd * 0.25;
+    add(new THREE.SphereGeometry(0.075, 14, 10), dark, 0.22, 1.08, sd * 0.15);
+  }
+  const driverParts = body.children.slice(firstDriverPart);
   if (opts.car) photoTexture(opts.car).then((t) => {
     const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.35, metalness: 0.1 });
-    for (const sd of [-1, 1]) { const st = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.125 * 0.6), m); st.position.set(-0.05, 0.78, sd * 0.765); if (sd < 0) st.rotation.y = Math.PI; st.scale.set(1, 1, 1); body.add(st); }
-    const nose = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.5), m); nose.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); nose.position.set(1.1, 0.875, 0); body.add(nose);
+    for (const sd of [-1, 1]) { const st = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.4), m); st.position.set(-0.1, 0.52, sd * 0.91); if (sd < 0) st.rotation.y = Math.PI; body.add(st); }
+    const nose = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.45), m); nose.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); nose.position.set(0.75, 0.93, 0); body.add(nose);
   }).catch(() => {});
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.3, 8, 20), std({ color, roughness: 0.6 })); torso.position.set(-0.3, 1.0, 0); body.add(torso);
-  const tyre = std({ color: 0x141414, roughness: 0.85 }), rim = std({ color: 0xc9ccc4, metalness: 0.85, roughness: 0.25 });
+  // wheels: rounded tyres with tread, five-spoke rims
+  const tyre = std({ color: 0x1a1a1a, roughness: 0.9, bumpMap: treadTex(), bumpScale: 2 });
   const wheels = [];
-  for (const [x, z, r] of [[0.95, 0.85, 0.36], [0.95, -0.85, 0.36], [-0.85, 0.9, 0.42], [-0.85, -0.9, 0.42]]) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.34, 28).rotateX(Math.PI / 2), tyre);
-    w.add(new THREE.Mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.36, 18).rotateX(Math.PI / 2), rim));
+  for (const [x, z, r, wdt] of [[0.95, 0.84, 0.3, 0.28], [0.95, -0.84, 0.3, 0.28], [-0.82, 0.9, 0.36, 0.42], [-0.82, -0.9, 0.36, 0.42]]) {
+    const w = new THREE.Group();
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(r, r, wdt, 36, 1).rotateX(Math.PI / 2), tyre); w.add(t);
+    for (const sd of [-1, 1]) { const lip = new THREE.Mesh(new THREE.TorusGeometry(r - 0.02, 0.04, 10, 36), tyre); lip.position.z = sd * wdt / 2; w.add(lip); }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.62, r * 0.62, wdt + 0.02, 24).rotateX(Math.PI / 2), chrome); w.add(hub);
+    for (let k = 0; k < 5; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(r * 1.05, 0.05, 0.03), dark); sp.rotation.z = (k / 5) * Math.PI; sp.position.z = (z > 0 ? 1 : -1) * (wdt / 2 + 0.012); w.add(sp); }
     w.position.set(x, r, z); body.add(w); wheels.push(w);
   }
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.9, 16).rotateZ(Math.PI / 2), glow(0xffa53d, 3));
-  flame.position.set(-1.55, 0.55, 0); flame.visible = false; body.add(flame);
-  G.userData = { body, wheels, flame };
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.9, 16).rotateZ(Math.PI / 2), glow(0xffa53d, 3));
+  flame.position.set(-1.85, 0.62, 0.48); flame.visible = false; body.add(flame);
+  G.userData = { body, wheels, flame, hide: driverParts };
   return G;
 }
 
@@ -274,12 +459,49 @@ export function makeTree(scale = 1, kind = 'jacaranda') {
   return g;
 }
 
+// Gable roof (a prism with overhangs), UVs scaled so the tile texture keeps its size.
+function roofGeo(w, d, rh) {
+  const x = w / 2, z = d / 2;
+  const P = [
+    // front slope, back slope (quads), then the two gable triangles
+    -x, 0, z, x, 0, z, x, rh, 0, -x, rh, 0,
+    x, 0, -z, -x, 0, -z, -x, rh, 0, x, rh, 0,
+    x, 0, z, x, 0, -z, x, rh, 0,
+    -x, 0, -z, -x, 0, z, -x, rh, 0,
+  ];
+  const sl = Math.hypot(z, rh) / 2.5, ul = w / 2.5;
+  const UV = [0, 0, ul, 0, ul, sl, 0, sl, 0, 0, ul, 0, ul, sl, 0, sl, 0, 0, 1, 0, 0.5, 0.5, 0, 0, 1, 0, 0.5, 0.5];
+  const I = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 11, 12, 13];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I);
+  g.computeVertexNormals();
+  return g;
+}
+const houseMats = new Map();
+const hmat = (key, make) => { if (!houseMats.has(key)) houseMats.set(key, make()); return houseMats.get(key); };
+// Tana-style house: plastered or brick walls with windows, steep tiled gable roof, often a wooden balcony.
 export function makeHouse(w, h, d, wallColor, roofColor, wallMap) {
   const g = new THREE.Group();
-  const walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), std({ color: wallColor, map: wallMap, roughness: 0.9 }));
+  if (wallMap && !wallMap.userData.normal) wallMap.userData = { normal: tex.plaster().userData.normal };
+  const wm = hmat('w' + wallColor + (wallMap ? wallMap.uuid : ''), () => std({ color: wallColor, map: wallMap, roughness: 0.9 }));
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wm);
   walls.position.y = h / 2; g.add(walls);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, h * 0.4 + 0.6, 4), std({ color: roofColor, roughness: 0.85, flatShading: true }));
-  roof.rotation.y = Math.PI / 4; roof.scale.set(w / Math.max(w, d), 1, d / Math.max(w, d)); roof.position.y = h + (h * 0.4 + 0.6) / 2; g.add(roof);
+  // plinth
+  const pl = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.5, d + 0.2), hmat('plinth', () => std({ color: 0x6d6258, roughness: 0.95 }))); pl.position.y = 0.25; g.add(pl);
+  const rh = Math.min(w, d) * 0.55 + 0.8, roofMap = hmat('tilesmap', () => tex.tiles());
+  const rm = hmat('r' + roofColor, () => std({ color: new THREE.Color(roofColor).lerp(new THREE.Color(0xffffff), 0.35), map: roofMap, roughness: 0.85, side: THREE.DoubleSide }));
+  const roof = new THREE.Mesh(roofGeo(w + 0.9, d + 0.9, rh), rm); roof.position.y = h; g.add(roof);
+  // eave board under the roof edge
+  const eave = new THREE.Mesh(new THREE.BoxGeometry(w + 0.9, 0.25, d + 0.9), hmat('eave', () => std({ color: 0x3b2a1f, roughness: 0.8 }))); eave.position.y = h + 0.05; g.add(eave);
+  if (h > 5.5 && (Math.round(w * 13 + d * 7) % 5) < 3) {
+    const wood = hmat('wood', () => std({ color: 0x5a3b26, roughness: 0.75 }));
+    const by = Math.min(h - 1.6, 3.4), slab = new THREE.Mesh(new THREE.BoxGeometry(w * 0.86, 0.22, 1.3), wood); slab.position.set(0, by, d / 2 + 0.65); g.add(slab);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(w * 0.86, 0.08, 0.08), wood); rail.position.set(0, by + 1, d / 2 + 1.25); g.add(rail);
+    for (const k of [-1, -0.33, 0.33, 1]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, by, 8), wood); post.position.set(k * w * 0.4, by / 2, d / 2 + 1.2); g.add(post);
+      const bal = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1, 0.06), wood); bal.position.set(k * w * 0.4, by + 0.5, d / 2 + 1.25); g.add(bal);
+    }
+  }
   return g;
 }
 

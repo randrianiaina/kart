@@ -17,7 +17,7 @@ for (const fn of ['rotateX', 'rotateY', 'rotateZ', 'translate', 'scale']) {
 
 export const STYLES = {
   auto: { name: 'Auto', hint: '' },
-  realistic: { name: 'Réaliste', hint: 'Lumière et reflets d’un vrai ciel, ombres douces.', hdri: 'park' },
+  realistic: { name: 'Réaliste', hint: 'Vrai ciel photo, relief des matériaux, herbe et feuillage détaillés.', hdri: 'sky', photoSky: 0xc7d6e2 },
   lowpoly: { name: 'Low poly', hint: 'Formes à facettes, couleurs douces.', lowpoly: true, flat: true, sat: 0.75, toon: 5, sky: 0xbfe3f2, hemi: 1.7 },
   cartoon: { name: 'Cartoon', hint: 'Couleurs vives et ombres franches, façon jeu de plateforme.', toon: 3, sat: 1.35, sky: 0x6ec9ff, sun: 3.2, hemi: 1.6 },
   cyberpunk: { name: 'Cyberpunk', hint: 'Nuit de néons et reflets mouillés.', night: true, hdri: 'night', hdriLevel: 0.6, bloom: [0.85, 0.45, 0.72], sky: 0x0b0820, fog: 0.009, sat: 1.25 },
@@ -36,8 +36,8 @@ export function autoStyle(renderer, mobile) {
   const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
   const weak = /swiftshader|llvmpipe|software|mali-[gt]?[0-7]\d?\b|adreno \(tm\) [1-5]\d\d|powervr|intel\(r\) hd graphics [2-5]/i.test(gpu);
   const strong = /nvidia|geforce|rtx|radeon rx|apple m[1-9]|adreno \(tm\) [7-9]\d\d/i.test(gpu);
-  if (mobile) autoPick = weak || cores <= 4 || mem <= 3 ? 'lowpoly' : strong ? 'realistic' : 'cartoon';
-  else autoPick = weak ? 'cartoon' : strong && cores >= 8 ? 'racing' : 'realistic';
+  // always a realistic look; slow devices keep up thanks to the dynamic resolution
+  autoPick = !mobile && !weak && strong && cores >= 8 ? 'racing' : 'realistic';
   return autoPick;
 }
 export const resolveStyle = (id, renderer, mobile) => (id === 'auto' || !STYLES[id] ? autoStyle(renderer, mobile) : id);
@@ -57,14 +57,16 @@ function loadSky(renderer, name) {
 function toonify(mat, steps) {
   if (mat.userData.toon === steps) return;
   mat.userData.toon = steps;
-  mat.onBeforeCompile = (shader) => {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, r) => {
+    if (prev) prev(shader, r);
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       { float l = max(max(outgoingLight.r, outgoingLight.g), outgoingLight.b);
         float q = (floor(l * ${steps.toFixed(1)}) + 0.6) / ${steps.toFixed(1)};
         outgoingLight *= q / max(l, 1e-4); }
       #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'toon' + steps;
+  mat.customProgramCacheKey = () => 'toon' + steps + (mat.userData.macro ? 'm' : '');
   mat.needsUpdate = true;
 }
 function saturate(color, k) { const h = {}; color.getHSL(h); color.setHSL(h.h, Math.min(1, h.s * k), h.l); }
@@ -109,28 +111,7 @@ export function applyStyle(scene, renderer, id) {
     if (st.night && (o.userData.sky || o.userData.cloud)) o.visible = false; // no sun or clouds at night
   });
   if (st.night) scene.environmentIntensity = 0.25;
-  // materials and shapes
-  const seen = new Set();
-  scene.traverse((o) => {
-    if (!o.isMesh) return;
-    if (st.lowpoly) { const lg = lowGeo(o.geometry); if (lg) o.geometry = lg; }
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    for (const m of mats) {
-      if (!m || seen.has(m) || !m.isMeshStandardMaterial) continue;
-      seen.add(m);
-      if (st.flat) { m.flatShading = true; m.needsUpdate = true; }
-      if (st.sat) saturate(m.color, st.sat);
-      if (st.toon) toonify(m, st.toon);
-      if (st.pixel && m.map) { m.map.magFilter = THREE.NearestFilter; m.map.minFilter = THREE.NearestFilter; m.map.needsUpdate = true; }
-      if (st.night) {
-        // wet streets: shiny dark surfaces; coloured objects glow a little
-        const h = {}; m.color.getHSL(h);
-        if (h.s > 0.45 && h.l > 0.3 && h.l < 0.8) { m.emissive.copy(m.color); m.emissiveIntensity = Math.max(m.emissiveIntensity, 0.35); }
-        else { m.color.multiplyScalar(0.3); m.roughness = Math.min(m.roughness, 0.35); m.metalness = Math.max(m.metalness, 0.3); }
-      }
-      if (st.warm && m.metalness > 0.3) m.roughness = Math.min(m.roughness, 0.25);
-    }
-  });
+  styleObject(scene, id);
   // cyberpunk: a few coloured lights that follow the action
   if (st.night && !scene.userData.neon) {
     const g = new THREE.Group();
@@ -148,6 +129,39 @@ export function applyStyle(scene, renderer, id) {
       scene.traverse((o) => { if (o.userData.sky || o.userData.cloud) o.visible = false; });
     }
   }).catch(() => {});
+}
+
+// Materials and shapes of a subtree (also used for scenery that loads after the game starts).
+export function styleObject(root, id) {
+  const st = STYLES[id] || STYLES.realistic;
+  const seen = new Set();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    if (st.lowpoly) { const lg = lowGeo(o.geometry); if (lg) o.geometry = lg; }
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m || seen.has(m) || !m.isMeshStandardMaterial) continue;
+      seen.add(m);
+      if (st.flat) { m.flatShading = true; m.needsUpdate = true; }
+      // surface relief: procedural normal and roughness maps that travel with the colour texture
+      else if (m.map && m.map.userData && m.map.userData.normal && !m.normalMap) {
+        const n = m.map.userData.normal.clone(); n.repeat.copy(m.map.repeat); n.needsUpdate = true;
+        m.normalMap = n; m.normalScale.setScalar(st.warm || st.ao ? 1.2 : 0.9);
+        if (m.map.userData.rough) { const rr = m.map.userData.rough.clone(); rr.repeat.copy(m.map.repeat); rr.needsUpdate = true; m.roughnessMap = rr; m.roughness = 1; }
+        m.needsUpdate = true;
+      }
+      if (st.sat) saturate(m.color, st.sat);
+      if (st.toon) toonify(m, st.toon);
+      if (st.pixel && m.map) { m.map.magFilter = THREE.NearestFilter; m.map.minFilter = THREE.NearestFilter; m.map.needsUpdate = true; }
+      if (st.night) {
+        // wet streets: shiny dark surfaces; coloured objects glow a little
+        const h = {}; m.color.getHSL(h);
+        if (h.s > 0.45 && h.l > 0.3 && h.l < 0.8) { m.emissive.copy(m.color); m.emissiveIntensity = Math.max(m.emissiveIntensity, 0.35); }
+        else { m.color.multiplyScalar(0.3); m.roughness = Math.min(m.roughness, 0.35); m.metalness = Math.max(m.metalness, 0.3); }
+      }
+      if (st.warm && m.metalness > 0.3) m.roughness = Math.min(m.roughness, 0.25);
+    }
+  });
 }
 
 // Keeps the neon lights next to the player (cyberpunk only).
