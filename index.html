@@ -3,22 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Tana Rush · karts, plateformes et aventure à plusieurs</title>
-<meta name="description" content="Jeu 3D à plusieurs dans le navigateur : course de karts, course de plateformes et aventure en coopération à Antananarivo. Manettes Bluetooth, écran partagé et jeu en ligne.">
-<meta name="theme-color" content="#14213d">
+<title>Tana Rush · jeux 3D dans les rues de Madagascar</title>
+<meta name="description" content="Jeux 3D dans le navigateur, à la manette, dans les rues d’Antananarivo : course, football, combat, plateformes et aventure, seul ou à plusieurs.">
+<meta name="theme-color" content="#221514">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="preconnect" href="https://cdn.jsdelivr.net">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/bricolage-grotesque@5/standard.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree@5/400.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree@5/600.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree@5/700.css">
-<link rel="stylesheet" href="style.css">
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" defer></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -27,6 +19,8 @@
   <symbol id="i-map" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12l11-5 14 5 11-5v29l-11 5-14-5-11 5z"/><path d="M17 7v29M31 12v29"/><path d="M22 22l4 4m0-4l-4 4"/></symbol>
   <symbol id="i-ball" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><circle cx="24" cy="24" r="18"/><path d="M24 16l8 6-3 9H19l-3-9zM24 16V6M32 22l9-4M29 31l5 8M19 31l-5 8M16 22l-9-4"/></symbol>
   <symbol id="i-fist" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><path d="M12 22v-8a4 4 0 0 1 8 0v6-9a4 4 0 0 1 8 0v9-7a4 4 0 0 1 8 0v13c0 9-5 14-13 14S10 35 10 27a5 5 0 0 1 5-5h9a4 4 0 0 1 0 8h-6"/><path d="M41 8l3-3M43 15h4M38 4V1"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></symbol>
+  <symbol id="i-town" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 21V11l5-4 5 4v10M13 21v-7l4-3 4 3v7M2 21h20M6.5 21v-4h3v4M6.5 12.5h3"/></symbol>
   <symbol id="i-pad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 7h10a5 5 0 0 1 4.8 6.4l-1.2 4A3 3 0 0 1 15.7 18L14 16h-4l-1.7 2a3 3 0 0 1-4.9-.6l-1.2-4A5 5 0 0 1 7 7z"/><path d="M8 10v4M6 12h4"/><circle cx="16" cy="11" r=".6"/><circle cx="18" cy="13" r=".6"/></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></symbol>
@@ -36,60 +30,51 @@
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></symbol>
   <symbol id="i-banana" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 6c0 8 6 13 14 12-5-2-9-6-10-12"/><path d="M5 6l-1-2"/></symbol>
-  <symbol id="i-coco" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="13" r="8"/><circle cx="9.5" cy="11" r="1.2" fill="#14213d"/><circle cx="14.5" cy="11" r="1.2" fill="#14213d"/><circle cx="12" cy="15" r="1.2" fill="#14213d"/></symbol>
+  <symbol id="i-coco" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="13" r="8"/><circle cx="9.5" cy="11" r="1.2" fill="#221514"/><circle cx="14.5" cy="11" r="1.2" fill="#221514"/><circle cx="12" cy="15" r="1.2" fill="#221514"/></symbol>
   <symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 9.5a2 2 0 1 1 3 1.7c-.7.4-1 .9-1 1.6M12 16h.01"/></symbol>
 </svg>
 
 <canvas id="c" aria-label="Jeu"></canvas>
-<div id="hud" aria-live="polite"></div>
+<div id="hud"></div>
+<div id="hints" aria-hidden="true"></div>
 <div id="count" aria-hidden="true"><i></i><i></i><i></i></div>
 <div id="go" aria-live="assertive"></div>
 <div id="toast" role="status"><div><b></b><span></span></div></div>
 
 <main id="ui">
-  <!-- main menu, over a race driven by the computer -->
-  <section class="screen on" id="menu">
+  <section class="screen on" id="loading"><div class="title"><h1>Tana<br><span class="rush">Rush</span></h1><p class="lead" id="loadMsg">Chargement de la ville…</p></div></section>
+
+  <!-- écran titre, au-dessus de la ville -->
+  <section class="screen" id="title">
     <div class="title"><h1>Tana<br><span class="rush">Rush</span></h1></div>
-    <div class="panel">
-      <p class="lead">Cinq jeux dans les rues d’Antananarivo, seul ou à quatre sur le même écran avec des manettes. Courses, plateformes et aventure se jouent aussi en ligne.</p>
-      <div class="modes" role="radiogroup" aria-label="Jeu">
-        <button class="mode on" type="button" role="radio" aria-checked="true" data-mode="kart"><svg><use href="#i-kart"/></svg><b>Course de karts</b><span>Dix-neuf circuits de Tana et des communes, objets et dérapages.</span></button>
-        <button class="mode" type="button" role="radio" aria-checked="false" data-mode="platform"><svg><use href="#i-run"/></svg><b>Course de plateformes</b><span>Le premier à l’arche d’arrivée gagne.</span></button>
-        <button class="mode" type="button" role="radio" aria-checked="false" data-mode="adventure"><svg><use href="#i-map"/></svg><b>Aventure à plusieurs</b><span>Trouvez les 12 fragments, ouvrez le temple.</span></button>
-        <button class="mode" type="button" role="radio" aria-checked="false" data-mode="foot"><svg><use href="#i-ball"/></svg><b>Football</b><span>Matchs à 5, à 7 ou à 11.</span></button>
-        <button class="mode" type="button" role="radio" aria-checked="false" data-mode="fight"><svg><use href="#i-fist"/></svg><b>Baston</b><span>De 2 à 4 combattants, en 2 manches gagnantes.</span></button>
-      </div>
+    <div class="stack">
+      <button class="btn go" type="button" id="goHub" data-first data-start><svg><use href="#i-town"/></svg>Entrer dans la ville</button>
+      <button class="btn" type="button" id="goGames"><svg><use href="#i-play"/></svg>Choisir un jeu</button>
+      <button class="btn" type="button" id="goSettings"><svg><use href="#i-gear"/></svg>Réglages</button>
+      <button class="btn" type="button" id="goLang" data-raw>Malagasy</button>
+    </div>
+    <p class="pads"><svg><use href="#i-pad"/></svg><span id="pads"></span></p>
+    <p class="pads" id="soundHint" hidden>Son coupé par le navigateur : cliquez ou touchez l’écran une fois.</p>
+  </section>
+
+  <!-- choix du jeu et de ses options -->
+  <section class="screen" id="menu">
+    <div class="panel wide">
+      <h2>Choisir un jeu</h2>
+      <div class="modes" id="modes" role="radiogroup" aria-label="Jeu"></div>
       <p class="shint" id="modeHint"></p>
       <div class="matchbox" id="matchBox" hidden></div>
       <div class="stylebox" id="trackBox"><p class="slabel">Circuit</p><div class="tracks" id="tracks" role="radiogroup" aria-label="Circuit"></div><p class="shint" id="trackHint"></p></div>
       <div class="stylebox garage"></div>
       <details class="help"><summary>Votre personnage</summary><div class="cambox" id="whoBox"></div></details>
       <details class="help"><summary>Caméra et vue</summary><div class="cambox"></div></details>
-      <div class="stylebox"><p class="slabel">Style graphique</p><div class="styles" id="styles" role="radiogroup" aria-label="Style graphique"></div><p class="shint" id="styleHint"></p></div>
+      <details class="help"><summary>Commandes</summary><ul class="cmds" id="cmds"></ul></details>
       <div class="row sticky">
-        <button class="btn go" type="button" id="goSolo"><svg><use href="#i-play"/></svg>Jouer en solo</button>
+        <button class="btn go" type="button" id="goSolo" data-start><svg><use href="#i-play"/></svg>Jouer en solo</button>
         <button class="btn" type="button" id="goLocal"><svg><use href="#i-pad"/></svg>À plusieurs sur cet écran</button>
         <button class="btn" type="button" id="goOnline"><svg><use href="#i-globe"/></svg>Jouer en ligne</button>
+        <button class="btn" type="button" id="menuBack" data-back>Retour</button>
       </div>
-      <p class="pads"><svg><use href="#i-pad"/></svg><span id="pads"></span></p>
-      <p class="pads" id="offline"><svg><use href="#i-bolt"/></svg><span id="offlineMsg">Préparation du jeu hors ligne…</span></p>
-      <button class="btn" type="button" id="install" hidden><svg><use href="#i-play"/></svg>Installer l’application</button>
-      <p class="shint" id="iosInstall" hidden>Sur iPhone ou iPad : touchez Partager, puis « Sur l’écran d’accueil ».</p>
-      <details class="help">
-        <summary>Commandes et manettes</summary>
-        <p>Pour une manette Bluetooth, appairez-la d’abord dans les réglages de l’appareil, puis appuyez sur un de ses boutons ici. Les manettes Xbox, PlayStation et Switch Pro marchent dans Chrome, Edge et Firefox.</p>
-        <table>
-          <tr><th></th><th>Manette</th><th>Clavier 1</th><th>Clavier 2</th></tr>
-          <tr><td>Bouger, tourner</td><td>Stick gauche</td><td>ZQSD ou WASD</td><td>Flèches</td></tr>
-          <tr><td>Sauter, accélérer</td><td>A ou RT</td><td>Espace</td><td>Entrée</td></tr>
-          <tr><td>Courir, déraper, freiner</td><td>B ou LT</td><td>Maj gauche</td><td>Maj droite</td></tr>
-          <tr><td>Objet</td><td>X ou RB</td><td>E</td><td>/ ou :</td></tr>
-          <tr><td>Football</td><td colspan="3">A : passe ou change de joueur. X ou E : tir (gardez appuyé) ou tacle. B : sprint.</td></tr>
-          <tr><td>Baston</td><td colspan="3">X ou E : frappe, avec une direction pour le pied ou le balayage. B : parade. A : saut. Jauge pleine : B puis X.</td></tr>
-          <tr><td>Pause</td><td>Start</td><td>Échap</td><td>Retour arrière</td></tr>
-        </table>
-      <p class="shint">Modèle de la GT : « Car Concept » par Eric Chadwick, © 2024 Darmstadt Graphics Group, CC BY 4.0, allégé. Personnages : Tonio Loewald, animations : Quaternius (CC0). Asphalte : Rob Tuytel, Poly Haven (CC0). Pelouse et feuillages : Babylon.js Assets (CC BY 4.0), modifiés.</p>
-      </details>
     </div>
   </section>
 
@@ -103,7 +88,7 @@
       <div id="soloGarage"><div class="stylebox garage"></div></div>
       <div id="soloPaint"></div>
       <div class="row sticky">
-        <button class="btn go" type="button" id="soloGo"><svg><use href="#i-play"/></svg><span></span></button>
+        <button class="btn go" type="button" id="soloGo" data-start><svg><use href="#i-play"/></svg><span></span></button>
         <button class="btn" type="button" data-back>Retour</button>
       </div>
     </div>
@@ -113,14 +98,14 @@
   <section class="screen" id="local">
     <div class="panel wide">
       <h2>Qui joue ?</h2>
-      <p class="lead" id="localHint">Chaque joueur appuie sur <b>A</b> sur sa manette, sur <b>Espace</b> (clavier ZQSD) ou sur <b>Entrée</b> (flèches). Jusqu’à quatre en écran partagé.</p>
+      <p class="lead" id="localHint">Pour rejoindre : le bouton du bas de la manette, Espace (clavier ZQSD) ou Entrée (flèches). Jusqu’à quatre joueurs. Bouton de droite pour partir.</p>
       <div class="slots" id="slots"></div>
       <div class="row">
         <button class="btn" type="button" id="touchJoin" hidden>Rejoindre avec l’écran tactile</button>
         <label class="check" id="botsWrap"><input type="checkbox" id="bots" checked>Compléter la course avec des pilotes de l’ordinateur</label>
       </div>
       <div class="row">
-        <button class="btn go" type="button" id="startLocal" disabled><svg><use href="#i-play"/></svg>Lancer la partie</button>
+        <button class="btn go" type="button" id="startLocal" data-start disabled><svg><use href="#i-play"/></svg>Lancer la partie</button>
         <button class="btn" type="button" data-back>Retour</button>
       </div>
     </div>
@@ -159,8 +144,8 @@
       <div class="stylebox garage"></div>
       <div class="tracks" id="roomTracks" role="radiogroup" aria-label="Circuit"></div>
       <div class="row">
-        <button class="btn go" type="button" id="startOnline" hidden><svg><use href="#i-play"/></svg>Lancer pour tout le monde</button>
-        <button class="btn" type="button" id="leave">Quitter la salle</button>
+        <button class="btn go" type="button" id="startOnline" data-start hidden><svg><use href="#i-play"/></svg>Lancer pour tout le monde</button>
+        <button class="btn" type="button" id="leave" data-back>Quitter la salle</button>
       </div>
     </div>
   </section>
@@ -169,14 +154,43 @@
   <!-- pause -->
   <section class="screen dim" id="pause">
     <div class="panel">
-      <h2>Pause</h2>
+      <h2 id="pauseTitle">Pause</h2>
       <p class="lead" id="pauseHint"></p>
-      <div class="cambox"></div>
       <div class="row">
-        <button class="btn go" type="button" id="resume"><svg><use href="#i-play"/></svg>Reprendre</button>
+        <button class="btn go" type="button" id="resume" data-back data-start data-first><svg><use href="#i-play"/></svg>Reprendre</button>
         <button class="btn" type="button" id="restart" hidden>Recommencer</button>
-        <button class="btn" type="button" id="quit">Retour au menu</button>
+        <button class="btn" type="button" id="pauseSettings"><svg><use href="#i-gear"/></svg>Réglages</button>
+        <button class="btn" type="button" id="quit">Quitter la partie</button>
       </div>
+      <ul class="cmds" id="pauseCmds"></ul>
+      <div class="cambox" id="pauseCam"></div>
+    </div>
+  </section>
+
+  <!-- réglages -->
+  <section class="screen dim" id="settings">
+    <div class="panel wide">
+      <h2>Réglages</h2>
+      <div class="tabs" id="settingsTabs" role="tablist" aria-label="Réglages"></div>
+      <div class="solobody" id="settingsBody"></div>
+      <div class="row sticky"><button class="btn" type="button" data-back id="settingsBack">Retour</button></div>
+    </div>
+  </section>
+  <section class="screen dim" id="padtest">
+    <div class="panel wide">
+      <h2>Test des boutons</h2>
+      <div class="padlist" id="padBody"></div>
+      <p class="shint">Pour sortir : gardez le bouton de droite appuyé une seconde.</p>
+      <div class="row"><button class="btn" type="button" data-back id="padBack">Retour</button></div>
+    </div>
+  </section>
+  <section class="screen dim" id="wizard">
+    <div class="panel">
+      <h2>Assistant de configuration</h2>
+      <p class="lead">Le navigateur ne connaît pas la disposition de cette manette. Faites ce qui est demandé, une commande à la fois.</p>
+      <p class="slabel" id="wizNum"></p>
+      <p class="wizstep" id="wizStep"></p>
+      <div class="row"><button class="btn" type="button" id="wizSkip">Ce bouton n’existe pas</button><button class="btn" type="button" data-back id="wizBack">Annuler</button></div>
     </div>
   </section>
 
@@ -187,8 +201,8 @@
       <ol class="ranking" id="ranking"></ol>
       <div id="resExtra"></div>
       <div class="row sticky">
-        <button class="btn go" type="button" id="again">Rejouer</button>
-        <button class="btn" type="button" id="toMenu">Retour au menu</button>
+        <button class="btn go" type="button" id="again" data-first data-start>Rejouer</button>
+        <button class="btn" type="button" id="toMenu" data-back>Retour</button>
       </div>
     </div>
   </section>
@@ -203,7 +217,7 @@
       <button class="btn go" type="button" data-act="shot"><svg><use href="#i-cam"/></svg>Prendre la photo</button>
       <label class="btn" for="pfile">Choisir une image</label><input type="file" id="pfile" accept="image/*" hidden>
       <button class="btn" type="button" data-act="del">Retirer la photo</button>
-      <button class="btn" type="button" data-act="close">Fermer</button>
+      <button class="btn" type="button" data-act="close" data-back>Fermer</button>
     </div>
     <p class="pnote">Sur cet écran, la photo reste sur l’appareil. En ligne, elle est envoyée seulement aux joueurs de la salle.</p>
   </div>
@@ -216,6 +230,6 @@
 </div>
 
 <noscript><p class="nojs">Ce jeu a besoin de JavaScript.</p></noscript>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="/src/main.ts"></script>
 </body>
 </html>

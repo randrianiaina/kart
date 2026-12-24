@@ -1,9 +1,9 @@
 // "Baston": a cartoon brawl on the steps of Analakely, two to four fighters, last one standing
 // wins the round. First to two rounds wins.
-import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeCharacter, makeHouse, makeTree, rng, glow, RoundedBoxGeometry, PLAYER_COLORS } from '../gfx.js';
+import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeCharacter, makeHouse, makeTree, rng, glow, RoundedBoxGeometry, PLAYER_COLORS } from '../render/gfx.js';
 
-import { humansReady, SKINS } from '../human.js';
-import { natureReady, plantTrees } from '../nature.js';
+import { humansReady, SKINS } from '../render/human.js';
+import { natureReady, plantTrees } from '../render/nature.js';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const EDGE = 10, NEED = 2, ROUND = 60;
 // t0: wind-up, t1: the blow lands until, t2: recovery until (seconds)
@@ -21,7 +21,7 @@ const BOTS = ['Rado', 'Fara', 'Hery'];
 
 export default class Fight {
   static title = 'Baston'; static shared = true;
-  static goal = 'X frappe, B pare, A saute. X avec une direction : coup de pied ou balayage.';
+  static goal = 'Le premier à gagner deux manches l’emporte.';
 
   constructor(ctx) {
     this.ctx = ctx; this.r = rng(ctx.seed); this.count = clamp((ctx.opt && ctx.opt.fighters) || 2, 2, 4); this.level = LEVEL[ctx.diffId] || LEVEL.normal;
@@ -104,20 +104,21 @@ export default class Fight {
     if (f.stun <= 0 && f.down <= 0 && !f.move) {
       const x = inp.x || 0, ground = f.y <= 0;
       if (foe && ground) f.dir = foe.x >= f.x ? 1 : -1;
-      if (ground && inp.b && !(press('c') && f.power >= 100)) { f.block = true; f.vx *= 1 - Math.min(1, dt * 14); }
+      if (ground && inp.b && !((press('c') || press('special')) && f.power >= 100)) { f.block = true; f.vx *= 1 - Math.min(1, dt * 14); }
       else { const sp = x * f.dir >= 0 ? 5 : 4; if (ground) f.vx += (x * sp - f.vx) * Math.min(1, dt * 14); else f.vx += (x * 4.6 - f.vx) * Math.min(1, dt * 3); }
       if (ground && (press('a') || ((inp.y || 0) < -0.7 && !(f.prev.y < -0.7)))) { f.vy = 9.6; f.y = 0.01; this.ctx.sfx.jump(); }
-      if (press('c')) {
-        let k;
-        if (inp.b && f.power >= 100 && ground) { k = 'special'; f.power = 0; }
+      const wantSpecial = press('special') && f.power >= 100 && ground;
+      if (press('c') || press('kick') || wantSpecial) {
+        let k; const pad = inp.pad;
+        if (wantSpecial || (inp.b && press('c') && f.power >= 100 && ground)) { k = 'special'; f.power = 0; }
         else if (!ground) k = 'air';
         else if ((inp.y || 0) > 0.5) k = 'sweep';
-        else if (Math.abs(x) > 0.4) k = 'kick';
+        else if (press('kick') || (!pad && Math.abs(x) > 0.4)) k = 'kick';
         else { k = ['jab', 'cross', 'hook'][f.chainT > 0 ? f.chain : 0]; f.chain = f.chainT > 0 ? (f.chain + 1) % 3 : 1; f.chainT = 0.62; }
         f.move = k; f.t = 0; f.hits = new Set(); this.ctx.sfx.swing();
       }
     }
-    f.prev = { a: inp.a, b: inp.b, c: inp.c, y: inp.y || 0 };
+    f.prev = { a: inp.a, b: inp.b, c: inp.c, y: inp.y || 0, kick: inp.kick, special: inp.special };
   }
 
   body(f, dt) {
@@ -239,7 +240,7 @@ export default class Fight {
   hud() {
     const hx = (c) => '#' + c.toString(16).padStart(6, '0'), bar = (f, i) => `<div class="fb ${i % 2 ? 'r' : ''} ${f.ko ? 'ko' : ''}" style="--c:${hx(f.color)}"><div class="fbn"><b>${esc(f.name)}</b><span>${'●'.repeat(f.wins)}${'○'.repeat(Math.max(0, NEED - f.wins))}</span></div><div class="fbh"><i style="width:${Math.round(f.hp ?? 100)}%"></i></div><div class="fbp ${f.power >= 100 ? 'full' : ''}"><i style="width:${Math.round(f.power || 0)}%"></i></div></div>`;
     const ready = this.all.find((f) => !f.bot && f.power >= 100 && !f.ko);
-    return `<div class="fbars n${this.all.length}">${this.all.map(bar).join('')}</div><div class="ftime">${Math.max(0, Math.ceil(this.left))}</div>` + (ready ? `<div class="turbo">Attaque spéciale : B puis X</div>` : '');
+    return `<div class="fbars n${this.all.length}">${this.all.map(bar).join('')}</div><div class="ftime">${Math.max(0, Math.ceil(this.left))}</div>` + (ready ? `<div class="turbo">${this.ctx.glyph(ready.p, 'special')} Attaque spéciale</div>` : '');
   }
   results() {
     if (!this.over) return null;

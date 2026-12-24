@@ -1,9 +1,9 @@
 // Football, 5, 7 or 11 a side, seen from the side line. Local players share one screen; every
 // other footballer is driven by the computer. Simplified rules: no offside and no fouls.
-import { THREE, MOBILE, makeTag, sceneWithSky, followSun, enableShadows, canvasTex, tex, makeCharacter, bakeCharacter, animateCharacter, makeHouse, makeLabel, rng, glow, RoundedBoxGeometry } from '../gfx.js';
+import { THREE, isLite, makeTag, sceneWithSky, followSun, enableShadows, canvasTex, tex, makeCharacter, bakeCharacter, animateCharacter, makeHouse, makeLabel, rng, glow, RoundedBoxGeometry } from '../render/gfx.js';
 
-import { humansReady, makeCrowd, SKINS } from '../human.js';
-import { photo } from '../nature.js';
+import { humansReady, makeCrowd, SKINS } from '../render/human.js';
+import { photo } from '../render/nature.js';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const hyp = Math.hypot;
@@ -24,7 +24,7 @@ const RUN = 6, SPRINT = 7.9;
 
 export default class Foot {
   static title = 'Football'; static shared = true;
-  static goal = 'A passe ou change de joueur, X tire (gardez appuyé) ou tacle, B sprinte.';
+  static goal = 'Marquez plus de buts que l’équipe d’en face.';
 
   constructor(ctx) {
     this.ctx = ctx; this.r = rng(ctx.seed);
@@ -119,7 +119,7 @@ export default class Foot {
 
   // all the footballers, once every local player has joined
   begin() {
-    const real = humansReady(), light = this.n === 11 || MOBILE, trims = [0xffffff, 0x14213d], shorts = [0xf4f4f0, 0x14213d];
+    const real = humansReady(), light = this.n === 11 || isLite(), trims = [0xffffff, 0x14213d], shorts = [0xf4f4f0, 0x14213d];
     const baked = real ? null : this.colors.map((c) => [bakeCharacter(c), bakeCharacter(new THREE.Color(c).lerp(new THREE.Color(0x101418), 0.55).getHex())]);
     for (let team = 0; team < 2; team++) SHAPE[this.n].forEach((s, i) => {
       const face = i > 0 && this.humans.find((h) => h.team === team && h.face && !h.f.faceUsed);

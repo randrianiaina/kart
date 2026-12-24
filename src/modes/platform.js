@@ -1,13 +1,13 @@
 // Platform race: a course of floating platforms over the city. First to the finish arch wins.
-import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeCharacter, animateCharacter, makeHouse, makeLabel, rng, glow, COLORS, RoundedBoxGeometry } from '../gfx.js';
-import { newBody, stepBody } from '../char.js';
+import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeCharacter, animateCharacter, makeHouse, makeLabel, rng, glow, COLORS, RoundedBoxGeometry } from '../render/gfx.js';
+import { newBody, stepBody } from './shared/char.js';
 
 const fmt = (s) => (s == null ? '—' : `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`);
 const YAW = -Math.PI / 2; // camera behind the runner, looking down the course (+X)
 
 export default class Platform {
   static title = 'Course de plateformes'; static icon = '🏃';
-  static goal = 'Atteignez l’arche d’arrivée. A saute, deux fois en l’air. B fait courir.';
+  static goal = 'Atteignez l’arche d’arrivée. On peut sauter deux fois en l’air.';
 
   constructor(ctx) {
     this.ctx = ctx; this.r = rng(ctx.seed);
