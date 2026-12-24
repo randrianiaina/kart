@@ -1,6 +1,6 @@
 # Tana Rush
 
-Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes dans un décor d'Antananarivo :
+Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Huit jeux dans des villes de Madagascar :
 
 - **Course de karts** : 3 à 6 tours selon la longueur sur 22 circuits (Antsirabe, Fianarantsoa, Toamasina, Lac Anosy, Analakely, Rizières d'Ivato, Ambohimanga, Rocade d'Iarivo, Marais Masay, Bypass, Iavoloha, Ambohijanaka, Alasora, Ambohimangakely, Betsizaraina, Ambohidratrimo), tremplins, dérapages à trois niveaux, aspiration, départ canon, boîtes d'objets, karts pilotés par l'ordinateur.
 - **Course de plateformes** : parcours de plateformes au-dessus de la ville (sauts, double saut, plateformes mobiles, ressorts, points de contrôle). Le premier à l'arrivée gagne, y compris contre trois adversaires de l'ordinateur.
@@ -19,6 +19,7 @@ Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes
 - **Baston** : 2 à 4 combattants, enchaînements, parade, attaque spéciale. Solo, écran partagé et en ligne (jusqu'à 6).
 - **Tennis** : simple ou double sur la terre battue d'Antsirabe, en 2, 3 ou 6 jeux gagnants. Solo, écran partagé et en ligne.
 - **Moto** : course sur les mêmes circuits, au milieu des taxis. Trois motos, roue arrière, frôlements. Solo, écran partagé et en ligne.
+- **BMX** : descente des escaliers de Fianarantsoa, avec tremplins, rampes à glisser et figures. Solo, écran partagé et en ligne.
 - **Progression** (gardée sur l'appareil) : XP, niveaux, défis du jour, badges, 7 voitures originales et 6 couleurs à débloquer.
 - **Circuits sur carte réelle avec relief** : Fenoarivo et Ambohidratrimo est viennent de tuiles GLB géolocalisées (`tools/glb_export.py`).
 - **Rendu** : personnages réalistes animés (CC0), asphalte, pelouse et arbres d'après photos (CC0 et CC BY 4.0, voir `assets/human/LICENCE.md` et `assets/nature/LICENCE.md`), glissières, traces de pneus, fumée, flou de vitesse.
@@ -50,6 +51,8 @@ Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes
 - **Tennis** : A lifte, X frappe à plat, B coupe la balle. Appuyez avant que la balle arrive : plus la préparation est longue, plus le coup est puissant. Le stick vise pendant la préparation. B vers le fond : lob, B vers soi : amorti. Au service, A lance la balle, puis A au plus haut.
 
 - **Moto** : B lève la roue avant. Relâchez avant la zone rouge et reprenez, pour rester dans la zone verte : le turbo se remplit, X l'utilise. Passer près d'un taxi le remplit aussi. Sur un tremplin, B en l'air fait un salto arrière.
+
+- **BMX** : A tenu puis relâché fait sauter. En l'air, stick bas : salto arrière, haut : salto avant, côtés : 360, X : superman, B : barspin. Lâchez tout pour que le vélo se redresse. Le classement prend le temps et retire une seconde tous les 1 000 points.
 
 Les règles communes à la course (objets, dérapage, tremplins, niveau des adversaires) sont dans `src/karting.js`.
 
@@ -106,5 +109,6 @@ src/modes/adventure.js
 src/modes/foot.js
 src/modes/fight.js
 src/modes/moto.js    hérite de kart.js ; les deux-roues sont dans src/bikes.js
+src/modes/bmx.js     et src/downhill.js, la descente de Fianarantsoa
 src/modes/tennis.js  et src/clay.js, le court d'Antsirabe
 ```

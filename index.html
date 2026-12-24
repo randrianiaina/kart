@@ -27,6 +27,7 @@
   <symbol id="i-run" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 42h10v-8h10v-8h10v-8h10"/><circle cx="28" cy="7" r="3"/><path d="M22 20l5-7 5 4 4-2M27 13l-2 8"/></symbol>
   <symbol id="i-map" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12l11-5 14 5 11-5v29l-11 5-14-5-11 5z"/><path d="M17 7v29M31 12v29"/><path d="M22 22l4 4m0-4l-4 4"/></symbol>
   <symbol id="i-ball" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><circle cx="24" cy="24" r="18"/><path d="M24 16l8 6-3 9H19l-3-9zM24 16V6M32 22l9-4M29 31l5 8M19 31l-5 8M16 22l-9-4"/></symbol>
+  <symbol id="i-bmx" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><circle cx="12" cy="33" r="8"/><circle cx="36" cy="33" r="8"/><path d="M12 33l7-13h13l-9 13H12M32 20l4 13M19 20l-2-4M14 16h6M32 20l-1-8h6"/></symbol>
   <symbol id="i-moto" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><circle cx="11" cy="33" r="7"/><circle cx="38" cy="33" r="7"/><path d="M11 33l8-11h12l7 11M19 22l-9-3M31 22l-4-9h6M19 22l5 11h7"/></symbol>
   <symbol id="i-racket" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="29" cy="17" rx="11" ry="13" transform="rotate(40 29 17)"/><path d="M20 26L7 41M22 9l14 15M19 16l12 13M30 7L20 22M37 14L26 28"/><circle cx="39" cy="37" r="4"/></symbol>
   <symbol id="i-fist" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><path d="M12 22v-8a4 4 0 0 1 8 0v6-9a4 4 0 0 1 8 0v9-7a4 4 0 0 1 8 0v13c0 9-5 14-13 14S10 35 10 27a5 5 0 0 1 5-5h9a4 4 0 0 1 0 8h-6"/><path d="M41 8l3-3M43 15h4M38 4V1"/></symbol>
@@ -56,7 +57,7 @@
   <section class="screen on" id="menu">
     <div class="title"><h1>Tana <br><span class="rush">Rush</span></h1></div>
     <div class="panel">
-      <p class="lead">Sept jeux dans les rues d’Antananarivo, seul ou à quatre sur le même écran avec des manettes. Tous se jouent aussi en ligne, jusqu’à six.</p>
+      <p class="lead">Huit jeux dans les rues d’Antananarivo, seul ou à quatre sur le même écran avec des manettes. Tous se jouent aussi en ligne, jusqu’à six.</p>
       <div class="modes" role="radiogroup" aria-label="Jeu">
         <button class="mode on" type="button" role="radio" aria-checked="true" data-mode="kart" style="--img:url(assets/shots/kart.webp)"><svg><use href="#i-kart"/></svg><b>Course de karts</b><span>Vingt-deux circuits, de Tana à la côte, objets et dérapages.</span></button>
         <button class="mode" type="button" role="radio" aria-checked="false" data-mode="platform" style="--img:url(assets/shots/platform.webp)"><svg><use href="#i-run"/></svg><b>Course de plateformes</b><span>Le premier à l’arche d’arrivée gagne.</span></button>
@@ -65,6 +66,7 @@
         <button class="mode" type="button" role="radio" aria-checked="false" data-mode="fight" style="--img:url(assets/shots/fight.webp)"><svg><use href="#i-fist"/></svg><b>Baston</b><span>De 2 à 4 combattants, en 2 manches gagnantes.</span></button>
         <button class="mode" type="button" role="radio" aria-checked="false" data-mode="tennis" style="--img:url(assets/shots/tennis.webp)"><svg><use href="#i-racket"/></svg><b>Tennis</b><span>Simple ou double sur la terre battue d’Antsirabe.</span></button>
         <button class="mode" type="button" role="radio" aria-checked="false" data-mode="moto" style="--img:url(assets/shots/moto.webp)"><svg><use href="#i-moto"/></svg><b>Moto</b><span>Sur la roue arrière, entre les taxis.</span></button>
+        <button class="mode" type="button" role="radio" aria-checked="false" data-mode="bmx" style="--img:url(assets/shots/bmx.webp)"><svg><use href="#i-bmx"/></svg><b>BMX</b><span>Les escaliers de Fianarantsoa, avec sauts et figures.</span></button>
       </div>
       <div class="opts">
       <p class="shint" id="modeHint"></p>

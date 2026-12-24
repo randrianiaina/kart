@@ -123,9 +123,11 @@ body.ultra{
 
 .u-score em{font:600 13px var(--mono);color:#58d08f}.u-top .needle{border-width:7px;border-top:0;border-bottom-width:19px;margin-right:14px}
 @media (max-width:1240px){.ultra[data-mode=foot] .u-pill.tl{display:none}}
-.ultra:is([data-mode=platform],[data-mode=adventure]) .view.split .u-top{top:142px}
-@media (max-width:640px){.ultra:is([data-mode=platform],[data-mode=adventure]) .u-top{left:auto;right:24px;top:126px}.ultra:not([data-mode=kart]) #camBtn{left:78px;top:134px}}
+.ultra:is([data-mode=platform],[data-mode=adventure],[data-mode=bmx]) .view.split .u-top{top:142px}
+@media (max-width:640px){.ultra:is([data-mode=platform],[data-mode=adventure],[data-mode=bmx]) .u-top{left:auto;right:24px;top:126px}.ultra:not([data-mode=kart]) #camBtn{left:78px;top:134px}}
 @media (max-width:640px){.ultra[data-mode=adventure] .u-top{top:160px}.ultra:not([data-mode=kart]) #toast{top:226px}}
 .u-board{min-width:236px;padding:10px 14px 11px}.u-board div{display:grid;grid-template-columns:12px 1fr 24px 44px;gap:10px;align-items:center;margin-top:6px}.u-board div>i{width:11px;height:11px;border-radius:50%;border:2px solid var(--c)}.u-board div>i.on{background:var(--c)}.u-board div>span{font:700 16px var(--display);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px}.u-board div>b{font:700 22px/1 var(--mono);text-align:center}.u-board div>em{font:700 18px/1 var(--mono);text-align:right;color:var(--gold)}
 .ultra .wgauge{right:24px;bottom:122px;background:rgba(42,28,26,.94);border:1px solid var(--line)}.ultra .wgauge b{font-family:var(--mono)}
 @media (max-height:480px){.ultra .wgauge{right:auto;left:29%;bottom:14px}}@media (max-width:640px){.ultra .wgauge{right:auto;left:14px;bottom:270px}}
+.ultra[data-mode=bmx] .u-speed{bottom:112px}@media (max-height:480px){.ultra[data-mode=bmx] .u-speed{bottom:14px;right:auto;left:29%}.ultra:has(#touch.on)[data-mode=bmx] .u-speed{bottom:14px}}
+@media (max-height:480px){.ultra .wgauge{left:29%;bottom:14px}}
