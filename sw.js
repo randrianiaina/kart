@@ -1,11 +1,11 @@
 // Offline support: the game files, the three.js modules, fonts and photo skies are kept in a cache
 // so that local play (one screen, gamepads, computer drivers) works without a connection.
-const CACHE = 'tana-rush-v3';
+const CACHE = 'tana-rush-v4';
 const CORE = [
   './', './index.html', './style.css', './manifest.webmanifest', './icon.svg',
   './src/main.js', './src/gfx.js', './src/input.js', './src/net.js', './src/char.js', './src/photo.js', './src/sfx.js', './src/style.js', './src/tracks.js',
   './src/modes/kart.js', './src/modes/platform.js', './src/modes/adventure.js',
-  './assets/hdri/park.exr', './assets/hdri/sunset.exr', './assets/hdri/night.exr', './assets/hdri/forest.exr', './assets/hdri/sky.exr', './assets/real/anosy.bin', './assets/real/ivato.bin', './assets/real/ambohidratrimo.bin', './src/real.js',
+  './assets/hdri/park.exr', './assets/hdri/sunset.exr', './assets/hdri/night.exr', './assets/hdri/forest.exr', './assets/hdri/sky.exr', './assets/real/anosy.bin', './assets/real/ivato.bin', './assets/real/ambohidratrimo.bin', './src/real.js', './src/cameras.js', './src/vehicles.js', './assets/cars/gt.glb',
 ];
 const CDN = /^https:\/\/cdn\.jsdelivr\.net\//;
 

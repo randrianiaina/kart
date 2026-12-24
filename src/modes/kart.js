@@ -1,10 +1,13 @@
 // Kart racing: 3 laps of one of the Tana circuits, item boxes, boost pads, drifts and mini-turbos.
 import { TRACKS } from '../tracks.js';
 import { realData, heightAt } from '../real.js';
-import { leafTex, grassTex, MOBILE } from '../gfx.js';
-import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeKart, makeHouse, blobGeo, makeLabel, rng, glow, COLORS, RoundedBoxGeometry } from '../gfx.js';
+import { leafTex, grassTex, MOBILE, addMacro } from '../gfx.js';
+import { VEHICLES, vehicleId, makeVehicle } from '../vehicles.js';
+import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeHouse, blobGeo, makeLabel, rng, glow, COLORS, RoundedBoxGeometry } from '../gfx.js';
 
-const LAPS = 3, N = 900, HALF = 8, WALL = 15;
+const N = 900, HALF = 8, WALL = 15;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const ITEMS = ['turbo', 'akondro', 'voanio'];
 const ITEM_LABEL = { turbo: 'Turbo', akondro: 'Akondro, à laisser derrière vous', voanio: 'Voanio, à lancer devant vous' };
 const ITEM_ICON = { turbo: 'i-bolt', akondro: 'i-banana', voanio: 'i-coco' };
@@ -17,7 +20,7 @@ const fmt = (s) => (s == null ? '—' : `${Math.floor(s / 60)}:${(s % 60).toFixe
 
 export default class Kart {
   static title = 'Course de karts'; static icon = '🏎';
-  static goal = 'Trois tours. A ou ↑ accélère, B dérape, X lance l’objet.';
+  static goal = 'A ou ↑ accélère, ↓ freine, B dérape, X lance l’objet.';
 
   constructor(ctx) {
     this.ctx = ctx; this.r = rng(ctx.seed);
@@ -55,6 +58,13 @@ export default class Kart {
       this.P.push(p); this.T.push(t); this.Nn.push(new THREE.Vector3(-t.z, 0, t.x));
     }
     this.len = curve.getLength();
+    // short circuits get more laps so every race lasts about the same time
+    this.laps = Math.max(3, Math.min(6, Math.round(2600 / this.len)));
+    // minimap: the loop scaled into a 100 x 100 box
+    { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of this.P) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+      const sc = 88 / Math.max(x1 - x0, z1 - z0), ox = 50 - ((x0 + x1) / 2) * sc, oz = 50 - ((z0 + z1) / 2) * sc;
+      this.map = (x, z) => [(x * sc + ox).toFixed(1), (z * sc + oz).toFixed(1)];
+      this.mapPath = 'M' + this.P.filter((_, i) => i % 6 === 0).map((p) => this.map(p.x, p.z).join(' ')).join('L') + 'Z'; }
     // height of the road along the loop: terrain under the centre line, smoothed twice
     this.Y = new Float32Array(N);
     if (this.terrain) {
@@ -137,14 +147,14 @@ export default class Kart {
     this.centre = { x: cx, z: cz };
     const keep = (x, z, rad) => Math.hypot(x - cx, z - cz) < rad;
     const gtex = tex[T0.ground](); gtex.repeat.set(70, 70);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: gtex, roughness: 0.95, color: T0.ground === 'asphalt' ? 0x9a9590 : 0xffffff }));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000).rotateX(-Math.PI / 2), addMacro(new THREE.MeshStandardMaterial({ map: gtex, roughness: 0.95, color: T0.ground === 'asphalt' ? 0x9a9590 : 0xffffff })));
     ground.position.set(cx, this.terrain ? -0.6 : 0, cz); ground.userData.noCast = true; sc.add(ground);
     if (this.terrain) {
       const d = this.terrain, geo = new THREE.PlaneGeometry(d.gsize, d.gsize, d.G - 1, d.G - 1).rotateX(-Math.PI / 2), pa = geo.attributes.position;
       for (let k = 0; k < pa.count; k++) pa.setY(k, d.grid[k]);
       geo.computeVertexNormals(); geo.attributes.uv.array.forEach((u, k, arr) => (arr[k] = u * d.gsize / 9));
       const gt = tex.grass(); gt.repeat.set(1, 1);
-      const hills = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: gt, roughness: 0.95 }));
+      const hills = new THREE.Mesh(geo, addMacro(new THREE.MeshStandardMaterial({ map: gt, roughness: 0.95 })));
       hills.position.set(d.gx0 + d.gsize / 2, 0, d.gz0 + d.gsize / 2); hills.receiveShadow = true; hills.userData.noCast = true; sc.add(hills);
     }
     let clear = 34;
@@ -514,55 +524,123 @@ export default class Kart {
   /* ---------- players ---------- */
   spawn(p, i) {
     const s = (N - 8 - Math.floor(i / 2) * 9) % N, off = (i % 2 ? -1 : 1) * 3.4, P = this.P[s], n = this.Nn[s];
-    const mesh = makeKart(p.color, { face: p.face, tone: p.tone, car: p.car, carTone: p.carTone }); this.scene.add(mesh);
+    const veh = vehicleId(p.veh), V = VEHICLES[veh];
+    const mesh = makeVehicle(veh, p.color, { face: p.face, tone: p.tone, car: p.car, carTone: p.carTone }); this.scene.add(mesh);
     enableShadows(mesh);
     const tag = makeTag(p.name, p.color); tag.position.y = 2.6; mesh.add(tag);
-    p.k = { y: this.Y[s], pitch: 0, x: P.x + n.x * off, z: P.z + n.z * off, yaw: Math.atan2(-this.T[s].z, this.T[s].x), speed: 0, s, lap: 0, ft: null, spin: 0, boost: 0, drift: 0, dSide: 0, item: null, itemHeld: false, prog: s - N, wheel: 0, botMax: 33 + this.r() * 5, botLane: (this.r() - 0.5) * 6, botItemT: 2 + this.r() * 4 };
+    p.k = { V, veh, hv: null, vis: 0, gear: 1, rpm: 0, shift: 0, ax: 0, ay: 0, y: this.Y[s], pitch: 0, x: P.x + n.x * off, z: P.z + n.z * off, yaw: Math.atan2(-this.T[s].z, this.T[s].x), speed: 0, s, lap: 0, ft: null, spin: 0, boost: 0, drift: 0, dSide: 0, item: null, itemHeld: false, prog: s - N, wheel: 0, botMax: V.top * (0.91 + this.r() * 0.13), botLane: (this.r() - 0.5) * 6, botItemT: 2 + this.r() * 4 };
     p.mesh = mesh; p.tag = tag;
   }
   remove(p) { if (p.mesh) this.scene.remove(p.mesh); }
 
   local(p, inp, dt) {
-    const k = p.k;
+    const k = p.k, V = k.V, sim = this.ctx.drive === 'sim';
     if (k.ft != null) { k.speed *= 1 - 1.5 * dt; this.move(p, dt); return; }
     if (!this.ctx.running()) return;
     let thr = 0, steer = 0, brake = false, drift = false, use = false;
     if (p.bot) {
-      const target = (k.s + 14) % N, tp = this.P[target], n = this.Nn[target];
+      const target = (k.s + (sim ? 9 + Math.round(Math.abs(k.speed) * 0.3) : 14)) % N, tp = this.P[target], n = this.Nn[target];
       const tx = tp.x + n.x * k.botLane, tz = tp.z + n.z * k.botLane;
       const want = Math.atan2(-(tz - k.z), tx - k.x);
-      let d = want - k.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-      steer = Math.max(-1, Math.min(1, -d * 2.2)); thr = Math.abs(d) > 0.9 ? 0.5 : 1;
+      const d = wrap(want - k.yaw);
+      steer = clamp(-d * 2.2, -1, 1); thr = Math.abs(d) > 0.9 ? 0.5 : 1;
+      if (sim && k.speed > this.cornerSpeed(k)) { thr = 0; brake = true; }
       k.botItemT -= dt; if (k.item && k.botItemT < 0) { use = true; k.botItemT = 3 + Math.random() * 5; }
-      if (Math.random() < 0.002) k.botLane = (Math.random() - 0.5) * 8;
+      if (Math.random() < 0.002) k.botLane = (Math.random() - 0.5) * (sim ? 4 : 8);
     } else {
       thr = inp.a || inp.y < -0.4 ? 1 : 0; brake = inp.y > 0.4; steer = inp.x; drift = inp.b; use = inp.c;
     }
-    const max = (p.bot ? k.botMax : 36) * (k.boost > 0 ? 1.45 : 1) * (this.offroad(p) ? 0.5 : 1);
+    const max = (p.bot ? k.botMax : V.top) * (k.boost > 0 ? 1.3 : 1) * (this.offroad(p) ? V.off : 1);
     if (k.spin > 0) { k.spin -= dt; k.yaw += dt * 12; k.speed *= 1 - 3 * dt; thr = 0; }
-    if (thr) k.speed += (k.speed < max ? 30 : -20) * dt * thr;
-    else if (brake) k.speed -= (k.speed > 0 ? 45 : 14) * dt;
-    else k.speed *= 1 - 0.7 * dt;
+    // the wheels turn progressively, so that a key press is not a full lock
+    k.vis += clamp(steer - k.vis, -dt * 4.5, dt * 4.5);
+    const u0 = k.speed;
+    if (sim) this.driveSim(p, k, V, dt, thr, brake, drift, max);
+    else {
+      k.hv = null;
+      if (thr) k.speed += (k.speed < max ? V.accel * 1.15 : -20) * dt * thr;
+      else if (brake) k.speed -= (k.speed > 0 ? V.brake * 1.1 : 14) * dt;
+      else k.speed *= 1 - 0.7 * dt;
+    }
     if (k.speed > max) k.speed += (max - k.speed) * Math.min(1, 3 * dt);
     k.speed = Math.max(-10, k.speed);
-    if (k.boost > 0) { k.boost -= dt; k.speed = Math.max(k.speed, 44); }
+    if (k.boost > 0) { k.boost -= dt; k.speed = Math.max(k.speed, V.top * 1.2); }
     // drifting: tighter turns, a mini-turbo when released after a while
     const drifting = drift && Math.abs(steer) > 0.3 && k.speed > 14;
     if (drifting) { if (!k.dSide) k.dSide = Math.sign(steer); k.drift += dt; }
     else { if (k.drift > 0.9) { k.boost = Math.max(k.boost, k.drift > 1.8 ? 1.2 : 0.7); this.ctx.rumble(p, 0.4, 120); } k.drift = 0; k.dSide = 0; }
-    const turn = (drifting ? 2.9 : 2.1) * Math.max(-1, Math.min(1, k.speed / 12));
-    if (k.spin <= 0) k.yaw -= steer * turn * dt;
+    if (!sim) {
+      const turn = (drifting ? 2.9 : 2.1) * V.agil * clamp(k.speed / 12, -1, 1);
+      if (k.spin <= 0) k.yaw -= steer * turn * dt;
+    }
+    this.gearbox(k, V, dt);
+    k.ax += ((k.speed - u0) / dt - k.ax) * Math.min(1, dt * 8);
     // items
     if (use && !k.itemHeld && k.item) this.useItem(p);
     k.itemHeld = use;
     this.move(p, dt);
   }
 
+  // Simulation: the tyres only hold so much. Braking and cornering share that grip, the car runs
+  // wide when it is too fast, and the handbrake lets the rear slide.
+  driveSim(p, k, V, dt, thr, brake, hand, max) {
+    if (k.hv == null) k.hv = k.yaw;
+    const u = k.speed, au = Math.abs(u), grip = V.grip * (this.offroad(p) ? 0.55 + V.off * 0.4 : 1);
+    let long = 0;
+    if (thr && u < max) long = V.accel * thr * (1 - 0.75 * Math.min(1, au / V.top) ** 2) * (k.shift > 0 ? 0.25 : 1);
+    if (brake) long = u > 0.5 ? -Math.min(V.brake, grip * 1.35) : -V.accel * 0.45;
+    k.speed += long * dt;
+    if (!thr && !brake) k.speed -= (1.6 + 0.004 * u * u) * Math.sign(u) * Math.min(1, au) * dt;
+    const used = Math.min(0.75, Math.abs(long) / (grip * 1.6));
+    const lat = grip * Math.sqrt(1 - used * used);
+    let r = 0;
+    if (k.spin <= 0) {
+      const lock = 0.55 / (1 + au / 30);
+      r = u * Math.tan(k.vis * lock) / V.wb;
+      const lim = (lat / Math.max(au, 7)) * (hand ? 1.9 : 1.05);
+      r = clamp(r, -lim, lim);
+      k.yaw -= r * dt;
+    }
+    k.ay = u * r;
+    // the direction of travel follows the nose only as fast as the tyres allow
+    const slip = wrap(k.yaw - k.hv), rate = (lat / Math.max(au, 7)) * (hand ? 0.55 : 1.15);
+    if (k.spin <= 0) k.hv += clamp(slip * 9, -rate, rate) * dt;
+    const left = wrap(k.yaw - k.hv);
+    if (k.spin <= 0 && Math.abs(left) > 0.75) k.hv = k.yaw - Math.sign(left) * 0.75;
+    if (k.spin <= 0) k.speed -= k.speed * Math.abs(left) * 0.55 * dt;
+    if (Math.abs(left) > 0.22 && au > 12 && !p.bot) this.ctx.rumble(p, 0.2, 40);
+  }
+
+  // highest speed from which the coming corners can still be taken
+  cornerSpeed(k) {
+    const V = k.V, ds = this.len / N;
+    let allowed = 1e3;
+    for (let j = 4; j < 120; j += 6) {
+      const a = this.T[(k.s + j) % N], b = this.T[(k.s + j + 8) % N];
+      const bend = Math.acos(clamp(a.x * b.x + a.z * b.z, -1, 1));
+      if (bend < 0.03) continue;
+      const corner = V.grip * 0.62 / (bend / (8 * ds));
+      allowed = Math.min(allowed, Math.sqrt(corner + 2 * V.brake * 0.35 * Math.max(0, j * ds - 4)));
+    }
+    return allowed;
+  }
+
+  // automatic gearbox: used for the engine sound, the dashboard and a short lift at each shift
+  gearbox(k, V, dt) {
+    const f = clamp(Math.abs(k.speed) / V.top, 0, 1), n = V.gears;
+    const edge = (g) => (g / n) ** 1.15;
+    let g = Math.min(n, k.gear);
+    if (g < n && f > edge(g)) { g++; k.shift = 0.13; }
+    else if (g > 1 && f < edge(g - 1) - 0.05) g--;
+    k.gear = g; k.shift = Math.max(0, k.shift - dt);
+    k.rpm = n === 1 ? f : clamp(0.3 + 0.7 * (f - edge(g - 1) * 0.55) / (edge(g) - edge(g - 1) * 0.55), 0.12, 1);
+  }
+
   offroad(p) { return Math.abs(p.k.lat || 0) > HALF + 0.6; }
 
   move(p, dt) {
     const k = p.k;
-    const fx = Math.cos(k.yaw), fz = -Math.sin(k.yaw);
+    const head = k.hv ?? k.yaw, fx = Math.cos(head), fz = -Math.sin(head);
     k.x += fx * k.speed * dt; k.z += fz * k.speed * dt;
     k.wheel += k.speed * dt;
     // keep inside the tyre walls
@@ -579,12 +657,14 @@ export default class Kart {
     if (Math.abs(k.lat) > WALL) {
       const sd = Math.sign(k.lat); k.x -= n.x * (k.lat - sd * WALL); k.z -= n.z * (k.lat - sd * WALL); k.lat = sd * WALL;
       if (k.speed > 12) { k.speed *= 0.6; this.ctx.rumble(p, 0.7, 140); }
+      // in simulation the wall also straightens the car, so that it does not stay stuck against it
+      if (k.hv != null) { const t = this.T[k.s], along = Math.atan2(-t.z, t.x) + (Math.cos(k.hv) * t.x - Math.sin(k.hv) * t.z < 0 ? Math.PI : 0); k.hv += wrap(along - k.hv) * 0.5; k.yaw += wrap(along - k.yaw) * 0.25; }
     }
     // laps: crossing the start line forwards / backwards
     if (prevS > N * 0.8 && k.s < N * 0.2) k.lap++;
     else if (prevS < N * 0.2 && k.s > N * 0.8) k.lap--;
     k.prog = k.lap * N + k.s - N;
-    if (k.ft == null && k.lap > LAPS) { k.ft = this.ctx.time(); if (this.firstFinish == null) this.firstFinish = k.ft; this.ctx.rumble(p, 0.8, 300); if (!p.bot) { this.ctx.toast('Arrivée', `${p.name} en ${fmt(k.ft)}`, 3000); this.ctx.sfx.finish(); } }
+    if (k.ft == null && k.lap > this.laps) { k.ft = this.ctx.time(); if (this.firstFinish == null) this.firstFinish = k.ft; this.ctx.rumble(p, 0.8, 300); if (!p.bot) { this.ctx.toast('Arrivée', `${p.name} en ${fmt(k.ft)}`, 3000); this.ctx.sfx.finish(); } }
     if (k.ft != null) return;
     // boost pads
     for (const pd of this.pads) { const d = (k.s - pd.s + N) % N; if (d < 6 && Math.abs(k.lat - pd.off) < 2.8) { if (k.boost < 0.8) { this.ctx.rumble(p, 0.3, 80); if (!p.bot && p.dev) this.ctx.sfx.boost(); } k.boost = Math.max(k.boost, 1.1); } }
@@ -632,8 +712,12 @@ export default class Kart {
       const m = p.mesh, u = m.userData;
       const ky = this.Y[k.s] || 0; m.rotation.order = 'YZX'; m.rotation.z += ((k.pitch || 0) - m.rotation.z) * Math.min(1, dt * 8);
       m.position.set(k.x, ky, k.z); m.rotation.y = k.yaw + (k.dSide ? k.dSide * -0.35 : 0) + ((p.local ? k.spin > 0 : k.spinV) ? t * 10 : 0);
-      u.body.rotation.x = (k.dSide || 0) * 0.08; u.body.position.y = Math.sin(t * 30) * 0.015 * Math.min(1, Math.abs(k.speed) / 20);
-      u.wheels.forEach((w) => (w.rotation.z = -k.wheel / 0.4));
+      // body roll and dive follow the forces on the car
+      const roll = k.hv != null ? clamp(k.ay * 0.0025, -0.07, 0.07) : (k.dSide || 0) * 0.08;
+      u.body.rotation.x += (roll - u.body.rotation.x) * Math.min(1, dt * 8);
+      u.body.rotation.z += (clamp((k.ax || 0) * 0.0009, -0.03, 0.02) - u.body.rotation.z) * Math.min(1, dt * 8);
+      u.body.position.y = Math.sin(t * 30) * 0.015 * Math.min(1, Math.abs(k.speed) / 20);
+      u.spin(k.wheel); u.steer((p.local ? k.vis : 0) * 0.45);
       u.flame.visible = p.local ? k.boost > 0 : !!k.boostV; u.flame.scale.x = 0.8 + Math.random() * 0.5;
     }
     for (const b of this.boxes) { b.mesh.rotation.y += dt * 1.2; b.mesh.rotation.x = Math.sin(t + b.mesh.position.x) * 0.3; if (b.back > 0) { b.back -= dt; if (b.back <= 0) b.mesh.visible = true; } }
@@ -668,15 +752,18 @@ export default class Kart {
 
   hud(p, players) {
     const k = p.k, rank = this.ranking(players).indexOf(p) + 1, t = Math.max(0, this.ctx.time());
-    const lap = Math.max(1, Math.min(LAPS, k.lap));
+    const lap = Math.max(1, Math.min(this.laps, k.lap));
     const left = this.firstFinish != null && k.ft == null ? Math.max(0, Math.ceil(this.firstFinish + 25 - t)) : null;
-    const kmh = Math.round(Math.max(0, k.speed) * 3.2), frac = Math.min(1, Math.max(0, k.speed) / 50);
+    const kmh = Math.round(Math.max(0, k.speed) * 3.6), frac = k.V.gears > 1 ? k.rpm : Math.min(1, Math.max(0, k.speed) / 50);
+    const gear = k.speed < -0.5 ? 'R' : k.V.gears > 1 ? String(k.gear) : '';
     const arc = 2 * Math.PI * 52 * 0.75;
-    return `<div class="tower"><div class="pos">${rank}<sup>${rank === 1 ? 'er' : 'e'}</sup></div><div class="info"><b>Tour ${lap} sur ${LAPS}</b><span>${players.length} pilotes</span></div></div>` +
+    return `<div class="tower"><div class="pos">${rank}<sup>${rank === 1 ? 'er' : 'e'}</sup></div><div class="info"><b>Tour ${lap} sur ${this.laps}</b><span>${players.length} pilotes</span></div></div>` +
       `<div class="clock">${fmt(k.ft ?? t)}${left != null ? `<small>Fin de course dans ${left} s</small>` : ''}</div>` +
-      `<div class="dial"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="rgba(20,33,61,.84)"/><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="8" stroke-dasharray="${arc} 999" transform="rotate(135 60 60)" stroke-linecap="round"/><circle cx="60" cy="60" r="52" fill="none" stroke="${k.boost > 0 ? '#e0483a' : '#ffc93c'}" stroke-width="8" stroke-dasharray="${arc * frac} 999" transform="rotate(135 60 60)" stroke-linecap="round"/></svg><b>${kmh}<small>km/h</small></b></div>` +
+      `<div class="dial"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="rgba(20,33,61,.84)"/><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="8" stroke-dasharray="${arc} 999" transform="rotate(135 60 60)" stroke-linecap="round"/><circle cx="60" cy="60" r="52" fill="none" stroke="${k.boost > 0 || (k.V.gears > 1 && k.rpm > 0.9) ? '#e0483a' : '#ffc93c'}" stroke-width="8" stroke-dasharray="${arc * frac} 999" transform="rotate(135 60 60)" stroke-linecap="round"/></svg><b>${kmh}<small>km/h</small></b>${gear ? `<em class="gear">${gear}</em>` : ''}</div>` +
       `<div class="itemslot ${k.item ? 'full' : ''}"><div class="ic"><svg><use href="#${k.item ? ITEM_ICON[k.item] : 'i-box'}"/></svg></div><span>${k.item ? `<b>${ITEM_LABEL[k.item]}</b><br>X ou E pour l’utiliser` : 'Passez dans une boîte pour gagner un objet'}</span></div>` +
-      (k.drift > 0.9 ? `<div class="turbo">Mini-turbo prêt</div>` : '');
+      (k.drift > 0.9 ? `<div class="turbo">Mini-turbo prêt</div>` : '') +
+      `<div class="minimap"><svg viewBox="0 0 100 100"><path d="${this.mapPath}" class="mm-road"/>` +
+      players.filter((q) => q.k).map((q) => { const [x, y] = this.map(q.k.x, q.k.z); return `<circle cx="${x}" cy="${y}" r="${q === p ? 4.2 : 3}" fill="#${q.color.toString(16).padStart(6, '0')}" stroke="#fff" stroke-width="${q === p ? 1.6 : 0.8}"/>`; }).join('') + `</svg></div>`;
   }
 
   results(players) {
@@ -684,7 +771,7 @@ export default class Kart {
     const t = this.ctx.time();
     const allDone = humans.every((p) => p.k && p.k.ft != null);
     if (!allDone && !(this.firstFinish != null && t > this.firstFinish + 25)) return null;
-    return { title: 'Classement', rows: this.ranking(players).map((p) => ({ name: p.name + (p.bot ? ' (ordi)' : ''), color: p.color, value: p.k.ft != null ? fmt(p.k.ft) : 'Tour ' + Math.max(1, Math.min(LAPS, p.k.lap)) })) };
+    return { title: 'Classement', rows: this.ranking(players).map((p) => ({ name: p.name + (p.bot ? ' (ordi)' : ''), color: p.color, value: p.k.ft != null ? fmt(p.k.ft) : 'Tour ' + Math.max(1, Math.min(this.laps, p.k.lap)) })) };
   }
 }
 

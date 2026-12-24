@@ -193,3 +193,21 @@ body.playing #touch.on{display:flex}
 @media (max-width:860px){.slots{grid-template-columns:repeat(2,1fr)}.modes{grid-template-columns:1fr}.mode{flex-direction:row;align-items:center}.mode span{display:none}.mode svg{width:34px;height:34px}}
 @media (max-width:640px){.panel{margin:auto 8px 8px;width:calc(100vw - 16px);max-height:calc(100vh - 120px)}#menu{padding:12px}.btn{padding:13px 18px;font-size:15px}.tower .pos{font-size:34px}.dial{width:100px;height:100px}.dial b{font-size:28px}.itemslot span{display:none}.goal{font-size:13px;white-space:normal;width:86%;text-align:center}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.minimap{position:absolute;right:14px;top:78px;width:132px;height:132px;border-radius:16px;background:var(--ink-glass);padding:6px}
+.minimap svg{width:100%;height:100%;display:block}
+.mm-road{fill:none;stroke:rgba(255,255,255,.75);stroke-width:4;stroke-linejoin:round}
+.view.split .minimap{width:92px;height:92px;top:66px}
+.tgroup{display:flex;flex-direction:column;gap:6px}
+.tgroup small{color:var(--muted);font-size:13px}
+.tracks{display:flex;flex-direction:column;gap:10px}
+.garage[hidden]{display:none}
+.gear{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font:700 18px var(--sans);font-style:normal;color:var(--gold)}
+.cambox{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.cambox .ibtn{align-self:flex-start}
+.slider{display:grid;grid-template-columns:130px 1fr;align-items:center;gap:10px;font-size:14px}
+.slider input{width:100%;accent-color:var(--gold)}
+#camBtn{display:none;position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:5;align-items:center;gap:6px;padding:8px 14px;border:0;border-radius:999px;background:var(--ink-glass);cursor:pointer;font:600 14px var(--sans);pointer-events:auto}
+#camBtn svg{width:18px;height:18px}
+body.playing #camBtn{display:flex}
+/* in split screen each player uses their key or gamepad button */
+body.playing.multi #camBtn{display:none}

@@ -57,14 +57,16 @@ function loadSky(renderer, name) {
 function toonify(mat, steps) {
   if (mat.userData.toon === steps) return;
   mat.userData.toon = steps;
-  mat.onBeforeCompile = (shader) => {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, r) => {
+    if (prev) prev(shader, r);
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       { float l = max(max(outgoingLight.r, outgoingLight.g), outgoingLight.b);
         float q = (floor(l * ${steps.toFixed(1)}) + 0.6) / ${steps.toFixed(1)};
         outgoingLight *= q / max(l, 1e-4); }
       #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'toon' + steps;
+  mat.customProgramCacheKey = () => 'toon' + steps + (mat.userData.macro ? 'm' : '');
   mat.needsUpdate = true;
 }
 function saturate(color, k) { const h = {}; color.getHSL(h); color.setHSL(h.h, Math.min(1, h.s * k), h.l); }
