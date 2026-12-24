@@ -82,6 +82,7 @@ export class Input {
   }
 
   rumble(dev, strength = 0.6, ms = 160) {
+    if (dev === 'any') { for (const p of this.pads()) this.rumble('gp' + p.index, strength, ms); if (this.touch.active) this.rumble('touch', strength, ms); return; }
     if (!dev || !dev.startsWith('gp')) { if (dev === 'touch' && navigator.vibrate) navigator.vibrate(ms); return; }
     const p = this.pads().find((q) => 'gp' + q.index === dev);
     const act = p && p.vibrationActuator;

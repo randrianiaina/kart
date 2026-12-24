@@ -11,6 +11,14 @@ export const VEHICLES = {
   gt: { name: 'GT sport', info: 'Rapide et stable, gros freinage.', top: 47, accel: 22, brake: 44, grip: 29, agil: 0.95, off: 0.45, wb: 2.4, gears: 6 },
   buggy: { name: '4x4 brousse', info: 'Garde sa vitesse hors de la piste.', top: 36, accel: 19, brake: 32, grip: 23, agil: 0.9, off: 0.88, wb: 2.3, gears: 5 },
   formula: { name: 'Monoplace', info: 'La plus rapide, la plus exigeante.', top: 54, accel: 30, brake: 56, grip: 39, agil: 1.1, off: 0.35, wb: 2.6, gears: 7 },
+  // earned by levelling up: original designs, named after animals of Madagascar (and the taxi-be)
+  tandraka: { level: 2, name: 'Tandraka', info: 'Micro-citadine : minuscule, tourne sur place.', top: 32, accel: 22, brake: 38, grip: 28, agil: 1.2, off: 0.55, wb: 1.5, gears: 3 },
+  omby: { level: 3, name: 'Omby', info: 'Pick-up : solide partout, même dans l’herbe.', top: 38, accel: 18, brake: 32, grip: 23, agil: 0.88, off: 0.82, wb: 2.6, gears: 5 },
+  taxibe: { level: 4, name: 'Taxi-be', info: 'Minibus : lourd, haut, et très amusant à lancer.', top: 35, accel: 16, brake: 28, grip: 20, agil: 0.85, off: 0.65, wb: 2.6, gears: 5 },
+  sifaka: { level: 5, name: 'Sifaka', info: 'Citadine sportive : nerveuse et agile.', top: 41, accel: 24, brake: 42, grip: 30, agil: 1.08, off: 0.55, wb: 2.1, gears: 5 },
+  fosa: { level: 6, name: 'Fosa', info: 'Rallye : rapide sur route comme sur terre.', top: 43, accel: 25, brake: 42, grip: 29, agil: 1.05, off: 0.8, wb: 2.2, gears: 6 },
+  voromahery: { level: 8, name: 'Voromahery', info: 'Coupé : longues accélérations, belle tenue de route.', top: 49, accel: 24, brake: 46, grip: 31, agil: 0.98, off: 0.45, wb: 2.5, gears: 6 },
+  antsantsa: { level: 10, name: 'Antsantsa', info: 'Prototype : presque aussi rapide que la monoplace.', top: 53, accel: 28, brake: 52, grip: 37, agil: 1.05, off: 0.38, wb: 2.6, gears: 7 },
 };
 export const vehicleId = (v) => (Object.prototype.hasOwnProperty.call(VEHICLES, v) ? v : 'kart');
 
@@ -129,6 +137,73 @@ function makeCar(color, opts, kind) {
   return finish(G, body, wheels, { flame: boostFlame(body, -1.7, 0.5, 0.5), eye: [-0.02, base + 0.36, 0.34], steering, hide });
 }
 
+/* ---------- unlockable cars: one builder, seven original shapes ---------- */
+// low: side profile of the body; cab: profile of the glasshouse; roof: [x0, x1, y]
+const SHAPES = {
+  tandraka: { w: 1.36, r: 0.34, x: 0.86, belt: 0.92, low: [[-1.15, 0.4], [1.1, 0.4], [1.3, 0.5, 1.26, 0.74], [1.16, 0.94, 0.9, 0.96], [-1.05, 0.98], [-1.28, 0.9, -1.24, 0.56], [-1.15, 0.4]],
+    cab: [[-1.08, 0.92], [1.0, 0.92], [0.72, 1.62], [-0.86, 1.66], [-1.08, 0.92]], roof: [-0.84, 0.7, 1.68], two: 0x1c1f22, eye: [0.16, 1.32, 0.26] },
+  omby: { w: 1.74, r: 0.46, x: 1.32, belt: 1.12, low: [[-1.95, 0.56], [1.75, 0.56], [1.95, 0.6, 1.93, 0.84], [1.9, 1.1, 1.0, 1.12], [-1.95, 1.12], [-1.95, 0.56]],
+    cab: [[-0.42, 1.12], [1.0, 1.12], [0.52, 1.68], [-0.3, 1.72], [-0.42, 1.12]], roof: [-0.3, 0.5, 1.75], bed: true, two: 0xe8e2d2, eye: [0.2, 1.42, 0.36] },
+  taxibe: { w: 1.7, r: 0.4, x: 1.24, belt: 1.18, low: [[-1.85, 0.42], [1.7, 0.42], [1.92, 0.5, 1.9, 0.86], [1.86, 1.16, 1.72, 1.2], [-1.85, 1.2], [-1.85, 0.42]],
+    cab: [[-1.8, 1.18], [1.72, 1.18], [1.36, 1.98], [-1.74, 2.02], [-1.8, 1.18]], roof: [-1.74, 1.34, 2.05], posts: 5, rack: true, two: 0xf4f1ea, eye: [0.86, 1.62, 0.36] },
+  sifaka: { w: 1.64, r: 0.37, x: 1.08, belt: 0.94, low: [[-1.5, 0.34], [1.45, 0.34], [1.72, 0.38, 1.7, 0.6], [1.62, 0.86, 0.95, 0.94], [-1.4, 1.02], [-1.6, 0.96, -1.58, 0.6], [-1.5, 0.34]],
+    cab: [[-1.4, 0.94], [0.92, 0.94], [0.16, 1.42], [-1.1, 1.46], [-1.4, 0.94]], roof: [-1.12, 0.14, 1.46], lip: [-1.3, 1.44, 0], stripe: 0xf4f1ea, eye: [0.02, 1.2, 0.34] },
+  fosa: { w: 1.76, r: 0.41, x: 1.14, belt: 1.0, low: [[-1.5, 0.42], [1.5, 0.42], [1.8, 0.44, 1.78, 0.68], [1.7, 0.94, 0.95, 1.0], [-1.4, 1.08], [-1.66, 1.02, -1.62, 0.66], [-1.5, 0.42]],
+    cab: [[-1.3, 1.0], [0.9, 1.0], [0.26, 1.48], [-0.86, 1.52], [-1.3, 1.0]], roof: [-0.88, 0.24, 1.53], wing: [-1.5, 1.52], pods: true, two: 0xffc93c, stripe: 0xffc93c, eye: [0.02, 1.27, 0.34] },
+  voromahery: { w: 1.72, r: 0.39, x: 1.26, belt: 0.86, low: [[-1.75, 0.3], [1.75, 0.3], [2.04, 0.34, 2.0, 0.5], [1.8, 0.76, 0.8, 0.86], [-1.5, 0.94], [-1.86, 0.9, -1.84, 0.54], [-1.75, 0.3]],
+    cab: [[-1.62, 0.9], [0.5, 0.86], [-0.2, 1.24], [-0.72, 1.27], [-1.62, 0.9]], roof: [-0.76, -0.2, 1.27], lip: [-1.72, 1.0, 0], stripe: 0x1c1f22, eye: [-0.2, 1.06, 0.32] },
+  antsantsa: { w: 1.8, r: 0.38, x: 1.3, belt: 0.7, low: [[-1.8, 0.2], [1.95, 0.2], [2.2, 0.22, 2.1, 0.34], [1.5, 0.66, 0.6, 0.68], [-1.4, 0.74], [-1.9, 0.72, -1.9, 0.44], [-1.8, 0.2]],
+    cab: [[-0.95, 0.68], [0.62, 0.66], [0.1, 1.04], [-0.5, 1.06], [-0.95, 0.68]], cabW: 0.86, roof: [-0.52, 0.06, 1.05], wing: [-1.78, 1.12], fin: true, two: 0x1c1f22, eye: [-0.06, 0.9, 0] },
+};
+function makeShape(id, color, opts) {
+  const S = SHAPES[id], G = new THREE.Group(), body = new THREE.Group(); G.add(body);
+  const paint = std({ color, metalness: 0.45, roughness: 0.24 }), second = S.two ? std({ color: S.two, metalness: 0.3, roughness: 0.35 }) : paint;
+  const dark = std({ color: 0x1c1f22, roughness: 0.6 }), rim = std({ color: 0xc9ced4, metalness: 1, roughness: 0.25 });
+  const half = S.w / 2, cw = S.cabW || S.w - 0.16, [rx0, rx1, ry] = S.roof;
+  put(body, slab(S.low, S.w, 0.11), paint);
+  put(body, slab(S.cab, cw, 0.07), glass());
+  put(body, new RoundedBoxGeometry(rx1 - rx0, 0.08, cw - 0.04, 3, 0.04), second, (rx0 + rx1) / 2, ry, 0);
+  const posts = S.posts || 2;
+  for (const sd of [-1, 1]) for (let i = 0; i < posts; i++) {
+    const x = rx0 + 0.06 + ((rx1 - rx0 - 0.12) * i) / posts;
+    put(body, new RoundedBoxGeometry(0.08, ry - S.belt, 0.06, 2, 0.02), second, x, (ry + S.belt) / 2, sd * (cw / 2 - 0.02));
+  }
+  const nose = Math.max(...S.low.flatMap((p) => (p.length === 4 ? [p[2]] : [p[0]]))), tail = Math.min(...S.low.flatMap((p) => (p.length === 4 ? [p[2]] : [p[0]])));
+  const sill = S.low[0][1];
+  for (const sd of [-1, 1]) {
+    put(body, new RoundedBoxGeometry(S.x * 1.35, 0.1, 0.08, 2, 0.03), dark, 0, sill + 0.03, sd * (half - 0.01));
+    if (!S.fin) put(body, new RoundedBoxGeometry(0.14, 0.1, 0.18, 2, 0.04), dark, S.cab[1][0] - 0.12, S.belt + 0.1, sd * (half + 0.06));
+  }
+  put(body, new RoundedBoxGeometry(0.12, 0.16, S.w * 0.86, 3, 0.05), dark, nose - 0.02, sill + 0.08, 0);
+  put(body, new RoundedBoxGeometry(0.12, 0.16, S.w * 0.86, 3, 0.05), dark, tail + 0.02, sill + 0.1, 0);
+  lamps(body, [nose + 0.02, (sill + S.belt) / 2 + 0.02], [tail - 0.03, (sill + S.belt) / 2 + 0.08], half - 0.3);
+  if (S.stripe) put(body, new RoundedBoxGeometry(rx1 - rx0 - 0.02, 0.02, 0.34, 2, 0.008), std({ color: S.stripe, roughness: 0.35 }), (rx0 + rx1) / 2, ry + 0.045, 0);
+  if (S.lip) put(body, new RoundedBoxGeometry(0.3, 0.05, S.w * 0.8, 2, 0.02), dark, S.lip[0], S.lip[1], 0).rotation.z = 0.15;
+  if (S.wing) {
+    const [x, y] = S.wing; put(body, new RoundedBoxGeometry(0.36, 0.05, S.w * 0.94, 2, 0.02), second, x, y, 0).rotation.z = 0.12;
+    for (const sd of [-1, 1]) put(body, new RoundedBoxGeometry(0.1, y - S.belt + 0.06, 0.05, 2, 0.02), dark, x + 0.04, (y + S.belt) / 2, sd * S.w * 0.32);
+  }
+  if (S.fin) put(body, slab([[-1.7, 0.7], [-0.5, 0.7], [-0.62, 1.04], [-1.66, 1.1], [-1.7, 0.7]], 0.07, 0.02), paint);
+  if (S.pods) for (let i = 0; i < 4; i++) put(body, new THREE.CylinderGeometry(0.12, 0.12, 0.1, 20).rotateZ(Math.PI / 2), glow(0xfff2c4, 1.2), nose + 0.02, 0.86, (i - 1.5) * 0.3);
+  if (S.bed) { // open loading bed with two crates
+    put(body, new RoundedBoxGeometry(1.42, 0.04, S.w - 0.26, 2, 0.015), dark, -1.16, S.belt + 0.03, 0);
+    for (const sd of [-1, 1]) put(body, new RoundedBoxGeometry(1.5, 0.16, 0.07, 2, 0.03), paint, -1.18, S.belt + 0.1, sd * (half - 0.06));
+    put(body, new RoundedBoxGeometry(0.07, 0.16, S.w - 0.1, 2, 0.03), paint, -1.9, S.belt + 0.1, 0);
+    const wood = std({ color: 0x9a6b3c, roughness: 0.85 });
+    put(body, new RoundedBoxGeometry(0.5, 0.36, 0.5, 2, 0.03), wood, -0.85, S.belt + 0.22, 0.3); put(body, new RoundedBoxGeometry(0.44, 0.3, 0.44, 2, 0.03), wood, -1.4, S.belt + 0.19, -0.28);
+  }
+  if (S.rack) { // luggage on the roof, and a coloured band along the sides
+    for (const sd of [-1, 1]) { put(body, new THREE.CylinderGeometry(0.03, 0.03, 2.4, 8).rotateZ(Math.PI / 2), dark, -0.3, ry + 0.16, sd * 0.62); put(body, new RoundedBoxGeometry(3.3, 0.16, 0.03, 2, 0.01), second, -0.05, 0.94, sd * (half + 0.005)); }
+    [[-1.1, 0.5, 0xb5422c], [-0.35, 0.7, 0x2e6f8e], [0.4, 0.45, 0xd9b44a]].forEach(([x, l, c]) => put(body, new RoundedBoxGeometry(l, 0.28, 0.8, 3, 0.08), std({ color: c, roughness: 0.85 }), x, ry + 0.24, 0));
+  }
+  const [ex, ey, ez] = S.eye, hide = [driver(body, ex - 0.14, ey - 0.04, ez, color, opts)];
+  const steering = steeringWheel(body, ex + 0.42, ey - 0.3, ez, 0.15);
+  const z = half - 0.06, list = [[S.x, z], [S.x, -z], [-S.x, z], [-S.x, -z]];
+  const wheels = wheelSet(body, rim, list.map(([x, zz]) => [x, zz, S.r, 0.26]));
+  for (const [x, zz] of list) put(body, new THREE.TorusGeometry(S.r + 0.06, 0.06, 8, 24, Math.PI), dark, x, S.r, zz + Math.sign(zz) * 0.03);
+  return finish(G, body, wheels, { flame: boostFlame(body, tail, sill + 0.12, 0.4), eye: [ex, ey, ez], steering, hide });
+}
+
 function makeFormula(color, opts) {
   const G = new THREE.Group(), body = new THREE.Group(); G.add(body);
   const paint = std({ color, metalness: 0.45, roughness: 0.2 }), carbon = std({ color: 0x1d2024, metalness: 0.5, roughness: 0.35 });
@@ -200,6 +275,7 @@ export function makeVehicle(id, color, opts = {}) {
   if (id === 'taxi') return makeCar(color, opts, 'taxi');
   if (id === 'buggy' || id === 'gt') return makeCar(color, opts, 'buggy'); // 4x4 also stands in if the GT file is missing
   if (id === 'formula') return makeFormula(color, opts);
+  if (SHAPES[id]) return makeShape(id, color, opts);
   const G = makeKart(color, opts), u = G.userData;
   Object.assign(u, {
     eye: [0.0, 1.5, 0], steering: null, hide: u.hide || [],
