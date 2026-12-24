@@ -411,7 +411,7 @@ export function helmeted(color, opts, x, y, z, s = 1) {
   P.scale.setScalar(1.18 * s); G.add(P); seatDriver(P, x, y, z);
   if (!opts.face) {
     const hel = new THREE.Mesh(new THREE.SphereGeometry(0.185 * s, 40, 28), paintMat(0xf2f2ee, 0.3)); hel.scale.set(1.12, 1.08, 1); hel.position.set(x + 0.02, y + 0.03, z); G.add(hel);
-    const vis = new THREE.Mesh(new THREE.SphereGeometry(0.19 * s, 40, 18, -0.95, 1.9, 1.15, 0.72), new THREE.MeshPhysicalMaterial({ color: 0x0b1014, metalness: 0.9, roughness: 0.06 })); vis.scale.copy(hel.scale); vis.position.copy(hel.position); G.add(vis);
+    const vis = new THREE.Mesh(new THREE.SphereGeometry(0.19 * s, 40, 18, Math.PI - 0.95, 1.9, 1.15, 0.72), new THREE.MeshPhysicalMaterial({ color: 0x0b1014, metalness: 0.9, roughness: 0.06 })); vis.scale.copy(hel.scale); vis.position.copy(hel.position); G.add(vis);
     const band = new THREE.Mesh(new THREE.TorusGeometry(0.186 * s, 0.014, 8, 40).rotateX(Math.PI / 2), paintMat(color)); band.scale.set(1.12, 1, 1); band.position.set(x + 0.02, y + 0.1, z); band.scale.multiplyScalar(0.94); G.add(band);
   }
   return G;

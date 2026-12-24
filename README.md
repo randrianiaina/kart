@@ -18,6 +18,7 @@ Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes
 - **Football** : à 5, à 7 ou à 11, contre l'ordinateur, ensemble ou les uns contre les autres. Règles simplifiées (ni hors-jeu ni fautes). Solo, écran partagé et en ligne.
 - **Baston** : 2 à 4 combattants, enchaînements, parade, attaque spéciale. Solo, écran partagé et en ligne (jusqu'à 6).
 - **Tennis** : simple ou double sur la terre battue d'Antsirabe, en 2, 3 ou 6 jeux gagnants. Solo, écran partagé et en ligne.
+- **Moto** : course sur les mêmes circuits, au milieu des taxis. Trois motos, roue arrière, frôlements. Solo, écran partagé et en ligne.
 - **Progression** (gardée sur l'appareil) : XP, niveaux, défis du jour, badges, 7 voitures originales et 6 couleurs à débloquer.
 - **Circuits sur carte réelle avec relief** : Fenoarivo et Ambohidratrimo est viennent de tuiles GLB géolocalisées (`tools/glb_export.py`).
 - **Rendu** : personnages réalistes animés (CC0), asphalte, pelouse et arbres d'après photos (CC0 et CC BY 4.0, voir `assets/human/LICENCE.md` et `assets/nature/LICENCE.md`), glissières, traces de pneus, fumée, flou de vitesse.
@@ -47,6 +48,8 @@ Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes
 - **Baston** : B et une direction pour esquiver, B au dernier moment pour une parade parfaite qui ouvre la garde adverse. De près, avancer et frapper projette un adversaire qui pare.
 
 - **Tennis** : A lifte, X frappe à plat, B coupe la balle. Appuyez avant que la balle arrive : plus la préparation est longue, plus le coup est puissant. Le stick vise pendant la préparation. B vers le fond : lob, B vers soi : amorti. Au service, A lance la balle, puis A au plus haut.
+
+- **Moto** : B lève la roue avant. Relâchez avant la zone rouge et reprenez, pour rester dans la zone verte : le turbo se remplit, X l'utilise. Passer près d'un taxi le remplit aussi. Sur un tremplin, B en l'air fait un salto arrière.
 
 Les règles communes à la course (objets, dérapage, tremplins, niveau des adversaires) sont dans `src/karting.js`.
 
@@ -102,5 +105,6 @@ src/modes/platform.js
 src/modes/adventure.js
 src/modes/foot.js
 src/modes/fight.js
+src/modes/moto.js    hérite de kart.js ; les deux-roues sont dans src/bikes.js
 src/modes/tennis.js  et src/clay.js, le court d'Antsirabe
 ```

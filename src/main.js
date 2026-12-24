@@ -22,10 +22,14 @@ import { HUD } from './hud.js';
 import Foot, { SIZES } from './modes/foot.js';
 import Fight from './modes/fight.js';
 import Tennis from './modes/tennis.js';
+import Moto from './modes/moto.js';
+import { BIKES, bikeId } from './bikes.js';
 
-const MODES = { kart: Kart, platform: Platform, adventure: Adventure, foot: Foot, fight: Fight, tennis: Tennis };
-const ICON = { kart: 'i-kart', platform: 'i-run', adventure: 'i-map', foot: 'i-ball', fight: 'i-fist', tennis: 'i-racket' };
-const MATCH = ['foot', 'fight', 'tennis']; // games with their own options (size, length, level)
+const MODES = { kart: Kart, platform: Platform, adventure: Adventure, foot: Foot, fight: Fight, tennis: Tennis, moto: Moto };
+const ICON = { kart: 'i-kart', platform: 'i-run', adventure: 'i-map', foot: 'i-ball', fight: 'i-fist', tennis: 'i-racket', moto: 'i-moto' };
+const RACES = ['kart', 'moto']; // run on the circuits
+const BOTS = ['kart', 'moto', 'platform']; // the computer may fill the start line
+const MATCH = ['foot', 'fight', 'tennis', 'moto']; // games with their own options (size, length, level)
 const $ = (id) => document.getElementById(id);
 const input = new Input();
 const canvas = $('c');
@@ -48,7 +52,7 @@ let myName = '', myColor = PLAYER_COLORS[0], myPhotos = {};
 try { myName = localStorage.getItem('tr-name') || ''; myColor = +localStorage.getItem('tr-color') || PLAYER_COLORS[0]; myPhotos = JSON.parse(localStorage.getItem('tr-photos') || '{}'); } catch (e) {}
 const savePhotos = () => { try { localStorage.setItem('tr-photos', JSON.stringify(myPhotos)); } catch (e) {} };
 // photo fields carried by a player: face, tone (skin), car, carTone (paint)
-const photoFields = (o) => ({ sex: o.sex === 'woman' ? 'woman' : 'man', skin: SKINS.includes(o.skin) ? o.skin : SKINS[0], veh: vehicleId(o.veh), face: safePhoto(o.face), tone: Number.isFinite(o.tone) ? o.tone : null, car: safePhoto(o.car), carTone: Number.isFinite(o.carTone) ? o.carTone : null });
+const photoFields = (o) => ({ sex: o.sex === 'woman' ? 'woman' : 'man', skin: SKINS.includes(o.skin) ? o.skin : SKINS[0], veh: vehicleId(o.veh), moto: bikeId(o.moto), face: safePhoto(o.face), tone: Number.isFinite(o.tone) ? o.tone : null, car: safePhoto(o.car), carTone: Number.isFinite(o.carTone) ? o.carTone : null });
 async function takePhoto(target, kind) {
   const res = await askPhoto(kind, kind === 'face' ? target.face : target.car);
   if (res === undefined) return false;
@@ -97,7 +101,7 @@ function trackChips(el, enabled) {
     `<div class="tgroup"><small>Inspirés des quartiers et des communes</small><div class="styles">${all.filter(([, t]) => !t.real).map(chip).join('')}</div></div>`;
   el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => pickTrack(b.dataset.track, true)));
 }
-function renderTracks() { trackChips($('tracks'), true); $('trackHint').textContent = TRACKS[trackId].hint; $('trackBox').hidden = modeId !== 'kart'; }
+function renderTracks() { trackChips($('tracks'), true); $('trackHint').textContent = TRACKS[trackId].hint; $('trackBox').hidden = !RACES.includes(modeId); }
 function pickTrack(t, mine) {
   if (!TRACKS[t] || t === trackId) return;
   trackId = t; if (mine) { try { localStorage.setItem('tr-track', t); } catch (e) {} }
@@ -149,8 +153,8 @@ function pickMode(m) {
   modeId = m; renderMatch(); modeHint();
   document.querySelectorAll('.mode').forEach((b) => { const on = b.dataset.mode === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
   const mc = document.querySelector('.ultra #menu .modes .mode.on'); if (mc && innerWidth <= 860) mc.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  $('botsWrap').hidden = !['kart', 'platform'].includes(m);
-  if ($('trackBox')) $('trackBox').hidden = m !== 'kart';
+  $('botsWrap').hidden = !BOTS.includes(m);
+  if ($('trackBox')) $('trackBox').hidden = !RACES.includes(m);
 }
 $('helpBtn').addEventListener('click', (e) => { const o = $('menuFoot').classList.toggle('open'); $('helpBox').open = o; e.currentTarget.setAttribute('aria-expanded', o); });
 document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => show('menu')));
@@ -166,23 +170,24 @@ function renderWho() {
 renderWho();
 
 /* ---------- football and fight options ---------- */
-const match = { size: 5, minutes: 3, versus: false, fighters: 2, diff: 'normal', games: 3, double: false };
-try { const m = JSON.parse(localStorage.getItem('tr-match') || '{}'); if (SIZES[m.size]) match.size = +m.size; if ([2, 3, 5].includes(m.minutes)) match.minutes = m.minutes; if ([2, 3, 4].includes(m.fighters)) match.fighters = m.fighters; if (Prog.DIFFS[m.diff]) match.diff = m.diff; match.versus = !!m.versus; match.double = !!m.double; if ([2, 3, 6].includes(m.games)) match.games = m.games; } catch (e) {}
+const match = { size: 5, minutes: 3, versus: false, fighters: 2, diff: 'normal', games: 3, double: false, moto: 'scrambler' };
+try { const m = JSON.parse(localStorage.getItem('tr-match') || '{}'); if (SIZES[m.size]) match.size = +m.size; if ([2, 3, 5].includes(m.minutes)) match.minutes = m.minutes; if ([2, 3, 4].includes(m.fighters)) match.fighters = m.fighters; if (Prog.DIFFS[m.diff]) match.diff = m.diff; match.versus = !!m.versus; match.double = !!m.double; match.moto = bikeId(m.moto); if ([2, 3, 6].includes(m.games)) match.games = m.games; } catch (e) {}
 function modeHint() { $('modeHint').textContent = document.querySelector(`#menu [data-mode=${modeId}] span`).textContent; }
 modeHint();
 function renderMatch() { drawMatch($('matchBox'), false); if ($('roomMatch')) drawMatch($('roomMatch'), true); }
 function drawMatch(el, online) {
-  el.hidden = online && !(net && net.host && MATCH.includes(modeId)); if (el.hidden) { el.innerHTML = ''; return; }
+  el.hidden = online && !(net && MATCH.includes(modeId) && (net.host || modeId === 'moto')); if (el.hidden) { el.innerHTML = ''; return; }
   if (!online) el.hidden = !MATCH.includes(modeId) && modeId !== 'platform'; if (el.hidden) { el.innerHTML = ''; return; }
   const box = (label, key, list) => `<div class="stylebox"><p class="slabel">${label}</p><div class="styles" role="radiogroup" aria-label="${label}">${list.map(([v, n]) => `<button type="button" role="radio" aria-checked="${v === match[key]}" class="${v === match[key] ? 'on' : ''}" data-m="${key}" data-v="${v}">${n}</button>`).join('')}</div></div>`;
   const diff = box('Difficulté de l’ordinateur', 'diff', Object.entries(Prog.DIFFS).map(([k, d]) => [k, d.name]));
-  el.innerHTML = modeId === 'platform' ? diff + '<p class="shint">En solo, trois coureurs de l’ordinateur prennent le départ avec vous.</p>' : modeId === 'foot'
+  el.innerHTML = modeId === 'moto' ? box('Moto', 'moto', Object.entries(BIKES).map(([k, b]) => [k, b.name])) + `<p class="shint">${BIKES[match.moto].info}</p>` + (online ? '' : diff) : modeId === 'platform' ? diff + '<p class="shint">En solo, trois coureurs de l’ordinateur prennent le départ avec vous.</p>' : modeId === 'foot'
     ? box('Format', 'size', Object.entries(SIZES).map(([k, s]) => [+k, s.name])) + box('Durée du match', 'minutes', [[2, '2 minutes'], [3, '3 minutes'], [5, '5 minutes']]) + box(online ? 'Équipes' : 'À plusieurs sur cet écran', 'versus', [[false, 'Dans la même équipe'], [true, 'Les uns contre les autres']]) + diff
     : modeId === 'tennis' ? box('Match', 'games', [[2, '2 jeux gagnants'], [3, '3 jeux gagnants'], [6, 'Set de 6 jeux']]) + box('Format', 'double', [[false, 'Simple'], [true, 'Double']]) + box(online ? 'Équipes' : 'À plusieurs sur cet écran', 'versus', [[false, 'Dans la même équipe'], [true, 'Les uns contre les autres']]) + diff + '<p class="shint">L’ordinateur complète les équipes. À plusieurs dans la même équipe, le match se joue en double.</p>'
     : box('Combattants', 'fighters', [[2, 'Duel'], [3, 'À 3'], [4, 'À 4']]) + diff + '<p class="shint">L’ordinateur complète les places libres. Le premier à gagner 2 manches l’emporte.</p>';
   el.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => {
-    const k = b.dataset.m, v = b.dataset.v; match[k] = k === 'diff' ? v : k === 'versus' || k === 'double' ? v === 'true' : +v;
+    const k = b.dataset.m, v = b.dataset.v; match[k] = k === 'diff' || k === 'moto' ? v : k === 'versus' || k === 'double' ? v === 'true' : +v;
     try { localStorage.setItem('tr-match', JSON.stringify(match)); } catch (e) {}
+    if (k === 'moto' && net) { if (net.host) { roster = roster.map((p) => (p.id === 'host' ? { ...p, moto: v } : p)); broadcastLobby(); } else net.conn.send({ t: 'veh', veh: myVeh, moto: v }); }
     renderMatch(); const f = el.querySelector(`[data-m="${k}"].on`); if (f) f.focus({ preventScroll: true });
   }));
 }
@@ -197,8 +202,8 @@ let lastSolo = 'race';
 function startSolo(kind) {
   lastSolo = kind;
   const seed = (Math.random() * 1e9) | 0;
-  const me = (veh) => [{ id: 'L0', name: myName || 'Vous', color: myColor, dev: 'any', local: true, ...photoFields({ ...myPhotos, veh }) }];
-  if (kind === 'free') return startGame({ mode: modeId, track: trackId, drive: driveId, seed, players: me(myVeh), bots: modeId === 'platform', solo: { kind, diff: MATCH.includes(modeId) || modeId === 'platform' ? match.diff : undefined }, opt: { ...match, versus: false } });
+  const me = (veh) => [{ id: 'L0', name: myName || 'Vous', color: myColor, dev: 'any', local: true, ...photoFields({ ...myPhotos, veh, moto: match.moto }) }];
+  if (kind === 'free') return startGame({ mode: modeId, track: trackId, drive: driveId, seed, players: me(myVeh), bots: modeId !== 'kart' && BOTS.includes(modeId), solo: { kind, diff: MATCH.includes(modeId) || modeId === 'platform' ? match.diff : undefined }, opt: { ...match, versus: false } });
   if (kind === 'cup') {
     if (!Prog.P.cup) Prog.startCup(solo.cup, solo.diff, driveId, myVeh);
     const C = Prog.P.cup;
@@ -208,7 +213,7 @@ function startSolo(kind) {
   if (kind === 'trial') return startGame({ mode: 'kart', track: trackId, drive: driveId, seed: 2026, players: me(myVeh), solo: { kind, diff: 'normal' } });
   startGame({ mode: 'kart', track: trackId, drive: driveId, seed, players: me(myVeh), bots: true, solo: { kind: 'race', diff: solo.diff } });
 }
-$('goLocal').addEventListener('click', () => { localSlots = []; renderSlots(); $('touchJoin').hidden = !MOBILE; $('botsWrap').hidden = !['kart', 'platform'].includes(modeId); show('local'); });
+$('goLocal').addEventListener('click', () => { localSlots = []; renderSlots(); $('touchJoin').hidden = !MOBILE; $('botsWrap').hidden = !BOTS.includes(modeId); show('local'); });
 $('touchJoin').addEventListener('click', () => { input.touch.active = true; addLocal('touch'); });
 function addLocal(dev) {
   if (localSlots.length >= 4 || localSlots.some((s) => s.dev === dev)) return;
@@ -230,8 +235,8 @@ function renderSlots() {
 $('startLocal').addEventListener('click', () => startLocal());
 function startLocal() {
   if (!localSlots.length) return;
-  const players = localSlots.map((s, i) => ({ id: 'L' + i, name: s.name, color: s.color, dev: s.dev, local: true, ...photoFields(s) }));
-  startGame({ mode: modeId, track: trackId, drive: driveId, seed: (Math.random() * 1e9) | 0, players, bots: ['kart', 'platform'].includes(modeId) && $('bots').checked, opt: { ...match } });
+  const players = localSlots.map((s, i) => ({ id: 'L' + i, name: s.name, color: s.color, dev: s.dev, local: true, ...photoFields({ ...s, moto: i ? s.moto : match.moto }) }));
+  startGame({ mode: modeId, track: trackId, drive: driveId, seed: (Math.random() * 1e9) | 0, players, bots: BOTS.includes(modeId) && $('bots').checked, opt: { ...match } });
 }
 
 /* ---------- online ---------- */
@@ -258,7 +263,7 @@ $('create').addEventListener('click', async () => {
       msg: (from, m) => hostMsg(from, m),
     });
     net = { host: true, conn, code };
-    roster = [{ id: 'host', name: myName, color: myColor, ...photoFields({ ...myPhotos, veh: myVeh }) }];
+    roster = [{ id: 'host', name: myName, color: myColor, ...photoFields({ ...myPhotos, veh: myVeh, moto: match.moto }) }];
     enterRoom();
   } catch (e) { $('netErr').textContent = e.message; }
 });
@@ -272,7 +277,7 @@ async function joinCode(raw) {
   try {
     const conn = await joinRoom(code, { msg: (m) => clientMsg(m), closed: () => { toast('Déconnecté', 'L’hôte a quitté la salle.', 3000); leaveRoom(); } });
     net = { host: false, conn, code };
-    conn.send({ t: 'hello', name: myName, color: myColor, ...photoFields({ ...myPhotos, veh: myVeh }) });
+    conn.send({ t: 'hello', name: myName, color: myColor, ...photoFields({ ...myPhotos, veh: myVeh, moto: match.moto }) });
     roster = [];
     enterRoom();
   } catch (e) { $('netErr').textContent = e.message; }
@@ -287,7 +292,7 @@ function renderRoom() {
   $('roster').innerHTML = roster.map((p) => `<li><span class="av" style="--c:${hex(p.carTone ?? p.color)}">${p.face ? `<img src="${p.face}" alt="">` : esc(p.name.slice(0, 1).toUpperCase())}</span>${esc(p.name)}${p.id === 'host' ? ' <em>hôte</em>' : ''}</li>`).join('') || '<li>Connexion à l’hôte…</li>';
   $('roomModes').innerHTML = Object.entries(MODES).map(([k, M]) => `<button class="mode ${k === modeId ? 'on' : ''}" type="button" role="radio" aria-checked="${k === modeId}" data-mode="${k}" ${net && net.host ? '' : 'disabled'}><svg><use href="#${ICON[k]}"/></svg><b>${M.title}</b></button>`).join('');
   $('roomModes').querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => { pickMode(b.dataset.mode); broadcastLobby(); renderRoom(); }));
-  trackChips($('roomTracks'), net && net.host); $('roomTracks').hidden = modeId !== 'kart';
+  trackChips($('roomTracks'), net && net.host); $('roomTracks').hidden = !RACES.includes(modeId);
   renderGarage(); renderMatch();
 }
 function broadcastLobby() { if (net && net.host) { net.conn.broadcast({ t: 'lobby', mode: modeId, track: trackId, drive: driveId, roster }); renderRoom(); } }
@@ -320,7 +325,7 @@ function hostMsg(from, m) {
     if (game && !game.attract && game.sync) net.conn.send(from, { t: 'wait' }); // these games start with everybody
     else if (game && !game.attract) net.conn.send(from, { t: 'start', mode: game.modeId, track: game.track, drive: game.drive, seed: game.seed, roster, late: true });
   } else if (m.t === 'veh') {
-    roster = roster.map((p) => (p.id === from ? { ...p, veh: vehicleId(m.veh) } : p)); broadcastLobby();
+    roster = roster.map((p) => (p.id === from ? { ...p, veh: vehicleId(m.veh), moto: bikeId(m.moto || p.moto) } : p)); broadcastLobby();
   } else if (m.t === 's' && game && !game.attract) {
     if (game.sync) { const p = game.players.find((q) => q.id === from); if (p) game.sync.input(p, m.d); return; }
     game.applyState(from, m.d);
@@ -335,7 +340,7 @@ function clientMsg(m) {
   else if (m.t === 'start') { roster = m.roster; startOnline(m); }
   else if (m.t === 'w') { if (game && !game.attract && game.sync) game.sync.receive(m); }
   else if (m.t === 'wait') toast('Partie en cours', 'Vous jouerez dès la prochaine partie.', 5000);
-  else if (m.t === 's' && game && !game.attract) { if (!game.isMine(m.id)) game.applyState(m.id, m.d); }
+  else if (m.t === 's' && game && !game.attract) { if (Number.isFinite(m.k)) game.follow(m.k); if (!game.isMine(m.id)) game.applyState(m.id, m.d); }
   else if (m.t === 'ev' && game && !game.attract) game.receiveEvent(m.ev, m.from);
   else if (m.t === 'left' && game) game.removePlayer(m.id);
   else if (m.t === 'menu') { if (game) endGame(); show('room'); renderRoom(); }
@@ -351,7 +356,7 @@ function startOnline(m) {
 
 /* ---------- game ---------- */
 // Real districts load their map file first (a second or two the first time, then cached).
-function needsMap(cfg) { const t = cfg.mode === 'kart' && TRACKS[cfg.track]; return t && t.real && !realData(t.real) ? t.real : null; }
+function needsMap(cfg) { const t = RACES.includes(cfg.mode) && TRACKS[cfg.track]; return t && t.real && !realData(t.real) ? t.real : null; }
 function startGame(cfg) {
   const map = needsMap(cfg);
   if (map) { toast('Chargement de la carte', TRACKS[cfg.track].name, 2000); loadReal(map).then(() => startGame(cfg)).catch(() => { toast('Carte réelle indisponible', 'Vérifiez la connexion puis réessayez.', 3500); }); return; }
@@ -443,6 +448,8 @@ class Game {
   }
   // before the green light only the accelerator counts, for the start boost
   early(p) { const i = this.done ? {} : input.read(p.dev); return { x: 0, y: 0, a: false, b: false, c: false, pre: !!(i.a || i.y < -0.4 || (i.gas || 0) > 0.35) }; }
+  // online races share the host's clock: same start, same street traffic
+  follow(k) { const d = k + 0.05 - this.clock; if (this.done) return; if (Math.abs(d) > 0.4) this.clock += d; else this.clock += d * 0.06; }
   isMine(id) { const p = this.players.find((q) => q.id === id); return p && p.local; }
   applyState(id, d) { const p = this.players.find((q) => q.id === id); if (p && !p.local) this.mode.remote(p, d); }
   removePlayer(id) { const i = this.players.findIndex((p) => p.id === id); if (i < 0) return; this.mode.remove && this.mode.remove(this.players[i]); this.players.splice(i, 1); }
@@ -521,7 +528,7 @@ class Game {
       for (const p of this.players) {
         if (!p.local) continue;
         const d = this.mode.pack(p);
-        if (this.isHost) net.conn.broadcast({ t: 's', id: p.id, d }); else net.conn.send({ t: 's', id: p.id, d });
+        if (this.isHost) net.conn.broadcast({ t: 's', id: p.id, d, k: p === this.views[0] ? +this.clock.toFixed(3) : undefined }); else net.conn.send({ t: 's', id: p.id, d });
       }
     }
     // countdown
