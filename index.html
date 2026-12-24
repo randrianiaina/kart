@@ -54,7 +54,7 @@
   <section class="screen on" id="menu">
     <div class="title"><h1>Tana <br><span class="rush">Rush</span></h1></div>
     <div class="panel">
-      <p class="lead">Cinq jeux dans les rues d’Antananarivo, seul ou à quatre sur le même écran avec des manettes. Courses, plateformes et aventure se jouent aussi en ligne.</p>
+      <p class="lead">Cinq jeux dans les rues d’Antananarivo, seul ou à quatre sur le même écran avec des manettes. Tous se jouent aussi en ligne, jusqu’à six.</p>
       <div class="modes" role="radiogroup" aria-label="Jeu">
         <button class="mode on" type="button" role="radio" aria-checked="true" data-mode="kart" style="--img:url(assets/shots/kart.webp)"><svg><use href="#i-kart"/></svg><b>Course de karts</b><span>Vingt-deux circuits, de Tana à la côte, objets et dérapages.</span></button>
         <button class="mode" type="button" role="radio" aria-checked="false" data-mode="platform" style="--img:url(assets/shots/platform.webp)"><svg><use href="#i-run"/></svg><b>Course de plateformes</b><span>Le premier à l’arche d’arrivée gagne.</span></button>
@@ -167,6 +167,7 @@
       <ul class="roster" id="roster"></ul>
       <div class="modes small" id="roomModes" role="radiogroup" aria-label="Jeu"></div>
       <div class="stylebox garage"></div>
+      <div class="matchbox" id="roomMatch" hidden></div>
       <div class="tracks" id="roomTracks" role="radiogroup" aria-label="Circuit"></div>
       <div class="row">
         <button class="btn go" type="button" id="startOnline" hidden><svg><use href="#i-play"/></svg>Lancer pour tout le monde</button>

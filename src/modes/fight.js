@@ -4,6 +4,7 @@ import { dressStairs } from '../ultra.js';
 import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeCharacter, makeHouse, makeTree, rng, glow, RoundedBoxGeometry, PLAYER_COLORS } from '../gfx.js';
 
 import { humansReady, SKINS } from '../human.js';
+import { Lead } from '../sync.js';
 import { natureReady, plantTrees, wind } from '../nature.js';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const EDGE = 10, NEED = 2, ROUND = 60;
@@ -19,15 +20,16 @@ const MOVES = {
   // answers a guard at close range
   throw: { t0: 0.13, t1: 0.24, t2: 0.6, reach: 1.25, dmg: 12, push: 8.5, stun: 0.6, up: 4.5, fall: true, grab: true },
 };
+const KEYS = Object.keys(MOVES);
 const LEVEL = { easy: { wait: 0.5, block: 0.12, hit: 0.45, dmg: 0.75 }, normal: { wait: 0.3, block: 0.34, hit: 0.65, dmg: 1 }, hard: { wait: 0.17, block: 0.6, hit: 0.85, dmg: 1.1 } };
 const BOTS = ['Rado', 'Fara', 'Hery'];
 
 export default class Fight {
-  static title = 'Baston'; static shared = true;
+  static title = 'Baston'; static shared = true; static synced = true;
   static goal = 'X frappe, B pare. B et une direction : esquive. Parez au dernier moment pour contrer.';
 
   constructor(ctx) {
-    this.ctx = ctx; this.r = rng(ctx.seed); this.count = clamp((ctx.opt && ctx.opt.fighters) || 2, 2, 4); this.level = LEVEL[ctx.diffId] || LEVEL.normal;
+    this.ctx = ctx; this.r = rng(ctx.seed); this.count = clamp((ctx.opt && ctx.opt.fighters) || 2, 2, 6); this.level = LEVEL[ctx.diffId] || LEVEL.normal;
     this.scene = sceneWithSky(ctx.renderer, 0xe3cfb4, 0.006);
     this.all = []; this.round = 1; this.left = ROUND; this.pause = 0; this.over = false; this.stop = 0; this.shake = 0; this.sparks = [];
     this.build(); enableShadows(this.scene);
@@ -69,7 +71,8 @@ export default class Fight {
     this.all.push(f); return f;
   }
   spawn(p) { p.g = this.add(p, false); }
-  remove() {}
+  // a player who leaves an online game is replaced by the computer
+  remove(p) { if (p.g) { p.g.bot = true; p.g.name += ' (ordi)'; } }
   begin() {
     const used = this.all.map((f) => f.color), free = PLAYER_COLORS.filter((c) => !used.includes(c));
     for (let i = 0; this.all.length < this.count; i++) { const f = this.add({ id: 'F' + i, name: BOTS[i], color: free[i % free.length] }, true); }
@@ -173,8 +176,8 @@ export default class Fight {
   }
   say(f, text) { f.note = { text, until: this.ctx.time() + 1.1 }; }
   // text above a fighter's bar: a combo or a special action
-  noteOf(f) { const t = this.ctx.time(); return f.combo > 1 && f.comboT > 0 ? `${f.combo} coups, ${Math.round(f.comboDmg)} dégâts` : f.note && t < f.note.until ? f.note.text : ''; }
-  burst(x, y, n) { let c = 4 + Math.round(n / 3); for (const s of this.sparks) { if (s.visible || c-- <= 0) continue; const a = Math.random() * 6.3; s.visible = true; s.position.set(x, y, 0.45); s.userData.t = 0.32; s.userData.v = [Math.cos(a) * 5, Math.sin(a) * 5, Math.random() * 3]; } }
+  noteOf(f) { if (f.said != null) return f.said; const t = this.ctx.time(); return f.combo > 1 && f.comboT > 0 ? `${f.combo} coups, ${Math.round(f.comboDmg)} dégâts` : f.note && t < f.note.until ? f.note.text : ''; }
+  burst(x, y, n) { if (this.ctx.share) this.ctx.share('burst', x, y, n); let c = 4 + Math.round(n / 3); for (const s of this.sparks) { if (s.visible || c-- <= 0) continue; const a = Math.random() * 6.3; s.visible = true; s.position.set(x, y, 0.45); s.userData.t = 0.32; s.userData.v = [Math.cos(a) * 5, Math.sin(a) * 5, Math.random() * 3]; } }
 
   // the computer: approach, strike in range, parry some blows it sees coming
   brain(f, foe, dt) {
@@ -225,9 +228,7 @@ export default class Fight {
       const q = f.pose || (f.pose = { ...P }); for (const k in P) q[k] += (P[k] - q[k]) * a;
       u.legL.rotation.z = q.ll; u.legR.rotation.z = q.lr; u.armL.rotation.z = q.al; u.armR.rotation.z = q.ar; u.elbowL.rotation.z = q.bl; u.elbowR.rotation.z = q.br;
       g.rotation.order = 'YXZ'; g.rotation.set(0, f.dir > 0 ? -0.22 : Math.PI + 0.22, q.lean); g.position.set(f.x, f.y + q.y, (this.all.indexOf(f) - (this.all.length - 1) / 2) * (this.all.length > 2 ? 0.45 : 0.1));
-      if (f.dodge > 0) h.lean(f.vx * f.dir > 0 ? 0.5 : -0.35);
-    if (m && f.move === 'throw') { h.lean(at(0, 0.35, 0.5, 0)); h.point('upperarm_l', 0.2, 0.15, 1); h.point('lowerarm_l', 0, 0.1, 1); h.point('upperarm_r', -0.2, 0.15, 1); h.point('lowerarm_r', 0, 0.1, 1); }
-    g.visible = !(f.inv > 0 && !f.ghost && Math.floor(t * 18) % 2);
+      g.visible = !(f.inv > 0 && !f.ghost && Math.floor(t * 18) % 2);
     }
     for (const s of this.sparks) if (s.visible) { const u = s.userData; u.t -= dt; s.position.x += u.v[0] * dt; s.position.y += u.v[1] * dt; s.position.z += u.v[2] * dt; s.scale.setScalar(Math.max(0.01, u.t * 3.4)); s.rotation.z = Math.atan2(u.v[1], u.v[0]); if (u.t <= 0) s.visible = false; }
     this.shake = Math.max(0, this.shake - dt * 1.2);
@@ -259,7 +260,9 @@ export default class Fight {
     if (leg === 2) { const w = at(0.2, 1, 1, 0.1); h.point('thigh_r', -0.1, -0.42, 1, w); h.point('calf_r', 0, -0.3, 1, w); }
     if (leg === 3) { h.lean(-0.15); h.point('thigh_r', 0, -0.4, 1); h.point('calf_r', 0, -0.32, 1); }
     if (win) { h.point('upperarm_l', 0.45, 1, 0.1); h.point('lowerarm_l', 0.1, 1, 0); h.point('upperarm_r', -0.45, 1, 0.1); h.point('lowerarm_r', -0.1, 1, 0); }
-    g.visible = !(f.inv > 0 && Math.floor(t * 18) % 2);
+    if (f.dodge > 0) h.lean(f.vx * f.dir > 0 ? 0.5 : -0.35);
+    if (m && f.move === 'throw') { h.lean(at(0, 0.35, 0.5, 0)); h.point('upperarm_l', 0.2, 0.15, 1); h.point('lowerarm_l', 0, 0.1, 1); h.point('upperarm_r', -0.2, 0.15, 1); h.point('lowerarm_r', 0, 0.1, 1); }
+    g.visible = !(f.inv > 0 && !f.ghost && Math.floor(t * 18) % 2);
   }
   camera(p, cam, dt) {
     const xs = this.all.filter((f) => !f.ko || this.pause > 0).map((f) => f.x || 0), lo = Math.min(...xs), hi = Math.max(...xs), mid = (lo + hi) / 2, asp = innerWidth / innerHeight;
@@ -270,7 +273,7 @@ export default class Fight {
   }
   hud() {
     const hx = (c) => '#' + c.toString(16).padStart(6, '0'), bar = (f, i) => `<div class="fb ${i % 2 ? 'r' : ''} ${f.ko ? 'ko' : ''}" style="--c:${hx(f.color)}" data-note="${this.noteOf(f)}"><div class="fbn"><b>${esc(f.name)}</b><span>${'●'.repeat(f.wins)}${'○'.repeat(Math.max(0, NEED - f.wins))}</span></div><div class="fbh"><i style="width:${Math.round(f.hp ?? 100)}%"></i></div><div class="fbp ${f.power >= 100 ? 'full' : ''}"><i style="width:${Math.round(f.power || 0)}%"></i></div></div>`;
-    const ready = this.all.find((f) => !f.bot && f.power >= 100 && !f.ko);
+    const ready = this.all.find((f) => !f.bot && f.p.local && f.power >= 100 && !f.ko);
     return `<div class="fbars n${this.all.length}">${this.all.map(bar).join('')}</div><div class="ftime">${Math.max(0, Math.ceil(this.left))}</div>` + (ready ? `<div class="turbo">Attaque spéciale : B puis X</div>` : '');
   }
   results() {
@@ -283,6 +286,29 @@ export default class Fight {
   event() {}
   pack() { return []; }
   remote() {}
+
+  /* ---------- the same fight on several devices (see sync.js) ---------- */
+  snap() {
+    const c = [], F = []; for (const f of this.all) {
+      c.push(f.x, f.y, f.vx, f.hp, f.power || 0); const n = this.noteOf(f), q = (v) => Math.round((v || 0) * 100) / 100;
+      F.push([f.move ? KEYS.indexOf(f.move) : -1, q(f.t), q(f.stun), q(f.down), f.dir, (f.block ? 1 : 0) | (f.ko ? 2 : 0) | (f.ghost ? 4 : 0) | (f.perfect ? 8 : 0) | (f.bot ? 16 : 0), q(f.dodge), q(f.inv), f.wins, Math.round(f.dealt), n]);
+    }
+    return { c, d: { F, g: [this.round, this.left, this.pause, this.over ? 1 : 0, this.stop > 0 ? 1 : 0].map((v) => Math.round(v * 100) / 100) } };
+  }
+  jump = 2.5;
+  free = (i) => i % 5 > 1; // health and power may change at one go
+  put(c, d, age, dt) {
+    [this.round, this.left, this.pause] = d.g; this.over = !!d.g[3]; this.stop = d.g[4] ? 0.05 : 0; const go = this.stop > 0 ? 0 : age;
+    d.F.forEach((q, i) => {
+      const f = this.all[i]; if (!f) return; [f.x, f.y, f.vx, f.hp, f.power] = c.slice(i * 5, i * 5 + 5);
+      f.move = q[0] < 0 ? null : KEYS[q[0]]; f.t = q[1] + go; f.stun = Math.max(0, q[2] - go); f.down = Math.max(0, q[3] - go); f.dir = q[4]; f.block = !!(q[5] & 1); f.ko = !!(q[5] & 2); f.ghost = !!(q[5] & 4); f.perfect = !!(q[5] & 8); if (q[5] & 16 && !f.bot) { f.bot = true; f.name += ' (ordi)'; }
+      f.dodge = Math.max(0, q[6] - go); f.inv = Math.max(0, q[7] - go); f.wins = q[8]; f.dealt = q[9]; f.said = q[10]; f.walk += Math.abs(f.vx) * dt;
+      // one's own fighter answers at once
+      if (f.p.local && !f.bot) { const L = f.lead || (f.lead = new Lead()), x = (f.p.inp || {}).x || 0, ok = this.ctx.running() && !this.pause && !f.move && !f.block && !f.stun && !f.down && !f.ko && !f.dodge; L.push(ok ? x * (x * f.dir >= 0 ? 5 : 4) : 0, 0, dt, this.ctx.lag()); f.x = clamp(f.x + L.x, -EDGE + 0.4, EDGE - 0.4); if (ok && Math.abs(x) > 0.2 && Math.abs(f.vx) < 0.8) f.vx = x * 4; }
+    });
+    for (const f of this.all) if (f.p.local && !f.bot && f.lead) for (const o of this.all) if (o !== f && !o.ko && !o.down && Math.abs(o.y - f.y) < 1.4) { const was = f.x - f.lead.x < o.x ? -1 : 1; if ((f.x - o.x) * was < 0.8) f.x = o.x + was * 0.8; }
+  }
+  effect(name, a) { if (name === 'burst') { this.burst(a[0], a[1], a[2]); this.shake = Math.min(0.35, a[2] * 0.013); } }
 }
 // the shared character has straight arms: fighters get forearms, with bigger fists
 function elbows(P) {
