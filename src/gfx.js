@@ -128,6 +128,8 @@ export const tex = {
     });
   },
   stripe: (a, b) => canvasTex(64, 16, (g, w, h) => { g.fillStyle = a; g.fillRect(0, 0, w, h); g.fillStyle = b; g.fillRect(0, 0, w / 2, h); }, true),
+  // rows of rice plants for the paddies (used as an alpha map)
+  rice: () => canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; for (let y = 4; y < h; y += 8) for (let x = 2; x < w; x += 5) g.fillRect(x + ((y / 8) % 2) * 2, y, 2, 3); }),
   checker: () => canvasTex(64, 64, (g, w, h) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) % 2 ? '#111' : '#f4f4f4'; g.fillRect(x * 8, y * 8, 8, 8); } }, true),
   label: (text, col = '#ffc93c', bg = '#14213d') => canvasTex(512, 128, (g, w, h) => {
     g.fillStyle = bg; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 40); g.fill();

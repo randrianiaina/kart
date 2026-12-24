@@ -4,7 +4,8 @@ import { Input } from './input.js';
 import { hostRoom, joinRoom, makeCode } from './net.js';
 import { askPhoto, safePhoto } from './photo.js';
 import { sfx } from './sfx.js';
-import { STYLES, applyStyle, followStyle, makeComposer, pixelRatioFor } from './style.js';
+import { STYLES, applyStyle, followStyle, makeComposer, pixelRatioFor, resolveStyle } from './style.js';
+import { TRACKS } from './tracks.js';
 import Kart from './modes/kart.js';
 import Platform from './modes/platform.js';
 import Adventure from './modes/adventure.js';
@@ -19,8 +20,9 @@ const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let modeId = 'kart';
-let styleId = 'realistic';
-try { styleId = STYLES[localStorage.getItem('tr-style')] ? localStorage.getItem('tr-style') : 'realistic'; } catch (e) {}
+let styleId = 'auto', trackId = 'anosy';
+try { const s = localStorage.getItem('tr-style'), t = localStorage.getItem('tr-track'); if (STYLES[s]) styleId = s; if (TRACKS[t]) trackId = t; } catch (e) {}
+const effStyle = () => resolveStyle(styleId, renderer, MOBILE);
 const BASE_RATIO = renderer ? renderer.getPixelRatio() : 1;
 let screen = 'menu';
 let game = null;          // running game
@@ -63,7 +65,7 @@ padsLine();
 
 function renderStyles() {
   $('styles').innerHTML = Object.entries(STYLES).map(([k, s]) => `<button type="button" role="radio" aria-checked="${k === styleId}" class="${k === styleId ? 'on' : ''}" data-style="${k}">${s.name}</button>`).join('');
-  $('styleHint').textContent = STYLES[styleId].hint;
+  $('styleHint').textContent = styleId === 'auto' ? `${STYLES[effStyle()].name}, choisi pour cet appareil. La résolution s’ajuste aussi pour rester fluide.` : STYLES[styleId].hint;
   $('styles').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
     styleId = b.dataset.style; try { localStorage.setItem('tr-style', styleId); } catch (e) {}
     renderStyles();
@@ -71,11 +73,25 @@ function renderStyles() {
   }));
 }
 renderStyles();
+// circuit choice (kart mode only); the race behind the menu shows the chosen circuit
+function trackChips(el, enabled) {
+  el.innerHTML = Object.entries(TRACKS).map(([k, t]) => `<button type="button" role="radio" aria-checked="${k === trackId}" class="${k === trackId ? 'on' : ''}" data-track="${k}" ${enabled ? '' : 'disabled'}>${t.name}</button>`).join('');
+  el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => pickTrack(b.dataset.track, true)));
+}
+function renderTracks() { trackChips($('tracks'), true); $('trackHint').textContent = TRACKS[trackId].hint; $('trackBox').hidden = modeId !== 'kart'; }
+function pickTrack(t, mine) {
+  if (!TRACKS[t] || t === trackId) return;
+  trackId = t; if (mine) { try { localStorage.setItem('tr-track', t); } catch (e) {} }
+  renderTracks(); if (screen === 'room') renderRoom(); if (mine) broadcastLobby();
+  if (game && game.attract) { game.dispose(); game = null; startAttract(); }
+}
+renderTracks();
 document.querySelectorAll('#menu .mode').forEach((b) => b.addEventListener('click', () => pickMode(b.dataset.mode)));
 function pickMode(m) {
   modeId = m;
   document.querySelectorAll('.mode').forEach((b) => { const on = b.dataset.mode === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
   $('botsWrap').hidden = m !== 'kart';
+  if ($('trackBox')) $('trackBox').hidden = m !== 'kart';
 }
 document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => show('menu')));
 
@@ -102,11 +118,12 @@ $('startLocal').addEventListener('click', () => startLocal());
 function startLocal() {
   if (!localSlots.length) return;
   const players = localSlots.map((s, i) => ({ id: 'L' + i, name: s.name, color: s.color, dev: s.dev, local: true, ...photoFields(s) }));
-  startGame({ mode: modeId, seed: (Math.random() * 1e9) | 0, players, bots: modeId === 'kart' && $('bots').checked });
+  startGame({ mode: modeId, track: trackId, seed: (Math.random() * 1e9) | 0, players, bots: modeId === 'kart' && $('bots').checked });
 }
 
 /* ---------- online ---------- */
-$('goOnline').addEventListener('click', () => { $('name').value = myName; renderSwatches(); renderMyPhotos(); $('netErr').textContent = ''; show('online'); });
+$('goOnline').addEventListener('click', () => {
+  if (!navigator.onLine) { toast('Pas de connexion', 'Le jeu en ligne a besoin d’Internet. Jouez sur cet écran, avec manettes ou contre l’ordinateur.', 4000); return; } $('name').value = myName; renderSwatches(); renderMyPhotos(); $('netErr').textContent = ''; show('online'); });
 function renderMyPhotos() { $('myFace').classList.toggle('has', !!myPhotos.face); $('myCar').classList.toggle('has', !!myPhotos.car); $('myFace').querySelector('span').textContent = myPhotos.face ? 'Visage ajouté' : 'Mon visage'; $('myCar').querySelector('span').textContent = myPhotos.car ? 'Voiture ajoutée' : 'Ma voiture'; }
 $('myFace').addEventListener('click', async () => { if (await takePhoto(myPhotos, 'face')) { savePhotos(); renderMyPhotos(); } });
 $('myCar').addEventListener('click', async () => { if (await takePhoto(myPhotos, 'car')) { savePhotos(); renderMyPhotos(); } });
@@ -157,8 +174,9 @@ function renderRoom() {
   $('roster').innerHTML = roster.map((p) => `<li><span class="av" style="--c:${hex(p.carTone ?? p.color)}">${p.face ? `<img src="${p.face}" alt="">` : esc(p.name.slice(0, 1).toUpperCase())}</span>${esc(p.name)}${p.id === 'host' ? ' <em>hôte</em>' : ''}</li>`).join('') || '<li>Connexion à l’hôte…</li>';
   $('roomModes').innerHTML = Object.entries(MODES).map(([k, M]) => `<button class="mode ${k === modeId ? 'on' : ''}" type="button" role="radio" aria-checked="${k === modeId}" data-mode="${k}" ${net && net.host ? '' : 'disabled'}><svg><use href="#${ICON[k]}"/></svg><b>${M.title}</b></button>`).join('');
   $('roomModes').querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => { pickMode(b.dataset.mode); broadcastLobby(); renderRoom(); }));
+  trackChips($('roomTracks'), net && net.host); $('roomTracks').hidden = modeId !== 'kart';
 }
-function broadcastLobby() { if (net && net.host) { net.conn.broadcast({ t: 'lobby', mode: modeId, roster }); renderRoom(); } }
+function broadcastLobby() { if (net && net.host) { net.conn.broadcast({ t: 'lobby', mode: modeId, track: trackId, roster }); renderRoom(); } }
 $('copyLink').addEventListener('click', async () => {
   const url = location.origin + location.pathname + '?room=' + net.code + (location.search.includes('net=tabs') ? '&net=tabs' : '');
   try { await navigator.clipboard.writeText(url); toast('Lien copié', url, 2500); } catch (e) { toast('Lien d’invitation', url, 5000); }
@@ -167,7 +185,7 @@ $('leave').addEventListener('click', () => leaveRoom());
 function leaveRoom() { if (net) { try { net.conn.close(); } catch (e) {} } net = null; roster = []; if (game) endGame(); show('menu'); }
 $('startOnline').addEventListener('click', () => {
   if (!net || !net.host) return;
-  const msg = { t: 'start', mode: modeId, seed: (Math.random() * 1e9) | 0, roster };
+  const msg = { t: 'start', mode: modeId, track: trackId, seed: (Math.random() * 1e9) | 0, roster };
   net.conn.broadcast(msg);
   startOnline(msg);
 });
@@ -178,28 +196,28 @@ function hostMsg(from, m) {
     if (roster.length >= 6) return;
     roster = roster.filter((p) => p.id !== from).concat({ id: from, name: String(m.name || 'Joueur').slice(0, 14), color: PLAYER_COLORS.includes(m.color) ? m.color : PLAYER_COLORS[roster.length % 6], ...photoFields(m) });
     broadcastLobby();
-    if (game) net.conn.send(from, { t: 'start', mode: game.modeId, seed: game.seed, roster, late: true });
-  } else if (m.t === 's' && game) {
+    if (game && !game.attract) net.conn.send(from, { t: 'start', mode: game.modeId, track: game.track, seed: game.seed, roster, late: true });
+  } else if (m.t === 's' && game && !game.attract) {
     game.applyState(from, m.d);
     net.conn.broadcast({ t: 's', id: from, d: m.d });
-  } else if (m.t === 'ev' && game) {
+  } else if (m.t === 'ev' && game && !game.attract) {
     game.receiveEvent(m.ev, from);
   }
 }
 // Client: messages from the host
 function clientMsg(m) {
-  if (m.t === 'lobby') { roster = m.roster; pickMode(m.mode); if (screen === 'room') renderRoom(); }
+  if (m.t === 'lobby') { roster = m.roster; pickMode(m.mode); pickTrack(m.track, false); if (screen === 'room') renderRoom(); }
   else if (m.t === 'start') { roster = m.roster; startOnline(m); }
-  else if (m.t === 's' && game) { if (!game.isMine(m.id)) game.applyState(m.id, m.d); }
-  else if (m.t === 'ev' && game) game.receiveEvent(m.ev, m.from);
+  else if (m.t === 's' && game && !game.attract) { if (!game.isMine(m.id)) game.applyState(m.id, m.d); }
+  else if (m.t === 'ev' && game && !game.attract) game.receiveEvent(m.ev, m.from);
   else if (m.t === 'left' && game) game.removePlayer(m.id);
   else if (m.t === 'menu') { if (game) endGame(); show('room'); renderRoom(); }
 }
 function startOnline(m) {
   const myId = net.host ? 'host' : net.conn.id;
   const players = m.roster.map((p) => ({ id: p.id, name: p.name, color: p.color, local: p.id === myId, dev: p.id === myId ? 'any' : null, ...photoFields(p) }));
-  pickMode(m.mode);
-  startGame({ mode: m.mode, seed: m.seed, players, bots: false, online: true });
+  pickMode(m.mode); pickTrack(m.track, false);
+  startGame({ mode: m.mode, track: m.track, seed: m.seed, players, bots: false, online: true });
 }
 
 /* ---------- game ---------- */
@@ -215,12 +233,12 @@ function endGame() { if (game) game.dispose(); game = null; $('hud').innerHTML =
 /* ---------- attract mode: a race between computer drivers behind the menu ---------- */
 function startAttract() {
   if (!renderer || game) return;
-  game = new Game({ mode: 'kart', seed: 7, players: [], bots: true, attract: true });
+  game = new Game({ mode: 'kart', track: trackId, seed: 7, players: [], bots: true, attract: true });
 }
 
 class Game {
   constructor(cfg) {
-    this.modeId = cfg.mode; this.seed = cfg.seed; this.online = !!cfg.online;
+    this.modeId = cfg.mode; this.track = TRACKS[cfg.track] ? cfg.track : 'anosy'; this.seed = cfg.seed; this.online = !!cfg.online;
     this.isHost = !cfg.online || (net && net.host);
     this.players = cfg.players.map((p) => ({ ...p }));
     if (cfg.bots) { const n = Math.max(0, 4 - this.players.length); for (let i = 0; i < n; i++) this.players.push({ id: 'B' + i, name: ['Rado', 'Fara', 'Hery', 'Voahangy'][i], color: PLAYER_COLORS[(this.players.length) % 6], bot: true, local: true }); }
@@ -230,7 +248,7 @@ class Game {
     this.lit = 0;
     this.lastSend = 0; this.done = false; this.paused = false;
     this.ctx = {
-      renderer, sfx, seed: this.seed, isHost: this.isHost, online: this.online,
+      renderer, sfx, seed: this.seed, track: this.track, isHost: this.isHost, online: this.online,
       time: () => this.clock,
       running: () => this.clock >= 0 && !this.done,
       emit: (ev) => this.emit(ev),
@@ -238,9 +256,10 @@ class Game {
     };
     this.mode = new MODES[cfg.mode](this.ctx);
     this.players.forEach((p, i) => this.mode.spawn(p, i));
-    this.style = styleId;
+    this.style = effStyle();
     applyStyle(this.mode.scene, renderer, this.style);
-    renderer.setPixelRatio(pixelRatioFor(this.style, BASE_RATIO)); canvas.classList.toggle('pixel', !!STYLES[this.style].pixel);
+    this.ratio = pixelRatioFor(this.style, BASE_RATIO); this.maxRatio = this.ratio; this.perf = { t: 0, n: 0 };
+    renderer.setPixelRatio(this.ratio); canvas.classList.toggle('pixel', !!STYLES[this.style].pixel);
     this.cams = (this.attract ? [null] : this.views).map(() => new THREE.PerspectiveCamera(65, 1, 0.1, 900));
     this.camFollow = 0; this.camT = 0;
     this.layout();
@@ -265,6 +284,20 @@ class Game {
       this.mode.event(ev, from);
     } else this.mode.event(ev, from);
   }
+  // dynamic resolution: draw fewer pixels when frames are slow, more when there is headroom
+  adapt(t) {
+    const P = this.perf;
+    if (!P.t0) { P.t0 = t; P.n = 0; return; }
+    P.n++;
+    if (t - P.t0 < 2000) return;
+    const fps = (P.n * 1000) / (t - P.t0); P.t0 = t; P.n = 0;
+    if (STYLES[this.style].pixel || document.hidden) return;
+    let r = this.ratio;
+    if (fps < 40) r = Math.max(0.5, r * 0.82); else if (fps > 57) r = Math.min(this.maxRatio, r * 1.1);
+    if (Math.abs(r - this.ratio) < 0.02) return;
+    this.ratio = r; renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight, false);
+    if (this.comp) { this.comp.setPixelRatio(r); this.comp.setSize(innerWidth, innerHeight); }
+  }
   layout() {
     const W = innerWidth, H = innerHeight, n = this.attract ? 1 : this.views.length;
     renderer.setSize(W, H, false);
@@ -283,6 +316,7 @@ class Game {
     if (!game || game !== this) return;
     this.raf = requestAnimationFrame((tt) => this.loop(tt));
     const dt = Math.min(0.05, (t - this.last) / 1000); this.last = t;
+    this.adapt(t);
     // game clock: advances with frames (paused when the game is paused locally)
     if (this.started && !(this.paused && !this.online)) this.clock += dt; this.started = true;
     // pause / start buttons
@@ -401,6 +435,25 @@ startAttract();
 window.__tr = { get game() { return game; } }; // handy for debugging in the console
 lobbyLoop();
 input.bindTouch($('touch'));
+
+/* ---------- offline play ---------- */
+// A service worker keeps the game in the browser so local play works without a connection.
+function offlineLine(state) {
+  const msg = ({ ready: 'Disponible hors ligne : la partie sur cet écran marche sans Internet.', off: 'Hors ligne : partie sur cet écran uniquement.', none: 'Ce navigateur ne garde pas le jeu hors ligne.', wait: 'Préparation du jeu hors ligne…' })[state];
+  $('offlineMsg').textContent = !navigator.onLine && state !== 'none' ? 'Hors ligne : partie sur cet écran uniquement.' : msg;
+  $('goOnline').classList.toggle('off', !navigator.onLine);
+}
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  offlineLine(navigator.serviceWorker.controller ? 'ready' : 'wait');
+  navigator.serviceWorker.register('sw.js').then((reg) => navigator.serviceWorker.ready).then((reg) => {
+    // hand over every file the page loaded from the CDN (three.js modules, fonts) so they are cached too
+    const warm = () => reg.active && reg.active.postMessage({ warm: performance.getEntriesByType('resource').map((e) => e.name) });
+    navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.ready) offlineLine('ready'); });
+    if (document.readyState === 'complete') setTimeout(warm, 1500); else addEventListener('load', () => setTimeout(warm, 1500));
+  }).catch(() => offlineLine('none'));
+} else offlineLine('none');
+addEventListener('online', () => offlineLine('ready'));
+addEventListener('offline', () => offlineLine('off'));
 
 // Invitation links: ?room=CODE opens the join form directly.
 const room = new URLSearchParams(location.search).get('room');

@@ -2,7 +2,7 @@
 
 Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes dans un décor d'Antananarivo :
 
-- **Course de karts** : 3 tours autour du Lac Anosy, boîtes d'objets (turbo, akondro, voanio), plaques de turbo, dérapages et mini-turbos, karts pilotés par l'ordinateur.
+- **Course de karts** : 3 tours sur 4 circuits (Lac Anosy, Analakely, Rizières d'Ivato, Colline d'Ambohimanga), boîtes d'objets (turbo, akondro, voanio), plaques de turbo, dérapages et mini-turbos, karts pilotés par l'ordinateur.
 - **Course de plateformes** : parcours de plateformes au-dessus de la ville (sauts, double saut, plateformes mobiles, ressorts, points de contrôle). Le premier à l'arrivée gagne.
 - **Aventure en coopération** : sur une île, retrouvez ensemble les 12 fragments puis entrez dans le temple. Attention aux bugs : on les écrase en sautant dessus.
 
@@ -12,6 +12,8 @@ Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes
 - **En ligne** : jusqu'à 6 joueurs. Un joueur crée une salle et partage le code ou le lien, les autres le saisissent. Les appareils se connectent directement (WebRTC via [PeerJS](https://peerjs.com)), il n'y a pas de serveur de jeu à héberger.
 - **Manettes Bluetooth** : appairez la manette à l'appareil, puis appuyez sur un de ses boutons dans le jeu. Xbox, PlayStation et Switch Pro fonctionnent dans Chrome, Edge et Firefox (API Gamepad). Les vibrations sont utilisées quand la manette les gère.
 - **Mobile** : joystick et boutons tactiles à l'écran.
+- **Hors ligne** : après une première visite avec Internet, le jeu reste dans le navigateur (service worker `sw.js`). Sans connexion, la partie sur le même écran marche (manettes, clavier, tactile, karts de l'ordinateur) ; seul le jeu en ligne demande Internet. Sur mobile, « Ajouter à l'écran d'accueil » l'installe comme une appli.
+- **Style graphique** : Auto (choisi selon l'appareil), Réaliste, Low poly, Cartoon, Cyberpunk, Cubes, Course réaliste, Ultra réaliste. La résolution s'ajuste toute seule pour rester fluide. Les ciels photo (HDRI) viennent de Poly Haven, licence CC0, via le paquet @pmndrs/assets (`assets/hdri`).
 - **Vos photos dans le jeu** : « 📷 Visage » met une photo de visage sur le personnage et sur le pilote du kart ; « 🚗 Voiture » transforme la photo d'une voiture en décoration et couleur du kart. En local la photo reste sur l'appareil ; en ligne elle n'est envoyée qu'aux joueurs de la salle.
 
 | Action | Manette | Clavier 1 | Clavier 2 |
@@ -55,6 +57,8 @@ src/main.js         menus, salles, boucle de jeu, écran partagé, réseau
 src/input.js        claviers, manettes (Gamepad API), tactile, vibrations
 src/net.js          salles en ligne (PeerJS) ou entre onglets (BroadcastChannel)
 src/gfx.js          rendu, lumières, textures, modèles (personnage, kart, arbres…)
+src/tracks.js       les circuits de karts
+src/style.js        styles graphiques, choix automatique, ciels HDRI
 src/photo.js        photos (caméra ou image) pour le visage et la voiture
 src/char.js         déplacement du personnage (sauts, collisions, plateformes mobiles)
 src/modes/kart.js

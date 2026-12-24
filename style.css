@@ -33,7 +33,8 @@ h2{font:800 clamp(28px,4vw,44px)/1 var(--display);font-stretch:80%;letter-spacin
 /* menu sits low-left, title above it, like a broadcast opener */
 #menu{flex-direction:column;justify-content:flex-end;padding:clamp(16px,4vw,56px);gap:20px}
 #menu .title{pointer-events:none}
-#menu .panel{margin:0;width:min(760px,100%)}
+#menu .panel{margin:0;width:min(760px,100%);min-height:0;flex:0 1 auto}
+#menu .title{flex:none}
 
 .btn{display:inline-flex;align-items:center;gap:10px;padding:15px 24px;border-radius:999px;border:2px solid rgba(255,255,255,.28);background:transparent;color:var(--paper);font:700 16px var(--sans);cursor:pointer;transition:background .15s,border-color .15s,transform .12s}
 .btn:hover{border-color:var(--paper)}
@@ -60,10 +61,12 @@ h2{font:800 clamp(28px,4vw,44px)/1 var(--display);font-stretch:80%;letter-spacin
 .slabel{margin:0;font-weight:700;font-size:15px}
 .styles{display:flex;flex-wrap:wrap;gap:6px}
 .styles button{padding:9px 14px;border-radius:999px;border:2px solid rgba(255,255,255,.2);background:transparent;cursor:pointer;font:600 14px var(--sans)}
+.styles button:disabled{opacity:.55;cursor:default}
 .styles button.on{background:var(--paper);border-color:var(--paper);color:var(--ink)}
 .shint{margin:0;color:var(--muted);font-size:14px;min-height:20px}
 #c.pixel{image-rendering:pixelated}
 .pads{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--muted)}
+.btn.off{opacity:.55}
 .pads svg{width:20px;height:20px;color:var(--sky);flex:none}
 .help{color:var(--mist);font-size:14px}
 .help summary{cursor:pointer;font-weight:700;color:var(--paper)}
