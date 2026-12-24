@@ -5,6 +5,7 @@ import { THREE, MOBILE, makeTag, sceneWithSky, followSun, enableShadows, canvasT
 import { humansReady, makeCrowd, SKINS } from '../human.js';
 import { photo, wind } from '../nature.js';
 import { buildCourt, CUT } from '../court.js';
+import { Lead } from '../sync.js';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const hyp = Math.hypot;
@@ -26,7 +27,7 @@ const BAR = 2.3;
 const RUN = 6, SPRINT = 7.9;
 
 export default class Foot {
-  static title = 'Football'; static shared = true;
+  static title = 'Football'; static shared = true; static synced = true;
   static goal = 'A passe, gardé appuyé : en profondeur. X tire ou tacle. B sprinte, deux fois : feinte.';
 
   constructor(ctx) {
@@ -131,7 +132,7 @@ export default class Foot {
     this.colors = this.colors || [p.color, p.color === 0xffc93c || p.color === 0xf28c28 ? 0x2f7df6 : 0xffc93c];
     if (p.team === 1 && p.color !== this.colors[0]) this.colors[1] = p.color;
   }
-  remove(p) { this.humans = this.humans.filter((q) => q !== p); }
+  remove(p) { this.humans = this.humans.filter((q) => q !== p); if (p.man) p.man.human = null; for (const o of [p.ring, p.tag]) if (o) this.scene.remove(o); }
 
   // all the footballers, once every local player has joined
   begin() {
@@ -147,7 +148,7 @@ export default class Foot {
     });
     this.humans.forEach((h, i) => {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.07, 8, 40).rotateX(Math.PI / 2), glow(h.color, 1.5)); ring.position.y = 0.05; this.scene.add(ring); h.ring = ring;
-      const tag = makeTag(this.humans.length > 1 ? h.name : 'Vous', h.color); this.scene.add(tag); h.tag = tag;
+      const tag = makeTag(this.humans.length > 1 && !(this.ctx.online && h.local) ? h.name : 'Vous', h.color); this.scene.add(tag); h.tag = tag;
       const mates = this.team(h.team); this.control(h, mates[mates.length - 1 - (this.versus ? Math.floor(i / 2) : i) % (mates.length - 1)]);
     });
     this.scene.traverse((o) => { if (o.isMesh && o.parent && o.parent.userData && o.parent.userData.legL) o.frustumCulled = false; });
@@ -515,7 +516,7 @@ export default class Foot {
     const hx = (c) => '#' + c.toString(16).padStart(6, '0'), [A, B] = this.colors, left = Math.max(0, this.minutes * 60 + this.pausedFor - Math.max(0, this.ctx.time()));
     const { L, W } = this.F;
     if (!this.radar || this.tick % 5 === 0) this.radar = `<svg viewBox="${-L - 2} ${-W - 2} ${2 * L + 4} ${2 * W + 4}"><rect x="${-L}" y="${-W}" width="${2 * L}" height="${2 * W}" class="fl"/><path d="M0 ${-W}V${W}" class="fl"/>${this.men.map((m) => `<circle cx="${m.x.toFixed(1)}" cy="${m.z.toFixed(1)}" r="${(L * (m.human ? 0.048 : 0.034)).toFixed(2)}" fill="${hx(this.colors[m.team])}"${m.human ? ` stroke="#fff" stroke-width="${(L * 0.014).toFixed(2)}"` : ''}/>`).join('')}<circle cx="${this.ball.x.toFixed(1)}" cy="${this.ball.z.toFixed(1)}" r="${(L * 0.022).toFixed(2)}" fill="#fff"/></svg>`;
-    const charging = this.humans.filter((h) => h.f.charge > 0.02);
+    const charging = this.humans.filter((h) => h.local && h.f.charge > 0.02);
     const call = this.replay ? '<div class="goal">Ralenti, A pour passer</div>' : this.call && this.ctx.time() < this.call.until ? `<div class="goal">${this.call.text}</div>` : '';
     return `<div class="fscore"><span style="--c:${hx(A)}">${this.names[0]}</span><b>${this.score[0]}<i></i>${this.score[1]}</b><span style="--c:${hx(B)}">${this.names[1]}</span><time>${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</time></div>` +
       `<div class="fradar">${this.radar}</div>` + call +
@@ -524,7 +525,7 @@ export default class Foot {
 
   results(players) {
     if (!this.over) return null;
-    const [a, b] = this.score, me = players[0], id = (t) => (me.team === t ? me.id : 'T' + t);
+    const [a, b] = this.score, me = players.find((q) => q.local && !q.bot) || players[0], id = (t) => (me.team === t ? me.id : 'T' + t);
     const rows = [0, 1].map((t) => ({ id: id(t), name: this.names[t] + (this.versus ? '' : t ? ' (ordi)' : ''), color: this.colors[t], value: `${this.score[t]} but${this.score[t] > 1 ? 's' : ''}` }));
     if (b > a) rows.reverse();
     const title = a === b ? `Match nul, ${a} à ${b}` : this.versus && players.length > 1 ? `${this.names[a > b ? 0 : 1]} gagnent ${Math.max(a, b)} à ${Math.min(a, b)}` : `${(a > b) === (me.team === 0) ? 'Victoire' : 'Défaite'}, ${Math.max(a, b)} à ${Math.min(a, b)}`;
@@ -535,6 +536,34 @@ export default class Foot {
   event() {}
   pack() { return []; }
   remote() {}
+
+  /* ---------- the same match on several devices (see sync.js) ---------- */
+  snap() {
+    const b = this.ball, q = (v) => Math.round((v || 0) * 100) / 100, c = [b.x, b.y, b.z, b.vx, b.vz], M = [];
+    this.men.forEach((m, i) => { c.push(m.x, m.z, m.vx, m.vz, m.yaw); const h = m.human ? this.humans.indexOf(m.human) + 1 : 0; if (h || m.down || m.lunge > 0 || m.kick || m.dive) M.push([i, h, q(m.down), q(Math.max(0, m.lunge)), q(m.kick), q(m.dive * (m.diveSide || 1))]); });
+    const call = this.call && this.ctx.time() < this.call.until ? this.call.text : 0;
+    return { c, d: { M, s: this.score, o: b.owner ? this.men.indexOf(b.owner) : -1, h: this.humans.map((h) => [q(h.f.charge), q(h.f.stam), h.goals]), g: [this.phase === 'goal' ? 1 : 0, q(this.halt), q(this.pausedFor), this.over ? 1 : 0, this.conceded || 0], call } };
+  }
+  jump = 4;
+  angles = (i) => i >= 5 && i % 5 === 4;
+  free = (i) => i > 2 && i % 5 > 1;
+  put(c, d, age, dt) {
+    const b = this.ball; [b.x, b.y, b.z, b.vx, b.vz] = c; b.owner = d.o >= 0 ? this.men[d.o] : null; const was = this.phase; this.tick++;
+    this.men.forEach((m, i) => { const o = 5 + i * 5; m.x = c[o]; m.z = c[o + 1]; m.vx = c[o + 2]; m.vz = c[o + 3]; m.yaw = c[o + 4]; m.human = null; m.down = m.lunge = m.kick = m.dive = 0; });
+    for (const [i, h, down, lunge, kick, dive] of d.M) { const m = this.men[i], less = (v) => Math.max(0, v - age); m.down = less(down); m.lunge = less(lunge); m.kick = less(kick); m.dive = less(Math.abs(dive)); m.diveSide = Math.sign(dive) || 1; if (h && this.humans[h - 1]) { m.human = this.humans[h - 1]; m.human.man = m; } }
+    this.score = d.s; d.h.forEach((q, i) => { const h = this.humans[i]; if (h) { [h.f.charge, h.f.stam, h.goals] = q; } });
+    this.phase = d.g[0] ? 'goal' : 'play'; this.halt = Math.max(0, d.g[1] - age); this.pausedFor = d.g[2] + (d.g[0] ? age : 0); this.over = !!d.g[3]; this.conceded = d.g[4]; this.call = d.call ? { text: d.call, until: 1e9 } : null;
+    if (was === 'goal' && this.phase === 'play' && this.hist) this.hist.length = 0;
+    // the goal is shown again from this device's own recording, sixty pictures a second whatever the screen
+    if (this.phase === 'play' || this.halt > 4.7) { this.rec = (this.rec || 0) + dt * 60; for (let k = 0; this.rec >= 1 && k < 5; k++) { this.rec--; this.keepFrame(); } }
+    // one's own footballer answers at once, and takes the ball along
+    for (const h of this.humans) if (h.local && h.man) {
+      const m = h.man, L = h.lead || (h.lead = new Lead()); if (h.leadOf !== m) { L.clear(); h.leadOf = m; }
+      const i = h.inp || {}, len = Math.max(1, hyp(i.x || 0, i.y || 0)), ok = this.ctx.running() && this.phase === 'play' && !this.halt && !m.down && !m.lunge, sp = ok ? (i.b && h.f.stam > 0.03 ? SPRINT : RUN) * (b.owner === m ? 0.93 : 1) : 0, vx = ((i.x || 0) / len) * sp, vz = ((i.y || 0) / len) * sp;
+      L.push(vx, vz, dt, this.ctx.lag()); m.x += L.x; m.z += L.z; if (b.owner === m) { b.x += L.x; b.z += L.z; }
+      if (ok && hyp(vx, vz) > 1 && hyp(m.vx, m.vz) < 1.5) { m.vx = vx * 0.8; m.vz = vz * 0.8; }
+    }
+  }
 }
 // the drawn stripes and lines, over a photographed lawn with its relief
 function mown(m, image, w, h) {

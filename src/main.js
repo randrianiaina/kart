@@ -2,6 +2,7 @@
 import { THREE, makeRenderer, PLAYER_COLORS, MOBILE, followSun } from './gfx.js';
 import { Input } from './input.js';
 import { hostRoom, joinRoom, makeCode } from './net.js';
+import { Host, Guest } from './sync.js';
 import { askPhoto, safePhoto } from './photo.js';
 import { sfx } from './sfx.js';
 import { styleObject, STYLES, applyStyle, followStyle, makeComposer, pixelRatioFor, resolveStyle } from './style.js';
@@ -23,7 +24,7 @@ import Fight from './modes/fight.js';
 
 const MODES = { kart: Kart, platform: Platform, adventure: Adventure, foot: Foot, fight: Fight };
 const ICON = { kart: 'i-kart', platform: 'i-run', adventure: 'i-map', foot: 'i-ball', fight: 'i-fist' };
-const LOCAL_ONLY = ['foot', 'fight']; // not synchronised between devices yet
+const MATCH = ['foot', 'fight']; // games with their own options (size, length, level)
 const $ = (id) => document.getElementById(id);
 const input = new Input();
 const canvas = $('c');
@@ -168,12 +169,14 @@ const match = { size: 5, minutes: 3, versus: false, fighters: 2, diff: 'normal' 
 try { const m = JSON.parse(localStorage.getItem('tr-match') || '{}'); if (SIZES[m.size]) match.size = +m.size; if ([2, 3, 5].includes(m.minutes)) match.minutes = m.minutes; if ([2, 3, 4].includes(m.fighters)) match.fighters = m.fighters; if (Prog.DIFFS[m.diff]) match.diff = m.diff; match.versus = !!m.versus; } catch (e) {}
 function modeHint() { $('modeHint').textContent = document.querySelector(`#menu [data-mode=${modeId}] span`).textContent; }
 modeHint();
-function renderMatch() {
-  const el = $('matchBox'); el.hidden = !LOCAL_ONLY.includes(modeId) && modeId !== 'platform'; if (el.hidden) { el.innerHTML = ''; return; }
+function renderMatch() { drawMatch($('matchBox'), false); if ($('roomMatch')) drawMatch($('roomMatch'), true); }
+function drawMatch(el, online) {
+  el.hidden = online && !(net && net.host && MATCH.includes(modeId)); if (el.hidden) { el.innerHTML = ''; return; }
+  if (!online) el.hidden = !MATCH.includes(modeId) && modeId !== 'platform'; if (el.hidden) { el.innerHTML = ''; return; }
   const box = (label, key, list) => `<div class="stylebox"><p class="slabel">${label}</p><div class="styles" role="radiogroup" aria-label="${label}">${list.map(([v, n]) => `<button type="button" role="radio" aria-checked="${v === match[key]}" class="${v === match[key] ? 'on' : ''}" data-m="${key}" data-v="${v}">${n}</button>`).join('')}</div></div>`;
   const diff = box('Difficulté de l’ordinateur', 'diff', Object.entries(Prog.DIFFS).map(([k, d]) => [k, d.name]));
   el.innerHTML = modeId === 'platform' ? diff + '<p class="shint">En solo, trois coureurs de l’ordinateur prennent le départ avec vous.</p>' : modeId === 'foot'
-    ? box('Format', 'size', Object.entries(SIZES).map(([k, s]) => [+k, s.name])) + box('Durée du match', 'minutes', [[2, '2 minutes'], [3, '3 minutes'], [5, '5 minutes']]) + box('À plusieurs sur cet écran', 'versus', [[false, 'Dans la même équipe'], [true, 'Les uns contre les autres']]) + diff
+    ? box('Format', 'size', Object.entries(SIZES).map(([k, s]) => [+k, s.name])) + box('Durée du match', 'minutes', [[2, '2 minutes'], [3, '3 minutes'], [5, '5 minutes']]) + box(online ? 'Équipes' : 'À plusieurs sur cet écran', 'versus', [[false, 'Dans la même équipe'], [true, 'Les uns contre les autres']]) + diff
     : box('Combattants', 'fighters', [[2, 'Duel'], [3, 'À 3'], [4, 'À 4']]) + diff + '<p class="shint">L’ordinateur complète les places libres. Le premier à gagner 2 manches l’emporte.</p>';
   el.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.m, v = b.dataset.v; match[k] = k === 'diff' ? v : k === 'versus' ? v === 'true' : +v;
@@ -193,7 +196,7 @@ function startSolo(kind) {
   lastSolo = kind;
   const seed = (Math.random() * 1e9) | 0;
   const me = (veh) => [{ id: 'L0', name: myName || 'Vous', color: myColor, dev: 'any', local: true, ...photoFields({ ...myPhotos, veh }) }];
-  if (kind === 'free') return startGame({ mode: modeId, track: trackId, drive: driveId, seed, players: me(myVeh), bots: modeId === 'platform', solo: { kind, diff: LOCAL_ONLY.includes(modeId) || modeId === 'platform' ? match.diff : undefined }, opt: { ...match, versus: false } });
+  if (kind === 'free') return startGame({ mode: modeId, track: trackId, drive: driveId, seed, players: me(myVeh), bots: modeId === 'platform', solo: { kind, diff: MATCH.includes(modeId) || modeId === 'platform' ? match.diff : undefined }, opt: { ...match, versus: false } });
   if (kind === 'cup') {
     if (!Prog.P.cup) Prog.startCup(solo.cup, solo.diff, driveId, myVeh);
     const C = Prog.P.cup;
@@ -231,7 +234,6 @@ function startLocal() {
 
 /* ---------- online ---------- */
 $('goOnline').addEventListener('click', () => {
-  if (LOCAL_ONLY.includes(modeId)) { toast(MODES[modeId].title + ' : pas encore en ligne', 'Jouez en solo ou à plusieurs sur cet écran. La course, les plateformes et l’aventure se jouent en ligne.', 4500); return; }
   if (!navigator.onLine) { toast('Pas de connexion', 'Le jeu en ligne a besoin d’Internet. Jouez sur cet écran, avec manettes ou contre l’ordinateur.', 4000); return; } $('name').value = myName; renderSwatches(); renderMyPhotos(); $('netErr').textContent = ''; show('online'); });
 function renderMyPhotos() { $('myFace').classList.toggle('has', !!myPhotos.face); $('myCar').classList.toggle('has', !!myPhotos.car); $('myFace').querySelector('span').textContent = myPhotos.face ? 'Visage ajouté' : 'Mon visage'; $('myCar').querySelector('span').textContent = myPhotos.car ? 'Voiture ajoutée' : 'Ma voiture'; }
 $('myFace').addEventListener('click', async () => { if (await takePhoto(myPhotos, 'face')) { savePhotos(); renderMyPhotos(); } });
@@ -281,10 +283,10 @@ function enterRoom() {
 }
 function renderRoom() {
   $('roster').innerHTML = roster.map((p) => `<li><span class="av" style="--c:${hex(p.carTone ?? p.color)}">${p.face ? `<img src="${p.face}" alt="">` : esc(p.name.slice(0, 1).toUpperCase())}</span>${esc(p.name)}${p.id === 'host' ? ' <em>hôte</em>' : ''}</li>`).join('') || '<li>Connexion à l’hôte…</li>';
-  $('roomModes').innerHTML = Object.entries(MODES).filter(([k]) => !LOCAL_ONLY.includes(k)).map(([k, M]) => `<button class="mode ${k === modeId ? 'on' : ''}" type="button" role="radio" aria-checked="${k === modeId}" data-mode="${k}" ${net && net.host ? '' : 'disabled'}><svg><use href="#${ICON[k]}"/></svg><b>${M.title}</b></button>`).join('');
+  $('roomModes').innerHTML = Object.entries(MODES).map(([k, M]) => `<button class="mode ${k === modeId ? 'on' : ''}" type="button" role="radio" aria-checked="${k === modeId}" data-mode="${k}" ${net && net.host ? '' : 'disabled'}><svg><use href="#${ICON[k]}"/></svg><b>${M.title}</b></button>`).join('');
   $('roomModes').querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => { pickMode(b.dataset.mode); broadcastLobby(); renderRoom(); }));
   trackChips($('roomTracks'), net && net.host); $('roomTracks').hidden = modeId !== 'kart';
-  renderGarage();
+  renderGarage(); renderMatch();
 }
 function broadcastLobby() { if (net && net.host) { net.conn.broadcast({ t: 'lobby', mode: modeId, track: trackId, drive: driveId, roster }); renderRoom(); } }
 $('copyLink').addEventListener('click', async () => {
@@ -295,10 +297,17 @@ $('leave').addEventListener('click', () => leaveRoom());
 function leaveRoom() { if (net) { try { net.conn.close(); } catch (e) {} } net = null; roster = []; if (game) endGame(); show('menu'); }
 $('startOnline').addEventListener('click', () => {
   if (!net || !net.host) return;
-  const msg = { t: 'start', mode: modeId, track: trackId, drive: driveId, seed: (Math.random() * 1e9) | 0, roster };
-  net.conn.broadcast(msg);
-  startOnline(msg);
+  launchOnline();
 });
+function launchOnline() {
+  const msg = { t: 'start', mode: modeId, track: trackId, drive: driveId, seed: (Math.random() * 1e9) | 0, roster, opt: onlineOpt() };
+  net.conn.broadcast(msg); startOnline(msg);
+}
+// enough footballers or fighters for everybody in the room
+function onlineOpt() {
+  const o = { ...match }, n = roster.length, side = match.versus ? Math.ceil(n / 2) : n;
+  while (o.size < 11 && side > o.size - 1) o.size = { 3: 5, 5: 7, 7: 11 }[o.size]; o.fighters = Math.max(o.fighters, n); return o;
+}
 
 // Host: messages from clients
 function hostMsg(from, m) {
@@ -306,10 +315,12 @@ function hostMsg(from, m) {
     if (roster.length >= 6) return;
     roster = roster.filter((p) => p.id !== from).concat({ id: from, name: String(m.name || 'Joueur').slice(0, 14), color: Prog.PAINTS.some((p) => p.c === m.color) ? m.color : PLAYER_COLORS[roster.length % 6], ...photoFields(m) });
     broadcastLobby();
-    if (game && !game.attract) net.conn.send(from, { t: 'start', mode: game.modeId, track: game.track, drive: game.drive, seed: game.seed, roster, late: true });
+    if (game && !game.attract && game.sync) net.conn.send(from, { t: 'wait' }); // these games start with everybody
+    else if (game && !game.attract) net.conn.send(from, { t: 'start', mode: game.modeId, track: game.track, drive: game.drive, seed: game.seed, roster, late: true });
   } else if (m.t === 'veh') {
     roster = roster.map((p) => (p.id === from ? { ...p, veh: vehicleId(m.veh) } : p)); broadcastLobby();
   } else if (m.t === 's' && game && !game.attract) {
+    if (game.sync) { const p = game.players.find((q) => q.id === from); if (p) game.sync.input(p, m.d); return; }
     game.applyState(from, m.d);
     net.conn.broadcast({ t: 's', id: from, d: m.d });
   } else if (m.t === 'ev' && game && !game.attract) {
@@ -320,6 +331,8 @@ function hostMsg(from, m) {
 function clientMsg(m) {
   if (m.t === 'lobby') { roster = m.roster; pickMode(m.mode); pickTrack(m.track, false); pickDrive(m.drive, false); if (screen === 'room') renderRoom(); }
   else if (m.t === 'start') { roster = m.roster; startOnline(m); }
+  else if (m.t === 'w') { if (game && !game.attract && game.sync) game.sync.receive(m); }
+  else if (m.t === 'wait') toast('Partie en cours', 'Vous jouerez dès la prochaine partie.', 5000);
   else if (m.t === 's' && game && !game.attract) { if (!game.isMine(m.id)) game.applyState(m.id, m.d); }
   else if (m.t === 'ev' && game && !game.attract) game.receiveEvent(m.ev, m.from);
   else if (m.t === 'left' && game) game.removePlayer(m.id);
@@ -328,8 +341,10 @@ function clientMsg(m) {
 function startOnline(m) {
   const myId = net.host ? 'host' : net.conn.id;
   const players = m.roster.map((p) => ({ id: p.id, name: p.name, color: p.color, local: p.id === myId, dev: p.id === myId ? 'any' : null, ...photoFields(p) }));
+  // two players never share a colour
+  players.forEach((p, i) => { const used = players.slice(0, i).map((q) => q.color); if (used.includes(p.color)) p.color = PLAYER_COLORS.find((c) => !used.includes(c) && !players.some((q) => q.color === c)) ?? p.color; });
   pickMode(m.mode); pickTrack(m.track, false); pickDrive(m.drive, false);
-  startGame({ mode: m.mode, track: m.track, drive: m.drive, seed: m.seed, players, bots: false, online: true });
+  startGame({ mode: m.mode, track: m.track, drive: m.drive, seed: m.seed, players, bots: false, online: true, opt: m.opt });
 }
 
 /* ---------- game ---------- */
@@ -393,6 +408,8 @@ class Game {
       fps: () => this.fps || 0,
       restyle: (o) => styleObject(o, this.style),
     };
+    // games decided by the host: see sync.js
+    if (this.online && MODES[cfg.mode].synced) { this.sync = this.isHost ? new Host(this, net.conn) : new Guest(this, net.conn, sfx, net.conn.id); if (this.isHost) this.sync.wrap(this.ctx, sfx); else this.ctx.lag = () => this.sync.lag(); }
     this.ctx.ultra = effStyle() === 'ultra'; setUltra(this.ctx.ultra);
     document.body.dataset.mode = cfg.mode;
     this.mode = new MODES[cfg.mode](this.ctx);
@@ -488,13 +505,16 @@ class Game {
         const inp = p.bot ? null : (this.paused ? { x: 0, y: 0, a: false, b: false, c: false } : this.ctx.running() ? input.read(p.dev) : this.early(p));
         this.mode.local(p, inp, step);
       }
+      if (this.isHost && this.sync) this.sync.step(this.players);
       if (this.isHost && this.mode.hostTick) this.mode.hostTick(step, this.players);
       this.acc -= step; n++;
     }
     if (n >= 4) this.acc = 0;
+    if (this.sync && !this.isHost) { const p = this.views[0]; if (p) this.sync.controls(p, t); const k = this.sync.advance(dt); this.clock = k == null ? Math.min(this.clock, -0.1) : k; }
     this.mode.frame(this.paused && !this.online ? 0 : dt, t / 1000, this.players);
     // network: send my players (and bots/enemies when hosting) 20 times a second
-    if (this.online && t - this.lastSend > 50) {
+    if (this.sync) { if (this.isHost) this.sync.send(t); }
+    else if (this.online && t - this.lastSend > 50) {
       this.lastSend = t;
       for (const p of this.players) {
         if (!p.local) continue;
@@ -618,7 +638,7 @@ $('quit').addEventListener('click', () => { const s = game && game.solo && game.
 $('restart').addEventListener('click', () => startSolo(lastSolo));
 $('toMenu').addEventListener('click', () => { const s = game && game.solo && game.solo.kind !== 'free'; endGame(); if (s) { openSolo(); return; } if (net && net.host) { net.conn.broadcast({ t: 'menu' }); show('room'); renderRoom(); } else if (net) { show('room'); renderRoom(); } else show('menu'); });
 $('again').addEventListener('click', () => {
-  if (net && net.host) { const msg = { t: 'start', mode: modeId, track: trackId, drive: driveId, seed: (Math.random() * 1e9) | 0, roster }; net.conn.broadcast(msg); startOnline(msg); }
+  if (net && net.host) launchOnline();
   else if (!net && game && game.solo) { if (game.cupOver) { endGame(); openSolo(); } else startSolo(lastSolo); }
   else if (!net) startLocal();
 });

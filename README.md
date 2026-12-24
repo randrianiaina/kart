@@ -15,8 +15,8 @@ Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes
 - **Hors ligne** : après une première visite avec Internet, le jeu reste dans le navigateur (service worker `sw.js`). Sans connexion, la partie sur le même écran marche (manettes, clavier, tactile, karts de l'ordinateur) ; seul le jeu en ligne demande Internet. Sur mobile, « Ajouter à l'écran d'accueil » l'installe comme une appli.
 - **Quartiers réels** : les circuits « Anosy », « Mahamasina », « Ivato » et « Ambohidratrimo » (carte réelle) utilisent les vrais bâtiments, rues, lac et arbres du quartier, extraits d'un modèle 3D terraprinter.com (`assets/real/*.bin`). Ivato et Ambohidratrimo ont le vrai relief : les karts montent et descendent, ralentissent en côte et accélèrent en descente. Données © contributeurs OpenStreetMap, licence ODbL.
 - **Solo** : course contre l'ordinateur (trois difficultés, étoiles), 5 championnats, contre-la-montre avec médailles et fantôme de votre record.
-- **Football** : à 5, à 7 ou à 11, contre l'ordinateur, ensemble ou les uns contre les autres. Règles simplifiées (ni hors-jeu ni fautes). Solo et écran partagé, pas encore en ligne.
-- **Baston** : 2 à 4 combattants, enchaînements, parade, attaque spéciale. Solo et écran partagé, pas encore en ligne.
+- **Football** : à 5, à 7 ou à 11, contre l'ordinateur, ensemble ou les uns contre les autres. Règles simplifiées (ni hors-jeu ni fautes). Solo, écran partagé et en ligne.
+- **Baston** : 2 à 4 combattants, enchaînements, parade, attaque spéciale. Solo, écran partagé et en ligne (jusqu'à 6).
 - **Progression** (gardée sur l'appareil) : XP, niveaux, défis du jour, badges, 7 voitures originales et 6 couleurs à débloquer.
 - **Circuits sur carte réelle avec relief** : Fenoarivo et Ambohidratrimo est viennent de tuiles GLB géolocalisées (`tools/glb_export.py`).
 - **Rendu** : personnages réalistes animés (CC0), asphalte, pelouse et arbres d'après photos (CC0 et CC BY 4.0, voir `assets/human/LICENCE.md` et `assets/nature/LICENCE.md`), glissières, traces de pneus, fumée, flou de vitesse.
@@ -77,7 +77,7 @@ La caméra, les manettes et WebRTC demandent une page servie en HTTPS (ou `local
 ## Limites connues
 
 - Le jeu en ligne passe par le serveur public gratuit de PeerJS pour la mise en relation. Sur certains réseaux très fermés (réseau d'entreprise, certains opérateurs mobiles), la connexion directe peut échouer : il faudrait alors ajouter un serveur TURN.
-- Chaque appareil calcule la position de ses propres joueurs ; l'hôte décide des objets ramassés et des bugs en mode aventure. Ce n'est pas protégé contre la triche.
+- Chaque appareil calcule la position de ses propres joueurs ; l'hôte décide des objets ramassés et des bugs en mode aventure. Au football et en Baston, l'appareil de l'hôte calcule toute la partie : les autres envoient leurs commandes et reçoivent l'état environ 30 fois par seconde (`src/sync.js`). Si l'hôte met son onglet en arrière-plan, la partie s'arrête pour tous. Ce n'est pas protégé contre la triche.
 
 ## Structure
 
@@ -87,6 +87,7 @@ style.css
 src/main.js         menus, salles, boucle de jeu, écran partagé, réseau
 src/input.js        claviers, manettes (Gamepad API), tactile, vibrations
 src/net.js          salles en ligne (PeerJS) ou entre onglets (BroadcastChannel)
+src/sync.js         parties décidées par l'hôte (football, Baston)
 src/gfx.js          rendu, lumières, textures, modèles (personnage, kart, arbres…)
 src/tracks.js       les circuits de karts
 src/style.js        styles graphiques, choix automatique, ciels HDRI
