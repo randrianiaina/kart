@@ -83,5 +83,17 @@ export const TRACKS = {
     ground: 'grass', sky: 0xcbdcdc, fog: 0.0055, lake: null, landmark: 'rova', paddies: true,
     trees: 600, treeColors: [0x6f8a6a, 0x2f5a2c], jacaranda: 0.1, euca: 0.5, houses: 'village',
   },
+  'reel-anosy': {
+    name: 'Anosy (carte réelle)', hint: 'Le vrai tour du lac Anosy : rues, bâtiments et arbres tirés de la carte de la ville (données © contributeurs OpenStreetMap, via terraprinter.com).',
+    ctrl: [[-257.8, -198.3], [-220.6, -213.2], [-178.3, -218.8], [-137.4, -222.2], [-96.9, -216.9], [-56.9, -201.7], [-19.2, -181.0], [12.9, -158.3], [20.6, -122.7], [15.1, -76.0], [13.9, -28.7], [5.6, 7.4], [-25.2, 21.9], [-69.7, 31.8], [-108.7, 50.6], [-142.4, 43.9], [-172.3, 14.1], [-199.5, -21.3], [-225.7, -53.8], [-253.2, -85.2], [-274.9, -119.7], [-277.5, -161.8]],
+    ground: 'grass', sky: 0xc9d9e3, fog: 0.004, lake: null, landmark: null, real: 'anosy',
+    trees: 0, treeColors: [0x8f7ad8, 0x3d6b3a], jacaranda: 0.5, houses: 'none',
+  },
+  'reel-mahamasina': {
+    name: 'Mahamasina (carte réelle)', hint: 'Autour du stade de Mahamasina, sur les vraies rues du quartier (données © contributeurs OpenStreetMap, via terraprinter.com).',
+    ctrl: [[38.1, 58.8], [65.7, 48.7], [97.5, 42.6], [127.5, 31.1], [158.2, 19.3], [193.5, 17.2], [223.7, 29.1], [233.6, 55.4], [228.2, 89.8], [222.5, 123.3], [220.2, 154.8], [218.8, 188.3], [210.1, 216.8], [182.9, 223.3], [145.1, 218.7], [107.4, 216.2], [74.1, 214.4], [47.0, 204.8], [27.2, 181.6], [15.7, 149.2], [13.2, 113.8], [20.4, 81.6]],
+    ground: 'grass', sky: 0xc9d9e3, fog: 0.004, lake: null, landmark: null, real: 'anosy',
+    trees: 0, treeColors: [0x8f7ad8, 0x3d6b3a], jacaranda: 0.3, houses: 'none',
+  },
 };
 export const TRACK_IDS = Object.keys(TRACKS);

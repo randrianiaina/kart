@@ -109,9 +109,31 @@ export function applyStyle(scene, renderer, id) {
     if (st.night && (o.userData.sky || o.userData.cloud)) o.visible = false; // no sun or clouds at night
   });
   if (st.night) scene.environmentIntensity = 0.25;
-  // materials and shapes
+  styleObject(scene, id);
+  // cyberpunk: a few coloured lights that follow the action
+  if (st.night && !scene.userData.neon) {
+    const g = new THREE.Group();
+    [[0xff3cac, -8], [0x2de2e6, 8]].forEach(([c, x]) => { const l = new THREE.PointLight(c, 28, 36, 1.6); l.position.set(x, 6, 0); g.add(l); });
+    scene.add(g); scene.userData.neon = g;
+  }
+  renderer.toneMappingExposure = 1.0;
+  // real sky light and reflections; the two most realistic styles also show the photo sky
+  if (st.hdri) loadSky(renderer, st.hdri).then(({ raw, env }) => {
+    if (scene.userData.style !== id) return;
+    scene.environment = env; scene.environmentIntensity = st.hdriLevel ?? 0.9;
+    if (st.photoSky) {
+      scene.background = raw; scene.backgroundIntensity = 1;
+      scene.fog.color.set(st.photoSky); scene.fog.density *= 0.7;
+      scene.traverse((o) => { if (o.userData.sky || o.userData.cloud) o.visible = false; });
+    }
+  }).catch(() => {});
+}
+
+// Materials and shapes of a subtree (also used for scenery that loads after the game starts).
+export function styleObject(root, id) {
+  const st = STYLES[id] || STYLES.realistic;
   const seen = new Set();
-  scene.traverse((o) => {
+  root.traverse((o) => {
     if (!o.isMesh) return;
     if (st.lowpoly) { const lg = lowGeo(o.geometry); if (lg) o.geometry = lg; }
     const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -138,23 +160,6 @@ export function applyStyle(scene, renderer, id) {
       if (st.warm && m.metalness > 0.3) m.roughness = Math.min(m.roughness, 0.25);
     }
   });
-  // cyberpunk: a few coloured lights that follow the action
-  if (st.night && !scene.userData.neon) {
-    const g = new THREE.Group();
-    [[0xff3cac, -8], [0x2de2e6, 8]].forEach(([c, x]) => { const l = new THREE.PointLight(c, 28, 36, 1.6); l.position.set(x, 6, 0); g.add(l); });
-    scene.add(g); scene.userData.neon = g;
-  }
-  renderer.toneMappingExposure = 1.0;
-  // real sky light and reflections; the two most realistic styles also show the photo sky
-  if (st.hdri) loadSky(renderer, st.hdri).then(({ raw, env }) => {
-    if (scene.userData.style !== id) return;
-    scene.environment = env; scene.environmentIntensity = st.hdriLevel ?? 0.9;
-    if (st.photoSky) {
-      scene.background = raw; scene.backgroundIntensity = 1;
-      scene.fog.color.set(st.photoSky); scene.fog.density *= 0.7;
-      scene.traverse((o) => { if (o.userData.sky || o.userData.cloud) o.visible = false; });
-    }
-  }).catch(() => {});
 }
 
 // Keeps the neon lights next to the player (cyberpunk only).

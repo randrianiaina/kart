@@ -132,6 +132,7 @@ export default class Kart {
     else if (T0.landmark === 'church') this.church(cx, cz);
     else if (T0.landmark === 'tombs') this.tombs(cx, cz);
     if (T0.kilns) this.kilns(cx, cz);
+    if (T0.real) this.realCity(T0.real);
     if (T0.lamps) this.lamps();
     if (T0.reeds && T0.lake) this.reeds(T0.lake);
     // rice paddies: flooded plots with earth dykes
@@ -190,7 +191,7 @@ export default class Kart {
       im.userData.noCast = MOBILE; sc.add(im);
     }
     // grass tufts along the run-off and the infield
-    if (T0.ground !== 'asphalt') {
+    if (T0.ground !== 'asphalt' && !T0.real) {
       const tuftGeo = (() => { const a = new THREE.PlaneGeometry(1.5, 0.9).translate(0, 0.45, 0), b = a.clone().rotateY(Math.PI / 2); const g = new THREE.BufferGeometry(); const pa = [...a.attributes.position.array, ...b.attributes.position.array], ua = [...a.attributes.uv.array, ...b.attributes.uv.array]; g.setAttribute('position', new THREE.Float32BufferAttribute(pa, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(ua, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pa.length).fill(0).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3)); g.setIndex([0, 2, 1, 2, 3, 1, 4, 6, 5, 6, 7, 5]); return g; })();
       const want = MOBILE ? 4000 : 14000, far = T0.paddies ? WALL + 9 : WALL + 32, tufts = [];
       for (let i = 0; i < want * 3 && tufts.length < want; i++) {
@@ -222,7 +223,7 @@ export default class Kart {
         const hs = makeHouse(6 + r() * 3, h, 6 + r() * 3, WALLC[(i + row) % 6], ROOF[i % 3], wall);
         hs.position.set(x, 0, z); hs.rotation.y = Math.atan2(-this.T[i].z, this.T[i].x); sc.add(hs);
       }
-    } else {
+    } else if (T0.houses === 'village') {
       for (let i = 0, n = 0; i < 400 && n < 40; i++) {
         const x = cx + (r() - 0.5) * 480, z = cz + (r() - 0.5) * 420;
         if (this.trackDist(x, z) < WALL + 12 || keep(x, z, clear + 8)) continue;
@@ -246,6 +247,73 @@ export default class Kart {
     // the stand faces the track from the outside of the loop
     const out = Math.sign((p.x - cx) * nn.x + (p.z - cz) * nn.z) || 1;
     stand.position.set(p.x + nn.x * (WALL + 4) * out, 0, p.z + nn.z * (WALL + 4) * out); stand.rotation.y = ang + (out < 0 ? Math.PI : 0); sc.add(stand);
+  }
+
+  // Real district from a 3D-printable city map (terraprinter.com, OpenStreetMap data):
+  // buildings, streets and water as meshes, trees as points. Loaded after the race is set up.
+  realCity(name) {
+    const sc = this.scene, Q = 0.02;
+    fetch(new URL(`../../assets/real/${name}.bin`, import.meta.url)).then((r) => r.arrayBuffer()).then((buf) => {
+      if (this.disposed) return;
+      const [nb, nr, nw, nt] = new Uint32Array(buf, 0, 4);
+      let off = 16;
+      const take = (n) => { const a = new Int16Array(buf, off, n); off += n * 2; return a; };
+      const B = take(nb * 9), R = take(nr * 9), W = take(nw * 9), T = take(nt * 3), C = new Uint8Array(buf, off, nb);
+      const near = (x, z) => this.trackDist(x, z);
+      // buildings: drop the ones the circuit runs through, give walls windows and roofs their own material
+      const walls = [], wuv = [], wcol = [], roofs = [], rcol = [];
+      const PAL = [0xd8cdb5, 0xc9b48f, 0xe6dccb, 0xb9875c, 0xa05c3d, 0xeae6de, 0x9fa6ab].map((h) => new THREE.Color(h));
+      const ROOFC = [0x8c3b2e, 0x6b6f72, 0x9c4a32, 0x7a7d80, 0xa0522d, 0x5f6366, 0x86503a].map((h) => new THREE.Color(h));
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), nrm = new THREE.Vector3();
+      const skip = new Map();
+      for (let t = 0; t < nb; t++) {
+        const k = t * 9;
+        a.set(B[k] * Q, B[k + 1] * Q, B[k + 2] * Q); b.set(B[k + 3] * Q, B[k + 4] * Q, B[k + 5] * Q); c.set(B[k + 6] * Q, B[k + 7] * Q, B[k + 8] * Q);
+        const cx = (a.x + b.x + c.x) / 3, cz = (a.z + b.z + c.z) / 3, cell = ((cx / 6) | 0) * 1000 + ((cz / 6) | 0);
+        let blocked = skip.get(cell); if (blocked === undefined) { blocked = near(cx, cz) < WALL + 1.5; skip.set(cell, blocked); }
+        if (blocked) continue;
+        nrm.subVectors(c, b).cross(b.clone().sub(a)).normalize();
+        const col = PAL[C[t] % PAL.length];
+        if (Math.abs(nrm.y) > 0.6) { roofs.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z); const rc = ROOFC[C[t] % 7]; for (let i = 0; i < 3; i++) rcol.push(rc.r, rc.g, rc.b); continue; }
+        // facade UVs: along the wall horizontally, up the wall vertically (one window bay every 6 m by 9 m)
+        const tx = -nrm.z, tz = nrm.x;
+        for (const p of [a, b, c]) { walls.push(p.x, p.y, p.z); wuv.push((p.x * tx + p.z * tz) / 6, p.y / 9); wcol.push(col.r, col.g, col.b); }
+      }
+      const mesh = (pos, uv, col, mat) => {
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        if (col) g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); return m;
+      };
+      const wallMap = tex.wall(5); wallMap.wrapS = wallMap.wrapT = THREE.RepeatWrapping; wallMap.userData = { normal: tex.plaster().userData.normal };
+      const city = new THREE.Group();
+      city.add(mesh(walls, wuv, wcol, new THREE.MeshStandardMaterial({ map: wallMap, vertexColors: true, roughness: 0.9 })));
+      city.add(mesh(roofs, null, rcol, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })));
+      // streets and water, flat on the ground, with UVs from world position
+      const flat = (A, n, y) => { const pos = [], uv = []; for (let i = 0; i < n * 3; i++) { const x = A[i * 3] * Q, z = A[i * 3 + 2] * Q; pos.push(x, y, z); uv.push(x / 8, z / 8); } return [pos, uv]; };
+      const [rp, ru] = flat(R, nr, 0.01); const streets = mesh(rp, ru, null, new THREE.MeshStandardMaterial({ map: (() => { const t = tex.asphalt(); return t; })(), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1 }));
+      streets.userData.noCast = true; city.add(streets);
+      const [wp] = flat(W, nw, 0.015); const water = mesh(wp, null, null, new THREE.MeshStandardMaterial({ color: 0x2e5a73, metalness: 0.9, roughness: 0.08 }));
+      water.userData.noCast = true; city.add(water);
+      // trees: leaf cards around a trunk, skipped where they would stand on the circuit
+      const pts = []; for (let i = 0; i < nt; i++) { const x = T[i * 3] * Q, z = T[i * 3 + 1] * Q; if (near(x, z) > WALL + 7) pts.push([x, z, Math.min(1.6, Math.max(0.8, T[i * 3 + 2] * Q / 6))]); }
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), r = this.r, cards = [], purple = [];
+      const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.3, 1, 10), new THREE.MeshStandardMaterial({ color: 0x4a3b30, roughness: 0.95 }), Math.max(1, pts.length));
+      pts.forEach(([x, z, s], i) => {
+        m.compose(new THREE.Vector3(x, 1.4 * s, z), q.identity(), new THREE.Vector3(s, 2.8 * s, s)); trunk.setMatrixAt(i, m);
+        const list = r() < this.T0.jacaranda ? purple : cards;
+        for (let k = 0; k < 18; k++) { const an = r() * 6.28, rr = Math.sqrt(r()) * 1.7 * s; e.set(r() * 3.1, r() * 6.28, r() * 3.1); m.compose(new THREE.Vector3(x + Math.cos(an) * rr, (2.6 + r() * 2) * s, z + Math.sin(an) * rr), q.clone().setFromEuler(e), new THREE.Vector3(s, s, s)); list.push(m.clone()); }
+      });
+      trunk.count = pts.length; city.add(trunk);
+      for (const [list, hue] of [[cards, 0.28], [purple, 0.72]]) {
+        if (!list.length) continue;
+        const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.4, 2.4), new THREE.MeshStandardMaterial({ map: leafTex(hue), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), list.length);
+        list.forEach((mm, k) => im.setMatrixAt(k, mm)); city.add(im);
+      }
+      enableShadows(city);
+      if (this.ctx.restyle) this.ctx.restyle(city);
+      sc.add(city);
+    }).catch(() => this.ctx.toast('Carte réelle indisponible', 'Les bâtiments du quartier n’ont pas pu être chargés.', 3000));
   }
 
   // Rocade: a large roundabout with a fountain in the middle of the loop

@@ -4,7 +4,7 @@ import { Input } from './input.js';
 import { hostRoom, joinRoom, makeCode } from './net.js';
 import { askPhoto, safePhoto } from './photo.js';
 import { sfx } from './sfx.js';
-import { STYLES, applyStyle, followStyle, makeComposer, pixelRatioFor, resolveStyle } from './style.js';
+import { styleObject, STYLES, applyStyle, followStyle, makeComposer, pixelRatioFor, resolveStyle } from './style.js';
 import { TRACKS } from './tracks.js';
 import Kart from './modes/kart.js';
 import Platform from './modes/platform.js';
@@ -253,6 +253,7 @@ class Game {
       running: () => this.clock >= 0 && !this.done,
       emit: (ev) => this.emit(ev),
       toast, rumble: (p, s, ms) => p && p.dev && input.rumble(p.dev, s, ms),
+      restyle: (o) => styleObject(o, this.style),
     };
     this.mode = new MODES[cfg.mode](this.ctx);
     this.players.forEach((p, i) => this.mode.spawn(p, i));
