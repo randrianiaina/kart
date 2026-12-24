@@ -532,6 +532,26 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 addEventListener('online', () => offlineLine('ready'));
 addEventListener('offline', () => offlineLine('off'));
 
+/* ---------- installed app ---------- */
+const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
+let installPrompt = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; $('install').hidden = false; });
+addEventListener('appinstalled', () => { $('install').hidden = true; toast('Application installée', 'Tana Rush est sur votre écran d’accueil.', 3000); });
+$('install').addEventListener('click', async () => { if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; $('install').hidden = true; });
+const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+$('iosInstall').hidden = !ios || standalone;
+// keep the screen on while playing (a gamepad does not count as touching the screen)
+let wakeLock = null, wakeWanted = false;
+async function keepAwake(on) {
+  wakeWanted = on;
+  try {
+    if (on && !wakeLock && navigator.wakeLock && !document.hidden) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); if (!wakeWanted) wakeLock.release(); }
+    else if (!on && wakeLock) await wakeLock.release();
+  } catch (e) { /* refused, for example when the battery is low */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && wakeWanted) keepAwake(true); });
+new MutationObserver(() => keepAwake(document.body.classList.contains('playing'))).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
 // Invitation links: ?room=CODE opens the join form directly.
 const room = new URLSearchParams(location.search).get('room');
 if (room) { $('goOnline').click(); $('codeIn').value = room.toUpperCase(); }
