@@ -2,6 +2,8 @@
 // wins the round. First to two rounds wins.
 import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeCharacter, makeHouse, makeTree, rng, glow, RoundedBoxGeometry, PLAYER_COLORS } from '../gfx.js';
 
+import { humansReady, SKINS } from '../human.js';
+import { natureReady, plantTrees } from '../nature.js';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const EDGE = 10, NEED = 2, ROUND = 60;
 // t0: wind-up, t1: the blow lands until, t2: recovery until (seconds)
@@ -30,28 +32,29 @@ export default class Fight {
 
   build() {
     const sc = this.scene, r = this.r;
-    const stone = tex.stone(); stone.repeat.set(14, 7);
+    const stone = tex.stone(); stone.repeat.set(26, 8);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 26).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: stone, roughness: 0.85 })); floor.position.z = 2; floor.userData.noCast = true; sc.add(floor);
     const stair = tex.stone(); stair.repeat.set(10, 0.4);
     const sm = new THREE.MeshStandardMaterial({ map: stair, color: 0xe9dcc6, roughness: 0.9 });
     for (let k = 0; k < 13; k++) { const s = new THREE.Mesh(new THREE.BoxGeometry(17, 0.42 * (k + 1), 1), sm); s.position.set(0, 0.21 * (k + 1), -6 - k); sc.add(s); }
     const wall = tex.wall(9), WC = [0xa05c3d, 0xc9b48f, 0xd8cdb5, 0x8e4f37, 0xb9875c], RC = [0x6b2f25, 0x7a3a2c, 0x5d6366];
     for (let i = 0; i < 22; i++) { const sd = i % 2 ? 1 : -1, row = Math.floor(i / 2), h = makeHouse(5.5 + r() * 2.5, 6 + r() * 5, 5 + r() * 2, WC[i % 5], RC[i % 3], wall); const c = row % 4, l = Math.floor(row / 4); h.position.set(sd * (12.5 + c * 8 + r()), l * 4.2, -9.5 - l * 9); sc.add(h); }
-    const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 18, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ map: (() => { const t = tex.grass(); t.repeat.set(12, 6); return t; })(), roughness: 0.95 })); hill.scale.set(70, 13, 34); hill.position.set(0, -2, -48); hill.userData.noCast = true; sc.add(hill);
-    for (const [x, z] of [[-10.5, -5], [10.5, -5], [-24, -4.5], [24, -4.5]]) { const t = makeTree(1.25, 'jacaranda'); t.position.set(x, 0, z); sc.add(t); }
+    const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 18, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ map: (() => { const t = tex.grass(); t.repeat.set(46, 22); return t; })(), roughness: 0.95 })); hill.scale.set(70, 13, 34); hill.position.set(0, -2, -48); hill.userData.noCast = true; sc.add(hill);
+    if (natureReady()) sc.add(plantTrees([[-11.5, 0, -5.4, 0.8, 1, 0], [11.5, 0, -5.4, 0.85, 1, 0], [-25, 0, -5, 0.9, 0, 0], [25, 0, -5, 0.9, 1, 0], [-18, 0, -24, 1.1, 0, 0], [16, 0, -26, 1.1, 0, 0], [-7, 0, -30, 1.1, 1, 0], [8, 0, -34, 1.2, 0, 0]], r, false));
+    else for (const [x, z] of [[-10.5, -5], [10.5, -5], [-24, -4.5], [24, -4.5]]) { const t = makeTree(1.25, 'jacaranda'); t.position.set(x, 0, z); sc.add(t); }
     // market stalls and lanterns frame the ring
     const cloth = [0xe0483a, 0x2e9e6a, 0xffc93c, 0x3fb6e8];
     for (let i = 0; i < 4; i++) { const x = [-15.5, -20, 15.5, 20][i], g = new THREE.Group(); const roof = new THREE.Mesh(new RoundedBoxGeometry(3.6, 0.14, 2.6, 2, 0.05), new THREE.MeshStandardMaterial({ color: cloth[i], roughness: 0.8 })); roof.position.y = 2.7; roof.rotation.x = 0.16; g.add(roof); const tb = new THREE.Mesh(new RoundedBoxGeometry(3.2, 0.9, 1.5, 2, 0.05), new THREE.MeshStandardMaterial({ color: 0x8a5f3a, roughness: 0.85 })); tb.position.y = 0.45; g.add(tb); for (const [px, pz] of [[-1.6, -1.1], [1.6, -1.1], [-1.6, 1.1], [1.6, 1.1]]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.7, 8), tb.material); p.position.set(px, 1.35, pz); g.add(p); } for (let k = 0; k < 14; k++) { const f = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 9), new THREE.MeshStandardMaterial({ color: cloth[(k + i) % 4], roughness: 0.6 })); f.position.set(-1.3 + (k % 7) * 0.43, 1.03, k < 7 ? -0.25 : 0.25); g.add(f); } g.position.set(x, 0, -3.4); sc.add(g); }
     for (const x of [-EDGE - 1, EDGE + 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 3.6, 12), new THREE.MeshStandardMaterial({ color: 0x23262d, metalness: 0.5, roughness: 0.5 })); p.position.set(x, 1.8, -2); sc.add(p); const l = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 14), glow(0xffd98a, 1.5)); l.position.set(x, 3.75, -2); sc.add(l); }
     const line = new THREE.MeshStandardMaterial({ color: 0xffc93c, roughness: 0.7 });
     for (const x of [-EDGE, EDGE]) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, 5), line); s.position.set(x, 0.02, 0); sc.add(s); }
-    const spark = new THREE.OctahedronGeometry(0.2, 0);
+    const spark = new THREE.SphereGeometry(0.075, 10, 8).scale(1, 0.38, 0.38);
     for (let i = 0; i < 14; i++) { const s = new THREE.Mesh(spark, glow(0xffe08a, 2.4)); s.visible = false; s.userData = { t: 0, v: [0, 0, 0] }; sc.add(s); this.sparks.push(s); }
   }
 
   add(p, bot) {
-    const mesh = makeCharacter(p.color, { face: p.face, tone: p.tone }); mesh.scale.setScalar(1.75); this.scene.add(mesh); enableShadows(mesh);
-    elbows(mesh);
+    const n = this.all.length, mesh = makeCharacter(p.color, { face: p.face, tone: p.tone ?? undefined, sex: p.sex || (n % 2 ? 'woman' : 'man'), skin: p.skin || SKINS[(n * 2 + 1) % 6], trousers: true, shorts: [0x20242c, 0x2b3a55, 0x3b2f28, 0x2d3a30][n % 4], trim: 0xf2f0ea, gloves: true }); mesh.scale.setScalar(1.75); this.scene.add(mesh); enableShadows(mesh);
+    if (!mesh.userData.human) elbows(mesh);
     const tag = makeTag(p.name, p.color); tag.position.y = 1.62; mesh.add(tag);
     const f = { id: p.id, name: p.name, color: p.color, p, bot, mesh, wins: 0, prev: {}, dealt: 0, wait: 0, plan: {} };
     this.all.push(f); return f;
@@ -171,6 +174,7 @@ export default class Fight {
 
   frame(dt, t) {
     for (const f of this.all) {
+      if (f.mesh.userData.human) { this.person(f, f.mesh, f.mesh.userData.human, dt, t); continue; }
       const g = f.mesh, u = g.userData, m = f.move && MOVES[f.move], w = Math.sin(f.walk * 2.6), mv = Math.min(1, Math.abs(f.vx) / 3), a = 1 - Math.exp(-dt * 26);
       // arms: shoulder angle then elbow bend, left and right; a fighting guard by default
       const bob = Math.sin(t * 5 + f.x) * 0.06;
@@ -194,12 +198,40 @@ export default class Fight {
       g.rotation.order = 'YXZ'; g.rotation.set(0, f.dir > 0 ? -0.22 : Math.PI + 0.22, q.lean); g.position.set(f.x, f.y + q.y, (this.all.indexOf(f) - (this.all.length - 1) / 2) * (this.all.length > 2 ? 0.45 : 0.1));
       g.visible = !(f.inv > 0 && Math.floor(t * 18) % 2);
     }
-    for (const s of this.sparks) if (s.visible) { const u = s.userData; u.t -= dt; s.position.x += u.v[0] * dt; s.position.y += u.v[1] * dt; s.position.z += u.v[2] * dt; s.scale.setScalar(Math.max(0.01, u.t * 3.4)); s.rotation.z += dt * 12; if (u.t <= 0) s.visible = false; }
+    for (const s of this.sparks) if (s.visible) { const u = s.userData; u.t -= dt; s.position.x += u.v[0] * dt; s.position.y += u.v[1] * dt; s.position.z += u.v[2] * dt; s.scale.setScalar(Math.max(0.01, u.t * 3.4)); s.rotation.z = Math.atan2(u.v[1], u.v[0]); if (u.t <= 0) s.visible = false; }
     this.shake = Math.max(0, this.shake - dt * 1.2);
+  }
+  // recorded boxing, falls and hits, timed on the game's own blows; the kicks are posed
+  person(f, g, h, dt, t) {
+    const m = f.move && MOVES[f.move], win = this.pause > 0 && !f.ko && this.all.filter((q) => !q.ko).length === 1; if (this.stop > 0) dt *= 0.15;
+    const at = (a, b, c, d) => (f.t < m.t0 ? a + (b - a) * (f.t / m.t0) : f.t < m.t1 ? b + (c - b) * ((f.t - m.t0) / (m.t1 - m.t0)) : c + (d - c) * Math.min(1, (f.t - m.t1) / (m.t2 - m.t1)));
+    const down = f.down > 0 || f.ko; f.fall = down ? (f.fall || 0) + dt * (f.ko ? 1.25 : 2.4) : 0; f.hurt = f.stun > 0 && !down ? (f.hurt || 0) + dt : 0;
+    let y = 0, leg = 0, guard = 0;
+    if (down) h.pose('Death01', Math.min(f.ko ? 2.36 : 1.35, 0.25 + f.fall), dt, 16);
+    else if (win) h.pose('Dance_Loop', (t * 0.9) % 0.98, dt, 9);
+    else if (m && (f.move === 'jab')) h.pose('Punch_Jab', at(0.05, 0.25, 0.4, 0.8), dt, 40);
+    else if (m && (f.move === 'cross' || f.move === 'hook' || f.move === 'special')) h.pose('Punch_Cross', at(0.05, 0.36, 0.52, 0.95), dt, 40);
+    else if (m && f.move === 'sweep') { h.pose('Crouch_Idle_Loop', 0.4, dt, 26); leg = 2; }
+    else if (f.y > 0.02) { h.pose('Jump_Loop', 0.4, dt, 14); if (f.move === 'air') leg = 3; }
+    else if (f.hurt > 0) h.pose(f.name.length % 2 ? 'Hit_Head' : 'Hit_Chest', Math.min(0.32, f.hurt * 1.1), dt, 34);
+    else if (Math.abs(f.vx) > 0.7 && !m) { h.move(Math.abs(f.vx), dt, 1.3); guard = 1; }
+    else { h.pose('Punch_Enter', 0.78 + Math.sin(t * 4 + f.x) * 0.02, dt, 16); if (m && f.move === 'kick') leg = 1; }
+    if (f.block) guard = 2;
+    const q = f.look || (f.look = { y: 0, dir: f.dir }); q.dir += (f.dir - q.dir) * (1 - Math.exp(-dt * 18));
+    g.rotation.order = 'YXZ'; g.rotation.set(0, Math.PI * 0.5 - q.dir * (Math.PI * 0.5) - 0.18 * q.dir, 0); g.position.set(f.x, f.y + y, (this.all.indexOf(f) - (this.all.length - 1) / 2) * (this.all.length > 2 ? 0.45 : 0.1)); h.update(dt);
+    if (m && f.move === 'special') h.lean(at(-0.1, 0.35, 0.45, 0));
+    if (m && f.move === 'hook') h.lean(at(0, 0.12, 0.2, 0));
+    if (guard === 1) { h.point('upperarm_l', 0.4, -0.65, 0.65, 0.85); h.point('lowerarm_l', -0.2, 0.85, 0.5, 0.85); h.point('upperarm_r', -0.4, -0.75, 0.45, 0.85); h.point('lowerarm_r', 0.25, 0.9, 0.4, 0.85); }
+    if (guard === 2) { h.lean(0.16); h.point('upperarm_l', 0.12, -0.25, 1); h.point('lowerarm_l', -0.22, 1, 0.12); h.point('upperarm_r', -0.12, -0.25, 1); h.point('lowerarm_r', 0.22, 1, 0.12); }
+    if (leg === 1) { const a = at(0.5, 1.45, 1.6, 0.1), c = at(-1.1, 1.4, 1.58, -0.3); h.lean(at(0, -0.4, -0.45, 0)); h.point('thigh_r', -0.05, -Math.cos(a), Math.sin(a)); h.point('calf_r', 0, -Math.cos(c), Math.sin(c)); }
+    if (leg === 2) { const w = at(0.2, 1, 1, 0.1); h.point('thigh_r', -0.1, -0.42, 1, w); h.point('calf_r', 0, -0.3, 1, w); }
+    if (leg === 3) { h.lean(-0.15); h.point('thigh_r', 0, -0.4, 1); h.point('calf_r', 0, -0.32, 1); }
+    if (win) { h.point('upperarm_l', 0.45, 1, 0.1); h.point('lowerarm_l', 0.1, 1, 0); h.point('upperarm_r', -0.45, 1, 0.1); h.point('lowerarm_r', -0.1, 1, 0); }
+    g.visible = !(f.inv > 0 && Math.floor(t * 18) % 2);
   }
   camera(p, cam, dt) {
     const xs = this.all.filter((f) => !f.ko || this.pause > 0).map((f) => f.x || 0), lo = Math.min(...xs), hi = Math.max(...xs), mid = (lo + hi) / 2, asp = innerWidth / innerHeight;
-    const z = clamp((hi - lo + 5.5) / Math.min(asp, 1.9) / 0.72, 7.2, 21), a = cam.userData.on ? 1 - Math.exp(-dt * 5) : 1; cam.userData.on = true; cam.fov = 38;
+    const z = clamp((hi - lo + 5.5) / Math.min(asp, 1.9) / 0.72, 5.9, 21), a = cam.userData.on ? 1 - Math.exp(-dt * 5) : 1; cam.userData.on = true; cam.fov = 38;
     const s = cam.userData.s || (cam.userData.s = { x: mid, z }); s.x += (clamp(mid, -6, 6) - s.x) * a; s.z += (z - s.z) * a;
     const k = this.shake; cam.position.set(s.x + (Math.random() - 0.5) * k, 2 + s.z * 0.1 + (Math.random() - 0.5) * k, s.z); cam.lookAt(s.x, (this.all.length > 2 ? 1.95 : 1.35) + s.z * 0.035, 0); // two rows of bars need more room at the top
     followSun(this.scene, 0, 0, 0);

@@ -1,13 +1,13 @@
 // Offline support: the game files, the three.js modules, fonts and photo skies are kept in a cache
 // so that local play (one screen, gamepads, computer drivers) works without a connection.
-const CACHE = 'tana-rush-v7';
+const CACHE = 'tana-rush-v8';
 // CDN files have versioned addresses: they are kept apart and survive game updates.
 const LIBS = 'tana-rush-libs';
 const CORE = [
   './', './index.html', './style.css', './manifest.webmanifest', './icon.svg', './icons/icon-192.png', './icons/icon-512.png',
   './src/main.js', './src/gfx.js', './src/input.js', './src/net.js', './src/char.js', './src/photo.js', './src/sfx.js', './src/style.js', './src/tracks.js',
   './src/modes/kart.js', './src/modes/platform.js', './src/modes/adventure.js', './src/modes/foot.js', './src/modes/fight.js',
-  './assets/hdri/park.exr', './assets/hdri/sunset.exr', './assets/hdri/night.exr', './assets/hdri/forest.exr', './assets/hdri/sky.exr', './assets/real/anosy.bin', './assets/real/ivato.bin', './assets/real/ambohidratrimo.bin', './src/real.js', './src/cameras.js', './src/vehicles.js', './src/progress.js', './src/solo.js', './src/targets.js', './assets/cars/gt.glb',
+  './assets/hdri/park.exr', './assets/hdri/sunset.exr', './assets/hdri/night.exr', './assets/hdri/forest.exr', './assets/hdri/sky.exr', './assets/real/anosy.bin', './assets/real/ivato.bin', './assets/real/ambohidratrimo.bin', './assets/real/fenoarivo.bin', './assets/real/ambohidratrimo-est.bin', './src/real.js', './src/cameras.js', './src/vehicles.js', './src/progress.js', './src/human.js', './src/nature.js', './assets/human/man0.glb', './assets/human/man1.glb', './assets/human/woman0.glb', './assets/human/woman1.glb', './assets/human/anims.bin', './assets/nature/asphalt.webp', './assets/nature/asphalt_n.webp', './assets/nature/cracks.webp', './assets/nature/grass.webp', './assets/nature/grass_n.webp', './assets/nature/paving.webp', './assets/nature/laterite.webp', './assets/nature/laterite_n.webp', './assets/nature/branch.webp', './assets/nature/jacaranda.webp', './assets/nature/bark.webp', './src/solo.js', './src/targets.js', './assets/cars/gt.glb',
 ];
 const CDN = /^https:\/\/cdn\.jsdelivr\.net\//;
 

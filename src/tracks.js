@@ -107,5 +107,17 @@ export const TRACKS = {
     ground: 'grass', sky: 0xcbdcdc, fog: 0.0045, lake: null, landmark: null, real: 'ambohidratrimo',
     trees: 0, treeColors: [0x6f8a6a, 0x2f5a2c], jacaranda: 0.1, houses: 'none',
   },
+  'reel-fenoarivo': {
+    name: 'Fenoarivo (carte réelle)', hint: 'Sur les routes de Fenoarivo, à l’ouest de Tana, entre les collines et la plaine, avec le vrai relief (données © contributeurs OpenStreetMap, relief Copernicus, via terraprinter.com).',
+    ctrl: [[0.8, -124.3], [22.7, -137.4], [49.1, -138.7], [74.8, -144.8], [100.3, -150.7], [120.9, -136.0], [124.3, -110.3], [117.1, -84.8], [104.2, -61.8], [87.9, -40.8], [70.3, -21.0], [52.7, -1.2], [36.2, 19.6], [20.3, 40.8], [3.1, 60.9], [-17.2, 77.9], [-36.8, 95.4], [-39.3, 121.4], [-51.2, 144.2], [-76.7, 148.3], [-100.6, 137.0], [-119.4, 118.6], [-127.3, 93.5], [-128.0, 67.0], [-127.3, 40.5], [-129.2, 14.1], [-123.7, -11.1], [-113.3, -35.3], [-107.6, -61.2], [-88.3, -78.1], [-62.2, -81.9], [-35.7, -81.7], [-12.1, -91.6], [-2.5, -116.1]],
+    ground: 'grass', sky: 0xc6dbe6, fog: 0.0042, lake: null, landmark: null, real: 'fenoarivo',
+    trees: 0, treeColors: [0x6f8a6a, 0x2f5a2c], jacaranda: 0.14, houses: 'none',
+  },
+  'reel-ambohidratrimo-est': {
+    name: 'Ambohidratrimo est (carte réelle)', hint: 'Les collines entre Ambohidratrimo et Ivato, en montées et descentes, avec le vrai relief (données © contributeurs OpenStreetMap, relief Copernicus, via terraprinter.com).',
+    ctrl: [[-46.6, -123.8], [-19.8, -127.9], [6.7, -119.3], [33.7, -112.3], [60.1, -103.8], [83.8, -89.4], [101.9, -68.4], [114.6, -43.6], [123.7, -17.3], [131.3, 9.5], [138.3, 36.4], [142.4, 63.9], [138.3, 91.2], [122.2, 113.6], [99.1, 129.0], [73.2, 139.1], [45.8, 144.1], [18.1, 142.3], [-8.7, 135.0], [-35.4, 127.0], [-63.0, 124.1], [-90.2, 129.4], [-116.3, 139.0], [-142.6, 133.4], [-152.9, 108.3], [-148.6, 80.8], [-140.1, 54.3], [-127.2, 29.7], [-111.4, 6.7], [-94.8, -15.6], [-79.1, -38.6], [-66.7, -63.4], [-59.8, -90.4], [-52.8, -117.0]],
+    ground: 'grass', sky: 0xcbdcdc, fog: 0.0042, lake: null, landmark: null, real: 'ambohidratrimo-est',
+    trees: 0, treeColors: [0x6f8a6a, 0x2f5a2c], jacaranda: 0.14, houses: 'none',
+  },
 };
 export const TRACK_IDS = Object.keys(TRACKS);

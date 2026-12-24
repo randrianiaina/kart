@@ -4,7 +4,7 @@ import { TRACKS } from './tracks.js';
 import { VEHICLES } from './vehicles.js';
 import { TARGETS } from './targets.js';
 
-const KEY = 'tr-progress', GHOSTS = 'tr-ghosts', MAX_GHOSTS = 24;
+const KEY = 'tr-progress', GHOSTS = 'tr-ghosts2', MAX_GHOSTS = 24;
 
 export const DIFFS = {
   easy: { name: 'Facile', stars: 1, xp: 0.8, speed: 0.87, corner: 0.5 },
@@ -18,6 +18,7 @@ export const CUPS = {
   collines: { name: 'Coupe des Collines', tracks: ['ambohimanga', 'alasora', 'ambohimangakely', 'ambohidratrimo'] },
   rizieres: { name: 'Coupe des Rizières', tracks: ['ivato', 'ambohijanaka', 'betsizaraina'] },
   carte: { name: 'Coupe de la Vraie carte', tracks: ['reel-anosy', 'reel-mahamasina', 'reel-ivato', 'reel-ambohidratrimo'] },
+  ouest: { name: 'Coupe de l’Ouest', tracks: ['reel-fenoarivo', 'reel-ambohidratrimo-est', 'ambohidratrimo'] },
 };
 export const MEDALS = ['', 'Bronze', 'Argent', 'Or'];
 const TITLES = ['Débutant', 'Pilote du quartier', 'Habitué des pavés', 'As du dérapage', 'Pilote confirmé', 'Terreur de la Rocade', 'Champion des collines', 'Maître des douze collines', 'Star de Mahamasina', 'Légende de Tana'];
@@ -33,10 +34,10 @@ export const BADGES = {
   hard: ['Même pas peur', 'Gagner en Difficile'],
   sim: ['Vrai pilote', 'Gagner en conduite Simulation'],
   drift: ['Roi du dérapage', 'Déraper 5 minutes au total'],
-  tour: ['Tour de Tana', 'Finir une course sur les 17 circuits'],
+  tour: ['Tour de Tana', 'Finir une course sur tous les circuits'],
   garage: ['Tout le garage', 'Gagner avec 5 véhicules différents'],
   cup: ['Champion', 'Gagner un championnat'],
-  cups: ['Grand chelem', 'Gagner les 5 championnats'],
+  cups: ['Grand chelem', 'Gagner tous les championnats'],
   gold: ['Chrono en or', 'Obtenir 5 médailles d’or au contre-la-montre'],
   foot: ['Buteur', 'Gagner un match de football'],
   foot11: ['Onze de Tana', 'Gagner un match à 11'],

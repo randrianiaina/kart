@@ -1,5 +1,6 @@
 // The vehicles: how they drive and how they look.
-import { THREE, RoundedBoxGeometry, makeKart, faceMaterial, glow } from './gfx.js';
+import { THREE, RoundedBoxGeometry, makeKart, faceMaterial, glow, paintMat, helmeted } from './gfx.js';
+import { humansReady } from './human.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
@@ -59,6 +60,7 @@ function wheel(body, x, z, r, w, rimMat) {
   return { pivot, spin };
 }
 function driver(body, x, y, z, color, opts) {
+  if (humansReady()) { const g = helmeted(color, opts, x, y, z, 0.82); body.add(g); return g; }
   const g = new THREE.Group(); body.add(g);
   const helmet = std({ color: 0xf4f4f4, metalness: 0.3, roughness: 0.25 });
   put(g, new THREE.SphereGeometry(0.22, 32, 24), helmet, x, y, z);
@@ -98,7 +100,7 @@ const wheelSet = (body, rim, list) => list.map(([x, z, r, w]) => ({ ...wheel(bod
 /* ---------- road cars built in code ---------- */
 function makeCar(color, opts, kind) {
   const G = new THREE.Group(), body = new THREE.Group(); G.add(body);
-  const paint = std({ color: kind === 'taxi' && !opts.car ? 0xd9c9a3 : color, metalness: 0.45, roughness: 0.24 });
+  const paint = paintMat(kind === 'taxi' && !opts.car ? 0xd9c9a3 : color);
   const trim = std({ color, metalness: 0.3, roughness: 0.3 });
   const dark = std({ color: 0x1c1f22, roughness: 0.6 }), chrome = std({ color: 0xd9dcd6, metalness: 1, roughness: 0.2 });
   const taxi = kind === 'taxi';
@@ -157,7 +159,7 @@ const SHAPES = {
 };
 function makeShape(id, color, opts) {
   const S = SHAPES[id], G = new THREE.Group(), body = new THREE.Group(); G.add(body);
-  const paint = std({ color, metalness: 0.45, roughness: 0.24 }), second = S.two ? std({ color: S.two, metalness: 0.3, roughness: 0.35 }) : paint;
+  const paint = paintMat(color), second = S.two ? std({ color: S.two, metalness: 0.3, roughness: 0.35 }) : paint;
   const dark = std({ color: 0x1c1f22, roughness: 0.6 }), rim = std({ color: 0xc9ced4, metalness: 1, roughness: 0.25 });
   const half = S.w / 2, cw = S.cabW || S.w - 0.16, [rx0, rx1, ry] = S.roof;
   put(body, slab(S.low, S.w, 0.11), paint);
@@ -206,7 +208,7 @@ function makeShape(id, color, opts) {
 
 function makeFormula(color, opts) {
   const G = new THREE.Group(), body = new THREE.Group(); G.add(body);
-  const paint = std({ color, metalness: 0.45, roughness: 0.2 }), carbon = std({ color: 0x1d2024, metalness: 0.5, roughness: 0.35 });
+  const paint = paintMat(color), carbon = std({ color: 0x1d2024, metalness: 0.5, roughness: 0.35 });
   put(body, new RoundedBoxGeometry(3.0, 0.08, 1.3, 2, 0.03), carbon, -0.15, 0.2, 0);
   put(body, slab([[-1.5, 0.25], [0.5, 0.25], [2.05, 0.3], [2.1, 0.4, 1.9, 0.44], [0.6, 0.68], [-0.15, 0.62], [-0.5, 1.02, -0.8, 1.0], [-1.5, 0.55], [-1.5, 0.25]], 0.66, 0.1), paint);
   for (const sd of [-1, 1]) {
@@ -233,7 +235,7 @@ function makeGT(color, opts) {
   const mats = new Map();
   const own = (m) => {
     if (!mats.has(m)) {
-      let c = m.clone();
+      let c = /^Paint 1/.test(m.name) ? paintMat(color, 0.3) : m.clone();
       if (m.name === 'Glass') c = glass();
       else if (/^Paint 1/.test(m.name)) { c.map = null; c.color.set(color); c.metalness = 0.6; c.roughness = 0.22; }
       else if (/^Paint 2/.test(m.name)) { c.map = null; c.color.set(0x15171a); c.metalness = 0.6; c.roughness = 0.3; }
@@ -258,7 +260,7 @@ function makeGT(color, opts) {
   const swBase = sw && sw.quaternion.clone();
   const q = new THREE.Quaternion(), vertical = new THREE.Vector3(0, 0, 1), column = new THREE.Vector3(0, 1, 0);
   G.userData = {
-    body, flame: boostFlame(body, -1.95, 0.42, 0), eye: [0.14, 0.93, 0], steering, hide,
+    body, flame: boostFlame(body, -1.95, 0.42, 0), eye: [0.22, 1.08, 0], steering, hide,
     spin(angle) { for (const w of wheels) w.spin.rotation.x = angle / 0.33; },
     steer(a) {
       // the model's wheel nodes are Z-up; its steering column turns around its own Y axis
