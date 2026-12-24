@@ -111,7 +111,7 @@ export default class Platform {
   }
 
   // where the wave stands: it starts well behind and reaches the arch in about the time a runner needs
-  front(t = this.ctx.time()) { const u = Math.max(0, t); return -34 + ((this.length + 34) * (u * 0.86 + (u * u * 0.14) / this.pushed)) / this.pushed; }
+  front(t = this.ctx.time()) { const u = Math.max(0, t); return -42 + ((this.length + 42) * (u * 0.76 + (u * u * 0.24) / this.pushed)) / this.pushed; }
   spawn(p, i) {
     p.coins = 0; p.rush = 0; if (p.bot) p.ai = { at: 0, wait: 0.2 + Math.random() * 0.5, sk: blend({ easy: 0.35, normal: 0.62, hard: 0.9 }, this.ctx.level ?? 1) - i * 0.06, jump: 0, miss: 0 };
     const [sx, sz] = this.spawnPts[i % this.spawnPts.length];
@@ -151,7 +151,7 @@ export default class Platform {
   local(p, inp, dt) {
     if (p.bot) inp = this.runner(p, dt); if (!inp) return;
     const b = p.b, say = !p.bot; if (p.out != null) return;
-    if (this.wave && p.ft == null && b.x < this.front() + 0.6) { p.out = this.ctx.time(); if (say) { this.ctx.toast('Rattrapé par la vague', `${p.name}, à ${Math.round((b.x / this.length) * 100)} % du parcours`, 2600); this.ctx.rumble(p, 1, 420); this.ctx.sfx.hit(); } return; }
+    if (this.wave && p.ft == null && b.x < this.front() + 0.6) { p.out = this.ctx.time(); if (say) { this.ctx.toast('Rattrapé par la vague', `${p.name}, à ${Math.max(0, Math.round((b.x / this.length) * 100))} % du parcours`, 2600); this.ctx.rumble(p, 1, 420); this.ctx.sfx.hit(); } return; }
     p.rush = Math.max(0, p.rush - dt);
     if (p.ft != null) { inp = { x: 0, y: 0, a: false, b: false }; }
     stepBody(b, inp, dt, this.solids, null, { yaw: YAW, speed: 9, jump: 11.5, dash: true, rush: (p.rush > 0 ? 1.3 : 1) * (p.bot ? this.pace(p) : 1), onDash: () => { if (say) { this.ctx.rumble(p, 0.35, 80); this.ctx.sfx.swing(); } }, onJump: () => { if (say) { this.ctx.rumble(p, 0.2, 50); this.ctx.sfx.jump(); } } });
@@ -231,7 +231,7 @@ export default class Platform {
     const allDone = players.filter((p) => !p.bot).every((p) => p.ft != null || p.out != null);
     if (!allDone && !(this.firstFinish != null && t > this.firstFinish + 40) && t < 600) return null;
     if (this.wave && t < Math.max(...players.filter((p) => !p.bot).map((p) => p.ft ?? p.out ?? 0)) + 2) return null;
-    return { title: this.wave ? (players.some((p) => !p.bot && p.ft != null) ? 'Échappés à la vague' : 'La vague a gagné') : 'Classement', rows: this.ranking(players).map((p) => ({ id: p.id, name: p.name + (p.bot ? ' (ordi)' : ''), color: p.color, value: p.ft != null ? fmt(p.ft) : Math.round((p.b.x / this.length) * 100) + ' %' })) };
+    return { title: this.wave ? (players.some((p) => !p.bot && p.ft != null) ? 'Échappés à la vague' : 'La vague a gagné') : 'Classement', rows: this.ranking(players).map((p) => ({ id: p.id, name: p.name + (p.bot ? ' (ordi)' : ''), color: p.color, value: p.ft != null ? fmt(p.ft) : Math.max(0, Math.round((p.b.x / this.length) * 100)) + ' %' })) };
   }
 
   skill(p) { if (!this.wave) { const R = this.ranking(this.field || [p]), n = R.length; return n < 2 ? null : 1 - (2 * R.indexOf(p)) / (n - 1); } return p.ft != null ? 0.8 : -1 + p.b.x / this.length; }

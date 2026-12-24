@@ -133,3 +133,6 @@ body.ultra{
 @media (max-height:480px){.ultra .wgauge{left:29%;bottom:14px}}
 
 .ultra .pdots{top:100px;background:rgba(42,28,26,.94);border:1px solid var(--line)}.ultra .view .u-call.pk{top:142px!important}@media (max-width:640px){.ultra .pdots{top:150px}.ultra .view .u-call.pk{top:190px!important;white-space:normal;width:88vw;text-align:center}}
+
+/* eight games side by side: two rows of four until the screen is wide enough */
+@media (min-width:861px) and (max-width:1560px){.ultra #menu .modes{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:1fr;height:clamp(210px,38vh,330px)}.ultra #menu .modes .mode b,.ultra #menu .modes .mode.on b{font-size:15px;padding:9px 12px;overflow-wrap:normal}.ultra #menu .modes .mode.on span{display:none}}

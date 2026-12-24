@@ -6,6 +6,23 @@ Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Huit jeux d
 - **Course de plateformes** : parcours de plateformes au-dessus de la ville (sauts, double saut, plateformes mobiles, ressorts, points de contrôle). Le premier à l'arrivée gagne, y compris contre trois adversaires de l'ordinateur.
 - **Aventure en coopération** : sur une île, retrouvez ensemble les 12 fragments puis entrez dans le temple. Attention aux bugs : on les écrase en sautant dessus ou on les assomme avec un élan.
 
+## Modes de jeu
+
+Chaque jeu se joue avec plusieurs règles, à choisir au menu ou dans la salle en ligne (`src/variants.js`) :
+
+| Jeu | Modes |
+| --- | --- |
+| Karts | Course, Élimination (le dernier sort toutes les 20 secondes) |
+| Moto | Course, Élimination, Cascades (90 secondes de figures) |
+| Plateformes | Course, La vague (elle rattrape les retardataires) |
+| Aventure | Ensemble, Contre la montre, Duel (à deux ou plus, un élan vole un fragment) |
+| Football | Match, But en or, Tirs au but |
+| Baston | Combat, Survie (vagues d'adversaires, à plusieurs dans la même équipe) |
+| Tennis | Match, Super jeu décisif, Cibles |
+| BMX | Descente, Concours de figures |
+
+**Difficulté automatique** : après chaque partie contre l'ordinateur, le niveau monte ou baisse un peu, jeu par jeu. Facile, Normal et Difficile restent au choix.
+
 ## Jouer
 
 - **Sur le même écran** : jusqu'à 4 joueurs en écran partagé. Chaque joueur rejoint en appuyant sur A (manette), Espace (clavier ZQSD/WASD) ou Entrée (flèches).
@@ -14,7 +31,7 @@ Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Huit jeux d
 - **Mobile** : joystick et boutons tactiles à l'écran.
 - **Hors ligne** : après une première visite avec Internet, le jeu reste dans le navigateur (service worker `sw.js`). Sans connexion, la partie sur le même écran marche (manettes, clavier, tactile, karts de l'ordinateur) ; seul le jeu en ligne demande Internet. Sur mobile, « Ajouter à l'écran d'accueil » l'installe comme une appli.
 - **Quartiers réels** : les circuits « Anosy », « Mahamasina », « Ivato » et « Ambohidratrimo » (carte réelle) utilisent les vrais bâtiments, rues, lac et arbres du quartier, extraits d'un modèle 3D terraprinter.com (`assets/real/*.bin`). Ivato et Ambohidratrimo ont le vrai relief : les karts montent et descendent, ralentissent en côte et accélèrent en descente. Données © contributeurs OpenStreetMap, licence ODbL.
-- **Solo** : course contre l'ordinateur (trois difficultés, étoiles), 5 championnats, contre-la-montre avec médailles et fantôme de votre record.
+- **Solo** : course contre l'ordinateur (quatre réglages de difficulté, étoiles), 5 championnats, contre-la-montre avec médailles et fantôme de votre record.
 - **Football** : à 5, à 7 ou à 11, contre l'ordinateur, ensemble ou les uns contre les autres. Règles simplifiées (ni hors-jeu ni fautes). Solo, écran partagé et en ligne.
 - **Baston** : 2 à 4 combattants, enchaînements, parade, attaque spéciale. Solo, écran partagé et en ligne (jusqu'à 6).
 - **Tennis** : simple ou double sur la terre battue d'Antsirabe, en 2, 3 ou 6 jeux gagnants. Solo, écran partagé et en ligne.

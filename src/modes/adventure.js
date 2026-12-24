@@ -281,7 +281,7 @@ export default class Adventure {
     if (!this.won && t < this.limit()) return null; this.ended = this.rules !== 'coop';
     const rows = players.map((p) => ({ id: p.id, name: p.name, color: p.color, value: (this.counts[p.id] || 0) + ((this.counts[p.id] || 0) > 1 ? ' fragments' : ' fragment') })).sort((a, b) => parseInt(b.value) - parseInt(a.value));
     if (this.rules === 'duel') return { title: rows.length > 1 && rows[0].value === rows[1].value ? 'Égalité' : `${rows[0].name} gagne le duel`, rows };
-    if (this.rules === 'chrono') return { title: this.won ? `Tous les fragments en ${fmt(this.won.t)}` : `Temps écoulé, ${this.frags.filter((f) => f.by).length} fragments sur 12`, rows };
+    if (this.rules === 'chrono') return { title: this.won ? `Tous les fragments en ${fmt(this.won.t)}` : `Temps écoulé, ${this.frags.filter((f) => f.by).length} sur 12`, rows };
     return { title: this.won ? `Temple ouvert en ${fmt(this.won.t)}` : 'Temps écoulé', rows };
   }
 }
