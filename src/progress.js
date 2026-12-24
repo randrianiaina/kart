@@ -3,6 +3,7 @@
 import { TRACKS } from './tracks.js';
 import { VEHICLES } from './vehicles.js';
 import { TARGETS } from './targets.js';
+import { levelIndex } from './variants.js';
 
 const KEY = 'tr-progress', GHOSTS = 'tr-ghosts2', MAX_GHOSTS = 24;
 
@@ -11,6 +12,12 @@ export const DIFFS = {
   normal: { name: 'Normal', stars: 2, xp: 1, speed: 0.97, corner: 0.58 },
   hard: { name: 'Difficile', stars: 3, xp: 1.3, speed: 1.05, corner: 0.66 },
 };
+// what the player may choose; "auto" follows the results
+export const LEVELS = { auto: 'Automatique', easy: 'Facile', normal: 'Normal', hard: 'Difficile' };
+export const levelFor = (mode, id) => (id === 'auto' ? P.skill[mode] ?? 0.7 : levelIndex(id));
+export const skillName = (mode) => { const k = levelFor(mode, 'auto'); return k < 0.35 ? 'facile' : k < 0.8 ? 'assez facile' : k < 1.25 ? 'normal' : k < 1.65 ? 'assez difficile' : 'difficile'; };
+// score: from -1 (last, or a heavy defeat) to 1 (first)
+export function learn(mode, score) { if (score == null || !Number.isFinite(score)) return; const k = levelFor(mode, 'auto'); P.skill[mode] = Math.round(Math.max(0, Math.min(2, k + (score > 0 ? 0.2 : 0.24) * Math.max(-1, Math.min(1, score)))) * 100) / 100; save(); }
 export const POINTS = [10, 7, 5, 3];
 export const CUPS = {
   villes: { name: 'Coupe des Villes', tracks: ['antsirabe', 'fianarantsoa', 'toamasina'] },
@@ -53,7 +60,7 @@ export const BADGES = {
 };
 
 /* ---------- storage ---------- */
-const blank = () => ({ xp: 0, stars: {}, medals: {}, best: {}, cups: {}, badges: {}, tracks: {}, vehs: {}, stats: { races: 0, wins: 0, drift: 0, km: 0 }, daily: { day: '', n: [0, 0, 0], done: [0, 0, 0] }, cup: null });
+const blank = () => ({ xp: 0, stars: {}, medals: {}, best: {}, cups: {}, badges: {}, tracks: {}, vehs: {}, stats: { races: 0, wins: 0, drift: 0, km: 0 }, daily: { day: '', n: [0, 0, 0], done: [0, 0, 0] }, skill: {}, records: {}, cup: null });
 export const P = blank();
 export function load() {
   let d = {};
@@ -124,19 +131,23 @@ export function record(r) {
   r.st = r.st || {};
   const before = levelOf(), lines = [], out = { lines, before, badges: [] };
   const add = (text, xp) => { xp = Math.round(xp); if (xp > 0) lines.push([text, xp]); P.xp += Math.max(0, xp); };
-  const D = DIFFS[r.diff] || DIFFS.normal, won = r.finished && r.place === 1 && r.of > 1;
+  const D = DIFFS[r.diff] || DIFFS.normal, won = r.finished && r.place === 1 && r.of > 1 && r.score == null;
   const kart = r.mode === 'kart', S = P.stats;
   const match = ['foot', 'fight', 'tennis'].includes(r.mode);
-  if (match && r.finished) {
+  const solo = r.score != null; // a game against a score, without an opponent
+  if (solo && r.finished) {
+    const key = `${r.mode}|${r.variant}`, old = P.records[key] || 0; add(`${r.score.toLocaleString('fr-FR')} ${r.unit}`, Math.min(120, 20 + r.score * r.worth));
+    if (r.score > old) { P.records[key] = r.score; if (old) add('Record battu', 40); } else out.record = `${old.toLocaleString('fr-FR')} ${r.unit}`;
+  } else if (match && r.finished) {
     add(r.mode !== 'fight' ? 'Match terminé' : 'Combat terminé', 40);
     if (r.draw) add('Match nul', 25); else if (r.place === 1) add('Victoire', 60 * D.xp);
     if (r.aces) add(`${r.aces} ace${r.aces > 1 ? 's' : ''}`, Math.min(5, r.aces) * 8);
     if (r.goals) add(`${r.goals} but${r.goals > 1 ? 's' : ''}`, Math.min(5, r.goals) * 10);
-  } else if (r.finished) add(r.mode === 'adventure' ? 'Temple ouvert' : 'Arrivée', kart ? 40 : 60);
-  if (!match && r.finished && r.of > 1 && r.kind !== 'trial') add(`${r.place}${r.place === 1 ? 're' : 'e'} place`, ([60, 35, 15][r.place - 1] || 0) * D.xp);
+  } else if (r.finished) add(r.mode === 'adventure' ? (r.variant === 'duel' ? 'Duel terminé' : 'Temple ouvert') : r.variant === 'knock' ? 'Élimination terminée' : 'Arrivée', kart ? 40 : 60);
+  if (!solo && !match && r.finished && r.of > 1 && r.kind !== 'trial') add(`${r.place}${r.place === 1 ? 're' : 'e'} place`, ([60, 35, 15][r.place - 1] || 0) * D.xp);
   const clean = kart && r.finished && !r.st.walls && !r.st.hits;
   if (clean) add('Course propre', 20);
-  if (r.st && r.finished && r.st.style) add(`${r.st.style} points de style`, Math.min(60, r.st.style / 60));
+  if (!solo && r.st && r.finished && r.st.style) add(`${r.st.style} points de style`, Math.min(60, r.st.style / 60));
   // stars: winning against the computer, more for a higher difficulty
   if (won && kart && (r.kind === 'race' || r.kind === 'cup')) {
     const had = P.stars[r.track] || 0;
@@ -163,7 +174,7 @@ export function record(r) {
     first: won && kart, clean, hard: won && kart && r.diff === 'hard' && r.kind !== 'free', sim: won && kart && r.drive === 'sim',
     drift: S.drift >= 300, tour: Object.keys(TRACKS).every((t) => P.tracks[t]), garage: Object.keys(P.vehs).length >= 5,
     foot: r.mode === 'foot' && won && !r.draw, foot11: r.mode === 'foot' && won && !r.draw && r.size === 11, fight: r.mode === 'fight' && won, tennis: r.mode === 'tennis' && won, moto: r.mode === 'moto' && won, bmx: r.mode === 'bmx' && r.clean, rally: r.mode === 'tennis' && r.rally >= 15, perfect: r.mode === 'fight' && r.perfect,
-    gold: golds >= 5, jump: r.mode === 'platform' && r.finished, temple: r.mode === 'adventure' && r.finished,
+    gold: golds >= 5, jump: r.mode === 'platform' && r.finished, temple: r.mode === 'adventure' && r.finished && r.variant === 'coop',
   });
   return finish(out, before);
 }

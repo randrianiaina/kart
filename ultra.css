@@ -131,3 +131,5 @@ body.ultra{
 @media (max-height:480px){.ultra .wgauge{right:auto;left:29%;bottom:14px}}@media (max-width:640px){.ultra .wgauge{right:auto;left:14px;bottom:270px}}
 .ultra[data-mode=bmx] .u-speed{bottom:112px}@media (max-height:480px){.ultra[data-mode=bmx] .u-speed{bottom:14px;right:auto;left:29%}.ultra:has(#touch.on)[data-mode=bmx] .u-speed{bottom:14px}}
 @media (max-height:480px){.ultra .wgauge{left:29%;bottom:14px}}
+
+.ultra .pdots{top:100px;background:rgba(42,28,26,.94);border:1px solid var(--line)}.ultra .view .u-call.pk{top:142px!important}@media (max-width:640px){.ultra .pdots{top:150px}.ultra .view .u-call.pk{top:190px!important;white-space:normal;width:88vw;text-align:center}}
