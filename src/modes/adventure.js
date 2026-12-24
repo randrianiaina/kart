@@ -1,8 +1,8 @@
 // Co-op adventure on an island near Tana: find the 12 fragments together, then open the temple.
 // The host decides who picked what and runs the bugs; everyone else just sends requests.
-import { natureReady, plantTrees, islandGround, wind } from '../nature.js';
-import { THREE, MOBILE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeCharacter, animateCharacter, makeHouse, makeLabel, makeCrystal, makeBug, blobGeo, rng, glow, COLORS, RoundedBoxGeometry } from '../gfx.js';
-import { newBody, stepBody } from '../char.js';
+import { natureReady, plantTrees, islandGround, wind } from '../render/nature.js';
+import { THREE, isLite, makeTag, sceneWithSky, followSun, enableShadows, tex, makeCharacter, animateCharacter, makeHouse, makeLabel, makeCrystal, makeBug, blobGeo, rng, glow, COLORS, RoundedBoxGeometry } from '../render/gfx.js';
+import { newBody, stepBody } from './shared/char.js';
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const BUMPS = [[0, -50, 14, 30], [62, 28, 8, 22], [-58, 34, 9, 24], [-44, -76, 7, 18], [72, -52, 7, 20], [20, 70, 3, 26]];
@@ -18,7 +18,7 @@ const TIME_LIMIT = 15 * 60;
 
 export default class Adventure {
   static title = 'Aventure en coopération'; static icon = '🗺';
-  static goal = 'Trouvez ensemble les 12 fragments, puis entrez dans le temple. Stick droit ou J et L pour tourner la caméra.';
+  static goal = 'Trouvez ensemble les 12 fragments, puis entrez dans le temple.';
 
   constructor(ctx) {
     this.ctx = ctx; this.r = rng(ctx.seed);
@@ -88,7 +88,7 @@ export default class Adventure {
       trees.push([x, h, z, 0.8 + r() * 0.7, r() < 0.3]);
       this.solids.push({ x0: x - 0.35, x1: x + 0.35, y0: h - 0.5, y1: h + 3, z0: z - 0.35, z1: z + 0.35 });
     }
-    if (natureReady()) sc.add(plantTrees(trees.map(([x, y, z, sz, jac]) => [x, y - 0.1, z, sz * 0.9, jac, !jac && r() < 0.15]), r, MOBILE));
+    if (natureReady()) sc.add(plantTrees(trees.map(([x, y, z, sz, jac]) => [x, y - 0.1, z, sz * 0.9, jac, !jac && r() < 0.15]), r, isLite()));
     else {
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.3, 1, 12), new THREE.MeshStandardMaterial({ color: 0x4a3b30, roughness: 0.95 }), trees.length);
     const crown = new THREE.InstancedMesh(blobGeo(3, 0.4, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }), trees.length * 2);
