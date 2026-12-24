@@ -122,7 +122,8 @@ function startLocal() {
 }
 
 /* ---------- online ---------- */
-$('goOnline').addEventListener('click', () => { $('name').value = myName; renderSwatches(); renderMyPhotos(); $('netErr').textContent = ''; show('online'); });
+$('goOnline').addEventListener('click', () => {
+  if (!navigator.onLine) { toast('Pas de connexion', 'Le jeu en ligne a besoin d’Internet. Jouez sur cet écran, avec manettes ou contre l’ordinateur.', 4000); return; } $('name').value = myName; renderSwatches(); renderMyPhotos(); $('netErr').textContent = ''; show('online'); });
 function renderMyPhotos() { $('myFace').classList.toggle('has', !!myPhotos.face); $('myCar').classList.toggle('has', !!myPhotos.car); $('myFace').querySelector('span').textContent = myPhotos.face ? 'Visage ajouté' : 'Mon visage'; $('myCar').querySelector('span').textContent = myPhotos.car ? 'Voiture ajoutée' : 'Ma voiture'; }
 $('myFace').addEventListener('click', async () => { if (await takePhoto(myPhotos, 'face')) { savePhotos(); renderMyPhotos(); } });
 $('myCar').addEventListener('click', async () => { if (await takePhoto(myPhotos, 'car')) { savePhotos(); renderMyPhotos(); } });
@@ -434,6 +435,25 @@ startAttract();
 window.__tr = { get game() { return game; } }; // handy for debugging in the console
 lobbyLoop();
 input.bindTouch($('touch'));
+
+/* ---------- offline play ---------- */
+// A service worker keeps the game in the browser so local play works without a connection.
+function offlineLine(state) {
+  const msg = ({ ready: 'Disponible hors ligne : la partie sur cet écran marche sans Internet.', off: 'Hors ligne : partie sur cet écran uniquement.', none: 'Ce navigateur ne garde pas le jeu hors ligne.', wait: 'Préparation du jeu hors ligne…' })[state];
+  $('offlineMsg').textContent = !navigator.onLine && state !== 'none' ? 'Hors ligne : partie sur cet écran uniquement.' : msg;
+  $('goOnline').classList.toggle('off', !navigator.onLine);
+}
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  offlineLine(navigator.serviceWorker.controller ? 'ready' : 'wait');
+  navigator.serviceWorker.register('sw.js').then((reg) => navigator.serviceWorker.ready).then((reg) => {
+    // hand over every file the page loaded from the CDN (three.js modules, fonts) so they are cached too
+    const warm = () => reg.active && reg.active.postMessage({ warm: performance.getEntriesByType('resource').map((e) => e.name) });
+    navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.ready) offlineLine('ready'); });
+    if (document.readyState === 'complete') setTimeout(warm, 1500); else addEventListener('load', () => setTimeout(warm, 1500));
+  }).catch(() => offlineLine('none'));
+} else offlineLine('none');
+addEventListener('online', () => offlineLine('ready'));
+addEventListener('offline', () => offlineLine('off'));
 
 // Invitation links: ?room=CODE opens the join form directly.
 const room = new URLSearchParams(location.search).get('room');

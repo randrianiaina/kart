@@ -66,6 +66,7 @@ h2{font:800 clamp(28px,4vw,44px)/1 var(--display);font-stretch:80%;letter-spacin
 .shint{margin:0;color:var(--muted);font-size:14px;min-height:20px}
 #c.pixel{image-rendering:pixelated}
 .pads{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--muted)}
+.btn.off{opacity:.55}
 .pads svg{width:20px;height:20px;color:var(--sky);flex:none}
 .help{color:var(--mist);font-size:14px}
 .help summary{cursor:pointer;font-weight:700;color:var(--paper)}

@@ -5,3 +5,8 @@
   for = "/*"
   [headers.values]
     Permissions-Policy = "gamepad=(self)"
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"

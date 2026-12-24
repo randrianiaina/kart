@@ -12,6 +12,7 @@ Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes
 - **En ligne** : jusqu'à 6 joueurs. Un joueur crée une salle et partage le code ou le lien, les autres le saisissent. Les appareils se connectent directement (WebRTC via [PeerJS](https://peerjs.com)), il n'y a pas de serveur de jeu à héberger.
 - **Manettes Bluetooth** : appairez la manette à l'appareil, puis appuyez sur un de ses boutons dans le jeu. Xbox, PlayStation et Switch Pro fonctionnent dans Chrome, Edge et Firefox (API Gamepad). Les vibrations sont utilisées quand la manette les gère.
 - **Mobile** : joystick et boutons tactiles à l'écran.
+- **Hors ligne** : après une première visite avec Internet, le jeu reste dans le navigateur (service worker `sw.js`). Sans connexion, la partie sur le même écran marche (manettes, clavier, tactile, karts de l'ordinateur) ; seul le jeu en ligne demande Internet. Sur mobile, « Ajouter à l'écran d'accueil » l'installe comme une appli.
 - **Style graphique** : Auto (choisi selon l'appareil), Réaliste, Low poly, Cartoon, Cyberpunk, Cubes, Course réaliste, Ultra réaliste. La résolution s'ajuste toute seule pour rester fluide. Les ciels photo (HDRI) viennent de Poly Haven, licence CC0, via le paquet @pmndrs/assets (`assets/hdri`).
 - **Vos photos dans le jeu** : « 📷 Visage » met une photo de visage sur le personnage et sur le pilote du kart ; « 🚗 Voiture » transforme la photo d'une voiture en décoration et couleur du kart. En local la photo reste sur l'appareil ; en ligne elle n'est envoyée qu'aux joueurs de la salle.
 

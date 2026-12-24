@@ -6,6 +6,9 @@
 <title>Tana Rush · karts, plateformes et aventure à plusieurs</title>
 <meta name="description" content="Jeu 3D à plusieurs dans le navigateur : course de karts, course de plateformes et aventure en coopération à Antananarivo. Manettes Bluetooth, écran partagé et jeu en ligne.">
 <meta name="theme-color" content="#14213d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/bricolage-grotesque@5/full.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree@5/400.css">
@@ -57,6 +60,7 @@
         <button class="btn" type="button" id="goOnline"><svg><use href="#i-globe"/></svg>Jouer en ligne</button>
       </div>
       <p class="pads"><svg><use href="#i-pad"/></svg><span id="pads"></span></p>
+      <p class="pads" id="offline"><svg><use href="#i-bolt"/></svg><span id="offlineMsg">Préparation du jeu hors ligne…</span></p>
       <details class="help">
         <summary>Commandes et manettes</summary>
         <p>Pour une manette Bluetooth, appairez-la d’abord dans les réglages de l’appareil, puis appuyez sur un de ses boutons ici. Les manettes Xbox, PlayStation et Switch Pro marchent dans Chrome, Edge et Firefox.</p>
