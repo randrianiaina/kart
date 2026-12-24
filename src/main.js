@@ -23,13 +23,14 @@ import Foot, { SIZES } from './modes/foot.js';
 import Fight from './modes/fight.js';
 import Tennis from './modes/tennis.js';
 import Moto from './modes/moto.js';
+import Bmx from './modes/bmx.js';
 import { BIKES, bikeId } from './bikes.js';
 
-const MODES = { kart: Kart, platform: Platform, adventure: Adventure, foot: Foot, fight: Fight, tennis: Tennis, moto: Moto };
-const ICON = { kart: 'i-kart', platform: 'i-run', adventure: 'i-map', foot: 'i-ball', fight: 'i-fist', tennis: 'i-racket', moto: 'i-moto' };
+const MODES = { kart: Kart, platform: Platform, adventure: Adventure, foot: Foot, fight: Fight, tennis: Tennis, moto: Moto, bmx: Bmx };
+const ICON = { kart: 'i-kart', platform: 'i-run', adventure: 'i-map', foot: 'i-ball', fight: 'i-fist', tennis: 'i-racket', moto: 'i-moto', bmx: 'i-bmx' };
 const RACES = ['kart', 'moto']; // run on the circuits
-const BOTS = ['kart', 'moto', 'platform']; // the computer may fill the start line
-const MATCH = ['foot', 'fight', 'tennis', 'moto']; // games with their own options (size, length, level)
+const BOTS = ['kart', 'moto', 'bmx', 'platform']; // the computer may fill the start line
+const MATCH = ['foot', 'fight', 'tennis', 'moto', 'bmx']; // games with their own options (size, length, level)
 const $ = (id) => document.getElementById(id);
 const input = new Input();
 const canvas = $('c');
@@ -180,7 +181,7 @@ function drawMatch(el, online) {
   if (!online) el.hidden = !MATCH.includes(modeId) && modeId !== 'platform'; if (el.hidden) { el.innerHTML = ''; return; }
   const box = (label, key, list) => `<div class="stylebox"><p class="slabel">${label}</p><div class="styles" role="radiogroup" aria-label="${label}">${list.map(([v, n]) => `<button type="button" role="radio" aria-checked="${v === match[key]}" class="${v === match[key] ? 'on' : ''}" data-m="${key}" data-v="${v}">${n}</button>`).join('')}</div></div>`;
   const diff = box('Difficulté de l’ordinateur', 'diff', Object.entries(Prog.DIFFS).map(([k, d]) => [k, d.name]));
-  el.innerHTML = modeId === 'moto' ? box('Moto', 'moto', Object.entries(BIKES).map(([k, b]) => [k, b.name])) + `<p class="shint">${BIKES[match.moto].info}</p>` + (online ? '' : diff) : modeId === 'platform' ? diff + '<p class="shint">En solo, trois coureurs de l’ordinateur prennent le départ avec vous.</p>' : modeId === 'foot'
+  el.innerHTML = modeId === 'moto' ? box('Moto', 'moto', Object.entries(BIKES).map(([k, b]) => [k, b.name])) + `<p class="shint">${BIKES[match.moto].info}</p>` + (online ? '' : diff) : modeId === 'bmx' ? (online ? '' : diff) + '<p class="shint">Le temps compte, et 1 000 points de figures retirent une seconde.</p>' : modeId === 'platform' ? diff + '<p class="shint">En solo, trois coureurs de l’ordinateur prennent le départ avec vous.</p>' : modeId === 'foot'
     ? box('Format', 'size', Object.entries(SIZES).map(([k, s]) => [+k, s.name])) + box('Durée du match', 'minutes', [[2, '2 minutes'], [3, '3 minutes'], [5, '5 minutes']]) + box(online ? 'Équipes' : 'À plusieurs sur cet écran', 'versus', [[false, 'Dans la même équipe'], [true, 'Les uns contre les autres']]) + diff
     : modeId === 'tennis' ? box('Match', 'games', [[2, '2 jeux gagnants'], [3, '3 jeux gagnants'], [6, 'Set de 6 jeux']]) + box('Format', 'double', [[false, 'Simple'], [true, 'Double']]) + box(online ? 'Équipes' : 'À plusieurs sur cet écran', 'versus', [[false, 'Dans la même équipe'], [true, 'Les uns contre les autres']]) + diff + '<p class="shint">L’ordinateur complète les équipes. À plusieurs dans la même équipe, le match se joue en double.</p>'
     : box('Combattants', 'fighters', [[2, 'Duel'], [3, 'À 3'], [4, 'À 4']]) + diff + '<p class="shint">L’ordinateur complète les places libres. Le premier à gagner 2 manches l’emporte.</p>';

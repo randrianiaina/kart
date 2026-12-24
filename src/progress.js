@@ -45,6 +45,8 @@ export const BADGES = {
   fight: ['Gros bras', 'Gagner une baston'],
   tennis: ['Jeu, set et match', 'Gagner un match de tennis'],
   rally: ['Mur de terre battue', 'Jouer un échange de 15 frappes'],
+  moto: ['Cascadeur', 'Gagner une course de motos'],
+  bmx: ['Roi des escaliers', 'Descendre Fianarantsoa en BMX sans tomber'],
   perfect: ['Intouchable', 'Gagner une manche de baston sans un coup reçu'],
   jump: ['Pieds légers', 'Terminer la course de plateformes'],
   temple: ['Explorateur', 'Ouvrir le temple de l’aventure'],
@@ -160,7 +162,7 @@ export function record(r) {
   badge(out, add, {
     first: won && kart, clean, hard: won && kart && r.diff === 'hard' && r.kind !== 'free', sim: won && kart && r.drive === 'sim',
     drift: S.drift >= 300, tour: Object.keys(TRACKS).every((t) => P.tracks[t]), garage: Object.keys(P.vehs).length >= 5,
-    foot: r.mode === 'foot' && won && !r.draw, foot11: r.mode === 'foot' && won && !r.draw && r.size === 11, fight: r.mode === 'fight' && won, tennis: r.mode === 'tennis' && won, rally: r.mode === 'tennis' && r.rally >= 15, perfect: r.mode === 'fight' && r.perfect,
+    foot: r.mode === 'foot' && won && !r.draw, foot11: r.mode === 'foot' && won && !r.draw && r.size === 11, fight: r.mode === 'fight' && won, tennis: r.mode === 'tennis' && won, moto: r.mode === 'moto' && won, bmx: r.mode === 'bmx' && r.clean, rally: r.mode === 'tennis' && r.rally >= 15, perfect: r.mode === 'fight' && r.perfect,
     gold: golds >= 5, jump: r.mode === 'platform' && r.finished, temple: r.mode === 'adventure' && r.finished,
   });
   return finish(out, before);
