@@ -1,0 +1,61 @@
+# Tana Rush
+
+Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes dans un décor d'Antananarivo :
+
+- **Course de karts** : 3 tours autour du Lac Anosy, boîtes d'objets (turbo, akondro, voanio), plaques de turbo, dérapages et mini-turbos, karts pilotés par l'ordinateur.
+- **Course de plateformes** : parcours de plateformes au-dessus de la ville (sauts, double saut, plateformes mobiles, ressorts, points de contrôle). Le premier à l'arrivée gagne.
+- **Aventure en coopération** : sur une île, retrouvez ensemble les 12 fragments puis entrez dans le temple. Attention aux bugs : on les écrase en sautant dessus.
+
+## Jouer
+
+- **Sur le même écran** : jusqu'à 4 joueurs en écran partagé. Chaque joueur rejoint en appuyant sur A (manette), Espace (clavier ZQSD/WASD) ou Entrée (flèches).
+- **En ligne** : jusqu'à 6 joueurs. Un joueur crée une salle et partage le code ou le lien, les autres le saisissent. Les appareils se connectent directement (WebRTC via [PeerJS](https://peerjs.com)), il n'y a pas de serveur de jeu à héberger.
+- **Manettes Bluetooth** : appairez la manette à l'appareil, puis appuyez sur un de ses boutons dans le jeu. Xbox, PlayStation et Switch Pro fonctionnent dans Chrome, Edge et Firefox (API Gamepad). Les vibrations sont utilisées quand la manette les gère.
+- **Mobile** : joystick et boutons tactiles à l'écran.
+
+| Action | Manette | Clavier 1 | Clavier 2 |
+| --- | --- | --- | --- |
+| Bouger / tourner | Stick gauche | ZQSD ou WASD | Flèches |
+| Sauter / accélérer | A ou RT | Espace | Entrée |
+| Courir / déraper / freiner | B ou LT | Maj gauche | Maj droite |
+| Objet / action | X ou RB | E | / ou : |
+| Caméra (aventure) | Stick droit | J / L | — |
+| Pause | Start | Échap | Retour arrière |
+
+## Lancer en local
+
+Aucune étape de build : ce sont des fichiers statiques (three.js et PeerJS sont chargés depuis jsDelivr).
+
+```
+python3 -m http.server 8080
+# puis ouvrir http://localhost:8080
+```
+
+Pour tester le jeu en ligne sans réseau, ouvrez deux onglets avec `?net=tabs` : ils communiquent par BroadcastChannel.
+
+## Mettre en ligne
+
+- **Netlify** : importer le dépôt, aucun réglage (voir `netlify.toml`).
+- **GitHub Pages** : Settings → Pages → déployer depuis la branche `main`, dossier racine.
+
+La caméra, les manettes et WebRTC demandent une page servie en HTTPS (ou `localhost`).
+
+## Limites connues
+
+- Le jeu en ligne passe par le serveur public gratuit de PeerJS pour la mise en relation. Sur certains réseaux très fermés (réseau d'entreprise, certains opérateurs mobiles), la connexion directe peut échouer : il faudrait alors ajouter un serveur TURN.
+- Chaque appareil calcule la position de ses propres joueurs ; l'hôte décide des objets ramassés et des bugs en mode aventure. Ce n'est pas protégé contre la triche.
+
+## Structure
+
+```
+index.html          menus et interface
+style.css
+src/main.js         menus, salles, boucle de jeu, écran partagé, réseau
+src/input.js        claviers, manettes (Gamepad API), tactile, vibrations
+src/net.js          salles en ligne (PeerJS) ou entre onglets (BroadcastChannel)
+src/gfx.js          rendu, lumières, textures, modèles (personnage, kart, arbres…)
+src/char.js         déplacement du personnage (sauts, collisions, plateformes mobiles)
+src/modes/kart.js
+src/modes/platform.js
+src/modes/adventure.js
+```

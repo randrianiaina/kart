@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Tana Rush · karts, plateformes et aventure</title>
+<meta name="description" content="Jeu 3D multijoueur dans le navigateur : course de karts, course de plateformes et aventure en coopération. Manettes Bluetooth, écran partagé et jeu en ligne.">
+<meta name="theme-color" content="#0a0c0b">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/press-start-2p@5.0.20/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.0.20/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.0.20/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/dm-mono@5.0.20/400.css">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" defer></script>
+</head>
+<body>
+<canvas id="c" aria-label="Jeu"></canvas>
+<div id="hud" aria-live="polite"></div>
+<div id="count" aria-live="assertive"></div>
+<div id="toast" role="status"><b></b><span></span></div>
+
+<main id="ui">
+  <!-- main menu -->
+  <section class="screen on" id="menu">
+    <div class="brand"><span class="dot"></span>Antananarivo · 1 à 6 joueurs</div>
+    <h1>TANA RUSH</h1>
+    <p class="lead">Trois jeux dans la même ville. Jouez seul, à plusieurs sur le même écran avec des manettes, ou en ligne avec vos amis.</p>
+    <div class="modes" role="radiogroup" aria-label="Mode de jeu">
+      <button class="mode on" type="button" role="radio" aria-checked="true" data-mode="kart"><i>🏎</i><b>Course de karts</b><span>3 tours autour du lac, objets bonus, dérapages et turbos.</span></button>
+      <button class="mode" type="button" role="radio" aria-checked="false" data-mode="platform"><i>🏃</i><b>Course de plateformes</b><span>Sauts, plateformes mobiles, ressorts : le premier à l’arrivée gagne.</span></button>
+      <button class="mode" type="button" role="radio" aria-checked="false" data-mode="adventure"><i>🗺</i><b>Aventure en coopération</b><span>Retrouvez ensemble les 12 fragments et ouvrez le temple.</span></button>
+    </div>
+    <div class="row">
+      <button class="btn acid" type="button" id="goLocal">▶ Jouer sur cet écran</button>
+      <button class="btn" type="button" id="goOnline">🌐 Jouer en ligne</button>
+    </div>
+    <details class="help">
+      <summary>Manettes et commandes</summary>
+      <p><b>Manette Bluetooth :</b> appairez-la d’abord à l’appareil (réglages Bluetooth), puis appuyez sur un de ses boutons dans le jeu pour qu’elle soit reconnue. Les manettes Xbox, PlayStation et Switch Pro fonctionnent dans Chrome, Edge et Firefox.</p>
+      <table>
+        <tr><th></th><th>Manette</th><th>Clavier 1</th><th>Clavier 2</th></tr>
+        <tr><td>Bouger / tourner</td><td>Stick gauche</td><td>ZQSD ou WASD</td><td>Flèches</td></tr>
+        <tr><td>Sauter / accélérer</td><td>A ou RT</td><td>Espace</td><td>Entrée</td></tr>
+        <tr><td>Courir / déraper / freiner</td><td>B ou LT</td><td>Maj gauche</td><td>Maj droite</td></tr>
+        <tr><td>Objet / action</td><td>X ou RB</td><td>E</td><td>/ ou :</td></tr>
+        <tr><td>Pause</td><td>Start</td><td>Échap</td><td>Retour arrière</td></tr>
+      </table>
+    </details>
+    <p class="pads" id="pads"></p>
+  </section>
+
+  <!-- local lobby -->
+  <section class="screen" id="local">
+    <h2>Sur cet écran</h2>
+    <p class="lead" id="localHint">Chaque joueur appuie sur <b>A</b> (manette), <b>Espace</b> (clavier ZQSD) ou <b>Entrée</b> (flèches) pour rejoindre. Jusqu’à 4 joueurs en écran partagé.</p>
+    <div class="slots" id="slots"></div>
+    <div class="row">
+      <button class="btn" type="button" id="touchJoin" hidden>👆 Rejoindre avec l’écran tactile</button>
+      <label class="check" id="botsWrap"><input type="checkbox" id="bots" checked> Ajouter des karts pilotés par l’ordinateur</label>
+    </div>
+    <div class="row">
+      <button class="btn acid" type="button" id="startLocal" disabled>▶ Lancer la partie</button>
+      <button class="btn" type="button" data-back>← Retour</button>
+    </div>
+  </section>
+
+  <!-- online: create / join -->
+  <section class="screen" id="online">
+    <h2>En ligne</h2>
+    <p class="lead">Un joueur crée une salle et partage le code. Les autres le saisissent sur leur appareil. Pas de compte, pas de serveur de jeu : les appareils se connectent directement.</p>
+    <div class="form">
+      <label>Votre nom<input id="name" maxlength="14" autocomplete="nickname" placeholder="Joueur"></label>
+      <div class="swatches" id="swatches" role="radiogroup" aria-label="Couleur"></div>
+    </div>
+    <div class="row">
+      <button class="btn acid" type="button" id="create">＋ Créer une salle</button>
+      <span class="or">ou</span>
+      <label class="code">Code<input id="codeIn" maxlength="5" placeholder="ABCDE" autocapitalize="characters" spellcheck="false"></label>
+      <button class="btn" type="button" id="join">Rejoindre</button>
+    </div>
+    <p class="err" id="netErr" role="alert"></p>
+    <div class="row"><button class="btn" type="button" data-back>← Retour</button></div>
+  </section>
+
+  <!-- online lobby -->
+  <section class="screen" id="room">
+    <h2>Salle <span class="roomcode" id="roomCode">-----</span></h2>
+    <p class="lead" id="roomHint"></p>
+    <div class="row"><button class="btn" type="button" id="copyLink">🔗 Copier le lien d’invitation</button></div>
+    <ul class="roster" id="roster"></ul>
+    <div class="modes small" id="roomModes" role="radiogroup" aria-label="Mode de jeu"></div>
+    <div class="row">
+      <button class="btn acid" type="button" id="startOnline" hidden>▶ Lancer pour tout le monde</button>
+      <button class="btn" type="button" id="leave">← Quitter la salle</button>
+    </div>
+  </section>
+
+  <!-- pause -->
+  <section class="screen" id="pause">
+    <h2>Pause</h2>
+    <p class="lead" id="pauseHint"></p>
+    <div class="row">
+      <button class="btn acid" type="button" id="resume">▶ Reprendre</button>
+      <button class="btn" type="button" id="quit">⌂ Menu</button>
+    </div>
+  </section>
+
+  <!-- results -->
+  <section class="screen" id="results">
+    <h2 id="resTitle">Résultats</h2>
+    <ol class="ranking" id="ranking"></ol>
+    <div class="row">
+      <button class="btn acid" type="button" id="again">↻ Rejouer</button>
+      <button class="btn" type="button" id="toMenu">⌂ Menu</button>
+    </div>
+  </section>
+</main>
+
+<div id="touch" aria-hidden="true">
+  <div class="stick"><i></i></div>
+  <div class="tbtns"><button data-k="c">✦</button><button data-k="b">B</button><button data-k="a" class="big">A</button></div>
+  <button class="tpause" data-k="start">II</button>
+</div>
+
+<noscript><p class="nojs">Ce jeu a besoin de JavaScript.</p></noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

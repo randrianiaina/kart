@@ -1,0 +1,329 @@
+// Tana Rush: menus, lobbies (local split-screen or online), game loop and networking glue.
+import { THREE, makeRenderer, PLAYER_COLORS, MOBILE } from './gfx.js';
+import { Input } from './input.js';
+import { hostRoom, joinRoom, makeCode } from './net.js';
+import Kart from './modes/kart.js';
+import Platform from './modes/platform.js';
+import Adventure from './modes/adventure.js';
+
+const MODES = { kart: Kart, platform: Platform, adventure: Adventure };
+const $ = (id) => document.getElementById(id);
+const input = new Input();
+const canvas = $('c');
+const renderer = makeRenderer(canvas);
+const hex = (c) => '#' + c.toString(16).padStart(6, '0');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let modeId = 'kart';
+let screen = 'menu';
+let game = null;          // running game
+let net = null;           // { host: bool, conn, code }
+let roster = [];          // online lobby: [{ id, name, color }]
+let localSlots = [];      // local lobby: [{ dev, name, color }]
+let myName = '', myColor = PLAYER_COLORS[0];
+try { myName = localStorage.getItem('tr-name') || ''; myColor = +localStorage.getItem('tr-color') || PLAYER_COLORS[0]; } catch (e) {}
+
+/* ---------- screens ---------- */
+function show(id) {
+  screen = id;
+  document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id));
+  document.body.classList.toggle('playing', !id);
+  // In the local lobby Space/Enter are join keys, so nothing keeps the focus there.
+  if (id === 'local' || !id) { document.activeElement && document.activeElement.blur && document.activeElement.blur(); return; }
+  const first = $(id).querySelector('button:not([disabled]):not([hidden]), input');
+  if (first && !MOBILE) first.focus({ preventScroll: true });
+}
+function toast(title, sub = '', ms = 2200) {
+  const t = $('toast'); t.querySelector('b').textContent = title; t.querySelector('span').textContent = sub;
+  t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), ms);
+}
+function padsLine() {
+  const pads = input.pads();
+  $('pads').textContent = pads.length ? '🎮 ' + pads.map((p) => p.id.replace(/\(.*?\)/g, '').trim().slice(0, 30)).join(' · ') : 'Aucune manette détectée : appairez-la puis appuyez sur un bouton.';
+}
+input.onPads = () => { padsLine(); if (screen === 'local') renderSlots(); };
+padsLine();
+
+document.querySelectorAll('#menu .mode').forEach((b) => b.addEventListener('click', () => pickMode(b.dataset.mode)));
+function pickMode(m) {
+  modeId = m;
+  document.querySelectorAll('.mode').forEach((b) => { const on = b.dataset.mode === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+  $('botsWrap').hidden = m !== 'kart';
+}
+document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => show('menu')));
+
+/* ---------- local lobby ---------- */
+$('goLocal').addEventListener('click', () => { localSlots = []; renderSlots(); $('touchJoin').hidden = !MOBILE; $('botsWrap').hidden = modeId !== 'kart'; show('local'); });
+$('touchJoin').addEventListener('click', () => { input.touch.active = true; addLocal('touch'); });
+function addLocal(dev) {
+  if (localSlots.length >= 4 || localSlots.some((s) => s.dev === dev)) return;
+  localSlots.push({ dev, name: 'J' + (localSlots.length + 1), color: PLAYER_COLORS[localSlots.length] });
+  input.rumble(dev, 0.5, 120);
+  renderSlots();
+}
+function renderSlots() {
+  $('slots').innerHTML = [0, 1, 2, 3].map((i) => {
+    const s = localSlots[i];
+    return s ? `<div class="slot on"><span class="sw" style="background:${hex(s.color)}"></span><b>JOUEUR ${i + 1}</b>${esc(input.label(s.dev))}</div>`
+      : `<div class="slot">En attente…</div>`;
+  }).join('');
+  $('startLocal').disabled = !localSlots.length;
+}
+$('startLocal').addEventListener('click', () => startLocal());
+function startLocal() {
+  if (!localSlots.length) return;
+  const players = localSlots.map((s, i) => ({ id: 'L' + i, name: s.name, color: s.color, dev: s.dev, local: true }));
+  startGame({ mode: modeId, seed: (Math.random() * 1e9) | 0, players, bots: modeId === 'kart' && $('bots').checked });
+}
+
+/* ---------- online ---------- */
+$('goOnline').addEventListener('click', () => { $('name').value = myName; renderSwatches(); $('netErr').textContent = ''; show('online'); });
+function renderSwatches() {
+  $('swatches').innerHTML = PLAYER_COLORS.map((c) => `<button type="button" role="radio" aria-label="Couleur" aria-checked="${c === myColor}" class="${c === myColor ? 'on' : ''}" data-c="${c}" style="background:${hex(c)}"></button>`).join('');
+  $('swatches').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { myColor = +b.dataset.c; renderSwatches(); }));
+}
+function saveMe() {
+  myName = ($('name').value.trim() || 'Joueur').slice(0, 14);
+  try { localStorage.setItem('tr-name', myName); localStorage.setItem('tr-color', myColor); } catch (e) {}
+}
+$('create').addEventListener('click', async () => {
+  saveMe(); $('netErr').textContent = 'Création de la salle…';
+  const code = makeCode();
+  try {
+    const conn = await hostRoom(code, {
+      join: () => {},
+      leave: (id) => { roster = roster.filter((p) => p.id !== id); broadcastLobby(); if (game) { game.removePlayer(id); conn.broadcast({ t: 'left', id }); } },
+      msg: (from, m) => hostMsg(from, m),
+    });
+    net = { host: true, conn, code };
+    roster = [{ id: 'host', name: myName, color: myColor }];
+    enterRoom();
+  } catch (e) { $('netErr').textContent = e.message; }
+});
+$('join').addEventListener('click', () => joinCode($('codeIn').value));
+$('codeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinCode($('codeIn').value); });
+async function joinCode(raw) {
+  saveMe();
+  const code = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+  if (code.length !== 5) { $('netErr').textContent = 'Le code fait 5 caractères.'; return; }
+  $('netErr').textContent = 'Connexion…';
+  try {
+    const conn = await joinRoom(code, { msg: (m) => clientMsg(m), closed: () => { toast('DÉCONNECTÉ', 'L’hôte a quitté la salle', 3000); leaveRoom(); } });
+    net = { host: false, conn, code };
+    conn.send({ t: 'hello', name: myName, color: myColor });
+    roster = [];
+    enterRoom();
+  } catch (e) { $('netErr').textContent = e.message; }
+}
+function enterRoom() {
+  $('roomCode').textContent = net.code;
+  $('startOnline').hidden = !net.host;
+  $('roomHint').textContent = net.host ? 'Partagez le code ou le lien. Choisissez le mode puis lancez quand tout le monde est là (jusqu’à 6 joueurs).' : 'Vous êtes dans la salle. L’hôte choisit le mode et lance la partie.';
+  renderRoom(); show('room');
+}
+function renderRoom() {
+  $('roster').innerHTML = roster.map((p) => `<li><i style="background:${hex(p.color)}"></i>${esc(p.name)}${p.id === 'host' ? ' · hôte' : ''}</li>`).join('') || '<li>Connexion à l’hôte…</li>';
+  $('roomModes').innerHTML = Object.entries(MODES).map(([k, M]) => `<button class="mode ${k === modeId ? 'on' : ''}" type="button" role="radio" aria-checked="${k === modeId}" data-mode="${k}" ${net && net.host ? '' : 'disabled'}><i>${M.icon}</i><b>${M.title}</b></button>`).join('');
+  $('roomModes').querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => { pickMode(b.dataset.mode); broadcastLobby(); renderRoom(); }));
+}
+function broadcastLobby() { if (net && net.host) { net.conn.broadcast({ t: 'lobby', mode: modeId, roster }); renderRoom(); } }
+$('copyLink').addEventListener('click', async () => {
+  const url = location.origin + location.pathname + '?room=' + net.code + (location.search.includes('net=tabs') ? '&net=tabs' : '');
+  try { await navigator.clipboard.writeText(url); toast('LIEN COPIÉ', url, 2500); } catch (e) { toast('LIEN', url, 5000); }
+});
+$('leave').addEventListener('click', () => leaveRoom());
+function leaveRoom() { if (net) { try { net.conn.close(); } catch (e) {} } net = null; roster = []; if (game) endGame(); show('menu'); }
+$('startOnline').addEventListener('click', () => {
+  if (!net || !net.host) return;
+  const msg = { t: 'start', mode: modeId, seed: (Math.random() * 1e9) | 0, roster };
+  net.conn.broadcast(msg);
+  startOnline(msg);
+});
+
+// Host: messages from clients
+function hostMsg(from, m) {
+  if (m.t === 'hello') {
+    if (roster.length >= 6) return;
+    roster = roster.filter((p) => p.id !== from).concat({ id: from, name: String(m.name || 'Joueur').slice(0, 14), color: PLAYER_COLORS.includes(m.color) ? m.color : PLAYER_COLORS[roster.length % 6] });
+    broadcastLobby();
+    if (game) net.conn.send(from, { t: 'start', mode: game.modeId, seed: game.seed, roster, late: true });
+  } else if (m.t === 's' && game) {
+    game.applyState(from, m.d);
+    net.conn.broadcast({ t: 's', id: from, d: m.d });
+  } else if (m.t === 'ev' && game) {
+    game.receiveEvent(m.ev, from);
+  }
+}
+// Client: messages from the host
+function clientMsg(m) {
+  if (m.t === 'lobby') { roster = m.roster; pickMode(m.mode); if (screen === 'room') renderRoom(); }
+  else if (m.t === 'start') { roster = m.roster; startOnline(m); }
+  else if (m.t === 's' && game) { if (!game.isMine(m.id)) game.applyState(m.id, m.d); }
+  else if (m.t === 'ev' && game) game.receiveEvent(m.ev, m.from);
+  else if (m.t === 'left' && game) game.removePlayer(m.id);
+  else if (m.t === 'menu') { if (game) endGame(); show('room'); renderRoom(); }
+}
+function startOnline(m) {
+  const myId = net.host ? 'host' : net.conn.id;
+  const players = m.roster.map((p) => ({ id: p.id, name: p.name, color: p.color, local: p.id === myId, dev: p.id === myId ? 'any' : null }));
+  pickMode(m.mode);
+  startGame({ mode: m.mode, seed: m.seed, players, bots: false, online: true });
+}
+
+/* ---------- game ---------- */
+function startGame(cfg) {
+  if (!renderer) { toast('WEBGL INDISPONIBLE', 'Ce navigateur ne peut pas afficher la 3D.', 5000); return; }
+  if (game) game.dispose();
+  game = new Game(cfg);
+  show(null);
+  $('touch').classList.toggle('on', MOBILE || cfg.players.some((p) => p.dev === 'touch'));
+}
+function endGame() { if (game) game.dispose(); game = null; $('hud').innerHTML = ''; $('count').textContent = ''; }
+
+class Game {
+  constructor(cfg) {
+    this.modeId = cfg.mode; this.seed = cfg.seed; this.online = !!cfg.online;
+    this.isHost = !cfg.online || (net && net.host);
+    this.players = cfg.players.map((p) => ({ ...p }));
+    if (cfg.bots) { const n = Math.max(0, 4 - this.players.length); for (let i = 0; i < n; i++) this.players.push({ id: 'B' + i, name: ['Rado', 'Fara', 'Hery', 'Voahangy'][i], color: PLAYER_COLORS[(this.players.length) % 6], bot: true, local: true }); }
+    this.views = this.players.filter((p) => p.local && !p.bot);
+    this.startAt = performance.now() + 3600;
+    this.lastSend = 0; this.done = false; this.paused = false;
+    this.ctx = {
+      renderer, seed: this.seed, isHost: this.isHost, online: this.online,
+      time: () => (performance.now() - this.startAt) / 1000,
+      running: () => performance.now() >= this.startAt && !this.done,
+      emit: (ev) => this.emit(ev),
+      toast, rumble: (p, s, ms) => p && p.dev && input.rumble(p.dev, s, ms),
+    };
+    this.mode = new MODES[cfg.mode](this.ctx);
+    this.players.forEach((p, i) => this.mode.spawn(p, i));
+    this.cams = this.views.map(() => new THREE.PerspectiveCamera(65, 1, 0.1, 900));
+    this.layout();
+    this.onResize = () => this.layout(); addEventListener('resize', this.onResize);
+    this.last = performance.now(); this.acc = 0;
+    this.raf = requestAnimationFrame((t) => this.loop(t));
+    renderer.shadowMap.enabled = !MOBILE && this.views.length <= 2;
+    toast(MODES[cfg.mode].title.toUpperCase(), MODES[cfg.mode].goal, 3200);
+  }
+  isMine(id) { const p = this.players.find((q) => q.id === id); return p && p.local; }
+  applyState(id, d) { const p = this.players.find((q) => q.id === id); if (p && !p.local) this.mode.remote(p, d); }
+  removePlayer(id) { const i = this.players.findIndex((p) => p.id === id); if (i < 0) return; this.mode.remove && this.mode.remove(this.players[i]); this.players.splice(i, 1); }
+  emit(ev) {
+    if (!this.online) { this.mode.event(ev, null); return; }
+    if (this.isHost) { this.receiveEvent(ev, 'host'); }
+    else net.conn.send({ t: 'ev', ev });
+  }
+  receiveEvent(ev, from) {
+    if (this.online && this.isHost) {
+      // requests are decided by the host only; everything else is relayed to all
+      if (!ev.req) net.conn.broadcast({ t: 'ev', ev, from });
+      this.mode.event(ev, from);
+    } else this.mode.event(ev, from);
+  }
+  layout() {
+    const W = innerWidth, H = innerHeight, n = this.views.length;
+    renderer.setSize(W, H, false);
+    let rects;
+    if (n <= 1) rects = [[0, 0, W, H]];
+    else if (n === 2) rects = W >= H ? [[0, 0, W / 2, H], [W / 2, 0, W / 2, H]] : [[0, 0, W, H / 2], [0, H / 2, W, H / 2]];
+    else rects = [[0, 0, W / 2, H / 2], [W / 2, 0, W / 2, H / 2], [0, H / 2, W / 2, H / 2], [W / 2, H / 2, W / 2, H / 2]];
+    this.rects = rects.slice(0, Math.max(1, n));
+    $('hud').innerHTML = this.rects.map(([x, y, w, h], i) => `<div class="view ${n > 1 ? 'sep' : ''}" id="v${i}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"></div>`).join('');
+    this.cams.forEach((c, i) => { const r = this.rects[i]; c.aspect = r[2] / r[3]; c.updateProjectionMatrix(); });
+  }
+  loop(t) {
+    if (!game || game !== this) return;
+    this.raf = requestAnimationFrame((tt) => this.loop(tt));
+    const dt = Math.min(0.05, (t - this.last) / 1000); this.last = t;
+    // pause / start buttons
+    for (const p of this.views) if (input.pressed(p.dev, 'start')) { this.togglePause(); break; }
+    const step = 1 / 60;
+    this.acc += dt;
+    let n = 0;
+    while (this.acc >= step && n < 4) {
+      if (this.mode.step) this.mode.step(step);
+      for (const p of this.players) {
+        if (!p.local) continue;
+        const inp = p.bot ? null : (this.paused || !this.ctx.running() ? { x: 0, y: 0, a: false, b: false, c: false } : input.read(p.dev));
+        this.mode.local(p, inp, step);
+      }
+      if (this.isHost && this.mode.hostTick) this.mode.hostTick(step, this.players);
+      this.acc -= step; n++;
+    }
+    if (n >= 4) this.acc = 0;
+    this.mode.frame(dt, t / 1000, this.players);
+    // network: send my players (and bots/enemies when hosting) 20 times a second
+    if (this.online && t - this.lastSend > 50) {
+      this.lastSend = t;
+      for (const p of this.players) {
+        if (!p.local) continue;
+        const d = this.mode.pack(p);
+        if (this.isHost) net.conn.broadcast({ t: 's', id: p.id, d }); else net.conn.send({ t: 's', id: p.id, d });
+      }
+    }
+    // countdown
+    const left = (this.startAt - performance.now()) / 1000;
+    $('count').textContent = left > 0.6 ? Math.ceil(left - 0.6) : left > -0.6 ? 'GO!' : '';
+    // render each local viewport
+    const H = innerHeight;
+    this.views.forEach((p, i) => {
+      const [x, y, w, h] = this.rects[i], cam = this.cams[i];
+      this.mode.camera(p, cam, dt);
+      renderer.setViewport(x, H - y - h, w, h); renderer.setScissor(x, H - y - h, w, h);
+      renderer.render(this.mode.scene, cam);
+      const el = $('v' + i); if (el) { const html = this.mode.hud(p, this.players); if (el._h !== html) { el.innerHTML = html; el._h = html; } }
+    });
+    input.endFrame();
+    // finished?
+    if (!this.done) {
+      const res = this.mode.results(this.players);
+      if (res) { this.done = true; setTimeout(() => this.showResults(res), 1200); }
+    }
+  }
+  togglePause() {
+    this.paused = !this.paused;
+    if (this.paused) { $('pauseHint').textContent = this.online ? 'La partie continue pour les autres joueurs.' : ''; show('pause'); } else show(null);
+  }
+  showResults(res) {
+    $('resTitle').textContent = res.title;
+    $('ranking').innerHTML = res.rows.map((r) => `<li><i style="background:${hex(r.color)}"></i>${esc(r.name)}<span>${esc(r.value)}</span></li>`).join('');
+    $('again').hidden = this.online && !this.isHost;
+    show('results');
+  }
+  dispose() {
+    cancelAnimationFrame(this.raf); removeEventListener('resize', this.onResize);
+    this.mode.dispose && this.mode.dispose();
+    this.mode.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.map && m.map.dispose(); m.dispose(); }); });
+  }
+}
+
+$('resume').addEventListener('click', () => game && game.togglePause());
+$('quit').addEventListener('click', () => { endGame(); if (net) leaveRoom(); else show('menu'); });
+$('toMenu').addEventListener('click', () => { endGame(); if (net && net.host) { net.conn.broadcast({ t: 'menu' }); show('room'); renderRoom(); } else if (net) { show('room'); renderRoom(); } else show('menu'); });
+$('again').addEventListener('click', () => {
+  if (net && net.host) { const msg = { t: 'start', mode: modeId, seed: (Math.random() * 1e9) | 0, roster }; net.conn.broadcast(msg); startOnline(msg); }
+  else if (!net) startLocal();
+});
+
+/* ---------- lobby polling: join with any device, start with Start ---------- */
+function lobbyLoop() {
+  requestAnimationFrame(lobbyLoop);
+  if (screen === 'local') {
+    const d = input.joinPress();
+    if (d) {
+      const s = localSlots.find((q) => q.dev === d);
+      if (s && localSlots.length && input.read(d).start) startLocal(); else addLocal(d);
+    }
+  } else if (screen === 'pause' && game) {
+    for (const p of game.views) if (input.pressed(p.dev, 'start')) { game.togglePause(); break; }
+  } else if (!game) input.joinPress(); // keep edge state fresh
+  if (!game || screen) input.endFrame();
+}
+window.__tr = { get game() { return game; } }; // handy for debugging in the console
+lobbyLoop();
+input.bindTouch($('touch'));
+
+// Invitation links: ?room=CODE opens the join form directly.
+const room = new URLSearchParams(location.search).get('room');
+if (room) { $('goOnline').click(); $('codeIn').value = room.toUpperCase(); }
