@@ -21,10 +21,11 @@ import { setUltra } from './ultra.js';
 import { HUD } from './hud.js';
 import Foot, { SIZES } from './modes/foot.js';
 import Fight from './modes/fight.js';
+import Tennis from './modes/tennis.js';
 
-const MODES = { kart: Kart, platform: Platform, adventure: Adventure, foot: Foot, fight: Fight };
-const ICON = { kart: 'i-kart', platform: 'i-run', adventure: 'i-map', foot: 'i-ball', fight: 'i-fist' };
-const MATCH = ['foot', 'fight']; // games with their own options (size, length, level)
+const MODES = { kart: Kart, platform: Platform, adventure: Adventure, foot: Foot, fight: Fight, tennis: Tennis };
+const ICON = { kart: 'i-kart', platform: 'i-run', adventure: 'i-map', foot: 'i-ball', fight: 'i-fist', tennis: 'i-racket' };
+const MATCH = ['foot', 'fight', 'tennis']; // games with their own options (size, length, level)
 const $ = (id) => document.getElementById(id);
 const input = new Input();
 const canvas = $('c');
@@ -165,8 +166,8 @@ function renderWho() {
 renderWho();
 
 /* ---------- football and fight options ---------- */
-const match = { size: 5, minutes: 3, versus: false, fighters: 2, diff: 'normal' };
-try { const m = JSON.parse(localStorage.getItem('tr-match') || '{}'); if (SIZES[m.size]) match.size = +m.size; if ([2, 3, 5].includes(m.minutes)) match.minutes = m.minutes; if ([2, 3, 4].includes(m.fighters)) match.fighters = m.fighters; if (Prog.DIFFS[m.diff]) match.diff = m.diff; match.versus = !!m.versus; } catch (e) {}
+const match = { size: 5, minutes: 3, versus: false, fighters: 2, diff: 'normal', games: 3, double: false };
+try { const m = JSON.parse(localStorage.getItem('tr-match') || '{}'); if (SIZES[m.size]) match.size = +m.size; if ([2, 3, 5].includes(m.minutes)) match.minutes = m.minutes; if ([2, 3, 4].includes(m.fighters)) match.fighters = m.fighters; if (Prog.DIFFS[m.diff]) match.diff = m.diff; match.versus = !!m.versus; match.double = !!m.double; if ([2, 3, 6].includes(m.games)) match.games = m.games; } catch (e) {}
 function modeHint() { $('modeHint').textContent = document.querySelector(`#menu [data-mode=${modeId}] span`).textContent; }
 modeHint();
 function renderMatch() { drawMatch($('matchBox'), false); if ($('roomMatch')) drawMatch($('roomMatch'), true); }
@@ -177,9 +178,10 @@ function drawMatch(el, online) {
   const diff = box('Difficulté de l’ordinateur', 'diff', Object.entries(Prog.DIFFS).map(([k, d]) => [k, d.name]));
   el.innerHTML = modeId === 'platform' ? diff + '<p class="shint">En solo, trois coureurs de l’ordinateur prennent le départ avec vous.</p>' : modeId === 'foot'
     ? box('Format', 'size', Object.entries(SIZES).map(([k, s]) => [+k, s.name])) + box('Durée du match', 'minutes', [[2, '2 minutes'], [3, '3 minutes'], [5, '5 minutes']]) + box(online ? 'Équipes' : 'À plusieurs sur cet écran', 'versus', [[false, 'Dans la même équipe'], [true, 'Les uns contre les autres']]) + diff
+    : modeId === 'tennis' ? box('Match', 'games', [[2, '2 jeux gagnants'], [3, '3 jeux gagnants'], [6, 'Set de 6 jeux']]) + box('Format', 'double', [[false, 'Simple'], [true, 'Double']]) + box(online ? 'Équipes' : 'À plusieurs sur cet écran', 'versus', [[false, 'Dans la même équipe'], [true, 'Les uns contre les autres']]) + diff + '<p class="shint">L’ordinateur complète les équipes. À plusieurs dans la même équipe, le match se joue en double.</p>'
     : box('Combattants', 'fighters', [[2, 'Duel'], [3, 'À 3'], [4, 'À 4']]) + diff + '<p class="shint">L’ordinateur complète les places libres. Le premier à gagner 2 manches l’emporte.</p>';
   el.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => {
-    const k = b.dataset.m, v = b.dataset.v; match[k] = k === 'diff' ? v : k === 'versus' ? v === 'true' : +v;
+    const k = b.dataset.m, v = b.dataset.v; match[k] = k === 'diff' ? v : k === 'versus' || k === 'double' ? v === 'true' : +v;
     try { localStorage.setItem('tr-match', JSON.stringify(match)); } catch (e) {}
     renderMatch(); const f = el.querySelector(`[data-m="${k}"].on`); if (f) f.focus({ preventScroll: true });
   }));

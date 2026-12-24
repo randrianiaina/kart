@@ -17,6 +17,7 @@ Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes
 - **Solo** : course contre l'ordinateur (trois difficultés, étoiles), 5 championnats, contre-la-montre avec médailles et fantôme de votre record.
 - **Football** : à 5, à 7 ou à 11, contre l'ordinateur, ensemble ou les uns contre les autres. Règles simplifiées (ni hors-jeu ni fautes). Solo, écran partagé et en ligne.
 - **Baston** : 2 à 4 combattants, enchaînements, parade, attaque spéciale. Solo, écran partagé et en ligne (jusqu'à 6).
+- **Tennis** : simple ou double sur la terre battue d'Antsirabe, en 2, 3 ou 6 jeux gagnants. Solo, écran partagé et en ligne.
 - **Progression** (gardée sur l'appareil) : XP, niveaux, défis du jour, badges, 7 voitures originales et 6 couleurs à débloquer.
 - **Circuits sur carte réelle avec relief** : Fenoarivo et Ambohidratrimo est viennent de tuiles GLB géolocalisées (`tools/glb_export.py`).
 - **Rendu** : personnages réalistes animés (CC0), asphalte, pelouse et arbres d'après photos (CC0 et CC BY 4.0, voir `assets/human/LICENCE.md` et `assets/nature/LICENCE.md`), glissières, traces de pneus, fumée, flou de vitesse.
@@ -44,6 +45,8 @@ Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes
 - **Aventure** : la boussole montre le fragment le plus proche, les mangues rendent un cœur.
 - **Football** : A court pour une passe, A tenu pour une passe en profondeur. Sprint appuyé deux fois : feinte. Le stick juste après le tir donne de l'effet. Chaque but est revu au ralenti.
 - **Baston** : B et une direction pour esquiver, B au dernier moment pour une parade parfaite qui ouvre la garde adverse. De près, avancer et frapper projette un adversaire qui pare.
+
+- **Tennis** : A lifte, X frappe à plat, B coupe la balle. Appuyez avant que la balle arrive : plus la préparation est longue, plus le coup est puissant. Le stick vise pendant la préparation. B vers le fond : lob, B vers soi : amorti. Au service, A lance la balle, puis A au plus haut.
 
 Les règles communes à la course (objets, dérapage, tremplins, niveau des adversaires) sont dans `src/karting.js`.
 
@@ -77,7 +80,7 @@ La caméra, les manettes et WebRTC demandent une page servie en HTTPS (ou `local
 ## Limites connues
 
 - Le jeu en ligne passe par le serveur public gratuit de PeerJS pour la mise en relation. Sur certains réseaux très fermés (réseau d'entreprise, certains opérateurs mobiles), la connexion directe peut échouer : il faudrait alors ajouter un serveur TURN.
-- Chaque appareil calcule la position de ses propres joueurs ; l'hôte décide des objets ramassés et des bugs en mode aventure. Au football et en Baston, l'appareil de l'hôte calcule toute la partie : les autres envoient leurs commandes et reçoivent l'état environ 30 fois par seconde (`src/sync.js`). Si l'hôte met son onglet en arrière-plan, la partie s'arrête pour tous. Ce n'est pas protégé contre la triche.
+- Chaque appareil calcule la position de ses propres joueurs ; l'hôte décide des objets ramassés et des bugs en mode aventure. Au football, en Baston et au tennis, l'appareil de l'hôte calcule toute la partie : les autres envoient leurs commandes et reçoivent l'état environ 30 fois par seconde (`src/sync.js`). Si l'hôte met son onglet en arrière-plan, la partie s'arrête pour tous. Ce n'est pas protégé contre la triche.
 
 ## Structure
 
@@ -87,7 +90,7 @@ style.css
 src/main.js         menus, salles, boucle de jeu, écran partagé, réseau
 src/input.js        claviers, manettes (Gamepad API), tactile, vibrations
 src/net.js          salles en ligne (PeerJS) ou entre onglets (BroadcastChannel)
-src/sync.js         parties décidées par l'hôte (football, Baston)
+src/sync.js         parties décidées par l'hôte (football, Baston, tennis)
 src/gfx.js          rendu, lumières, textures, modèles (personnage, kart, arbres…)
 src/tracks.js       les circuits de karts
 src/style.js        styles graphiques, choix automatique, ciels HDRI
@@ -99,4 +102,5 @@ src/modes/platform.js
 src/modes/adventure.js
 src/modes/foot.js
 src/modes/fight.js
+src/modes/tennis.js  et src/clay.js, le court d'Antsirabe
 ```

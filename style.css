@@ -295,3 +295,8 @@ body.shared #touch .tpause{left:auto;right:14px;margin:0;top:74px}
 [data-note]:not([data-note=""])::after{content:attr(data-note);justify-self:start;align-self:flex-start;margin-top:4px;padding:4px 12px;border-radius:10px;background:var(--gold);color:#241614;font:800 17px var(--display)}
 .r[data-note]::after{justify-self:end!important;align-self:flex-end!important}
 @media (max-height:480px){body.playing[data-mode=adventure] .view .goal{top:88px;bottom:auto}}
+.tboard{position:absolute;left:14px;top:14px;display:grid;gap:3px;min-width:220px}.tboard div{display:grid;grid-template-columns:10px 1fr 26px 42px;gap:9px;align-items:center;padding:7px 12px;background:var(--ink-glass);border-left:5px solid var(--c);border-radius:6px}.tboard i{width:9px;height:9px;border-radius:50%}.tboard i.on{background:#dcef3e}.tboard span{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}.tboard b{font-size:20px;text-align:center}.tboard em{font-style:normal;font-weight:800;text-align:right;color:var(--gold)}
+.tcall{position:absolute;left:50%;top:16px;transform:translateX(-50%);display:grid;justify-items:center;padding:10px 24px;background:var(--ink-glass);border-radius:14px;white-space:nowrap}.tcall b{font-size:24px}.tcall span{color:var(--gold);font-weight:700}
+@media (max-width:640px){.tcall{top:96px}}
+body.playing[data-mode=tennis] .view .goal{top:16px;bottom:auto}
+@media (max-width:640px){body.playing[data-mode=tennis] .view .goal{top:96px}}
