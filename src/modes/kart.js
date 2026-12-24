@@ -1,11 +1,12 @@
 // Kart racing: 3 laps of one of the Tana circuits, item boxes, boost pads, drifts and mini-turbos.
-import { TRACKS } from './shared/tracks.js';
-import { realData, heightAt } from './shared/real.js';
-import { leafTex, grassTex, isLite, addMacro } from '../render/gfx.js';
-import { VEHICLES, vehicleId, makeVehicle } from '../render/vehicles.js';
-import { natureReady, roadMaterial, plantTrees, guardRail, Fx, wind } from '../render/nature.js';
-import { humansReady, makeCrowd } from '../render/human.js';
-import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeHouse, blobGeo, makeLabel, rng, glow, COLORS, RoundedBoxGeometry } from '../render/gfx.js';
+import { TRACKS } from '../tracks.js';
+import { realData, heightAt } from '../real.js';
+import { leafTex, grassTex, MOBILE, addMacro } from '../gfx.js';
+import { VEHICLES, vehicleId, makeVehicle } from '../vehicles.js';
+import { natureReady, roadMaterial, plantTrees, guardRail, Fx, wind } from '../nature.js';
+import { humansReady, makeCrowd } from '../human.js';
+import { placeOf, dressTrack, paveMaterial } from '../ultra.js';
+import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeHouse, blobGeo, makeLabel, rng, glow, COLORS, RoundedBoxGeometry } from '../gfx.js';
 
 const N = 900, HALF = 8, WALL = 15;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -20,18 +21,27 @@ function flagTex() {
 }
 const fmt = (s) => (s == null ? '—' : `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`);
 
+// a hill made in code for the circuits that climb: same shape on every device
+function madeHill(T) {
+  const { x: hx, z: hz, h, r: R } = T.relief, G = 161, gsize = 640, gx0 = hx - 320, gz0 = hz - 320, grid = new Float32Array(G * G);
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const x = gx0 + (i * gsize) / (G - 1), z = gz0 + (j * gsize) / (G - 1), d = Math.hypot(x - hx, (z - hz) * 1.15) / R; grid[j * G + i] = h * Math.exp(-d * d * 1.4) + 1.1 * Math.sin(x * 0.031) * Math.cos(z * 0.027); }
+  return { G, gx0, gz0, gsize, grid };
+}
+
 export default class Kart {
   static title = 'Course de karts'; static icon = '🏎';
-  static goal = 'Le premier à l’arrivée gagne.';
+  static goal = 'A ou ↑ accélère, ↓ freine, B dérape, X lance l’objet.';
 
   constructor(ctx) {
     this.ctx = ctx; this.r = rng(ctx.seed);
     this.T0 = TRACKS[ctx.track] || TRACKS.anosy;
+    this.wall = this.T0.wall || WALL; this.ultra = !!ctx.ultra; this.place = this.ultra ? placeOf(ctx.track in TRACKS ? ctx.track : 'anosy') : null;
     this.scene = sceneWithSky(ctx.renderer, this.T0.sky, this.T0.fog);
+    if (this.ultra) { this.scene.userData.moodId = this.place.mood; if (this.T0.real) this.place = { ...this.place, houses: 0, walk: 0, earth: 0, lamps: 0 }; }
     this.diff = ctx.diff || null; this.trial = !!ctx.trial;
     const rd = this.T0.real ? realData(this.T0.real) : null;
     // a copy of the terrain, carved flat under the circuit
-    this.real = rd; this.terrain = rd && rd.grid ? { ...rd, grid: rd.grid.slice() } : null;
+    this.real = rd; this.terrain = rd && rd.grid ? { ...rd, grid: rd.grid.slice() } : this.T0.relief ? madeHill(this.T0) : null;
     this.hazards = new Map(); this.uid = 0; this.firstFinish = null;
     this.buildTrack();
     this.buildDecor();
@@ -48,8 +58,8 @@ export default class Kart {
       const dist = Math.sqrt(best), road = this.Y[bi] - 0.08;
       // dug out under the asphalt, so that no hill pokes through the road between two grid points
       if (dist < HALF - 0.4) g[j * G + i] = road - 0.55;
-      else if (dist < WALL + 5) g[j * G + i] = road;
-      else if (dist < WALL + 26) { const t = (dist - WALL - 5) / 21, s = t * t * (3 - 2 * t); g[j * G + i] = road + (g[j * G + i] - road) * s; }
+      else if (dist < this.wall + 5) g[j * G + i] = road;
+      else if (dist < this.wall + 26) { const t = (dist - this.wall - 5) / 21, s = t * t * (3 - 2 * t); g[j * G + i] = road + (g[j * G + i] - road) * s; }
     }
   }
   groundAt(x, z) { return this.terrain ? heightAt(this.terrain, x, z) : 0; }
@@ -88,7 +98,7 @@ export default class Kart {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
     const asph = tex.asphalt(); asph.repeat.set(1, 1);
-    const road = new THREE.Mesh(g, natureReady() ? roadMaterial() : new THREE.MeshStandardMaterial({ map: asph, roughness: 0.85 })); road.userData.noCast = true; this.scene.add(road);
+    const road = new THREE.Mesh(g, this.ultra && this.place.road === 'pave' ? paveMaterial() : natureReady() ? roadMaterial() : new THREE.MeshStandardMaterial({ map: asph, roughness: 0.85 })); road.userData.noCast = true; this.scene.add(road);
     // centre dashes and curbs (red / white)
     const dash = new THREE.InstancedMesh(new THREE.PlaneGeometry(3, 0.3).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.6 }), Math.floor(N / 6));
     const curb = new THREE.InstancedMesh(new RoundedBoxGeometry(1, 0.22, 1.3, 2, 0.06), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), Math.floor(N / 2) * 2);
@@ -104,14 +114,15 @@ export default class Kart {
         curb.setMatrixAt(ci, m); curb.setColorAt(ci, c.setHex((i / 2) % 2 ? 0xd8343b : 0xf4f1ea)); ci++;
       }
     }
-    dash.userData.noCast = true; this.scene.add(dash, curb);
-    if (natureReady()) {
+    dash.userData.noCast = true; if (!(this.ultra && this.place.walk)) this.scene.add(dash, curb);
+    if (this.ultra && this.place.walk) { /* iron barriers and sidewalks come with the town */ }
+    else if (natureReady()) {
       // steel rails, painted red and white where the road bends, and tyre stacks outside the tight corners
       const bend = (i) => { const a = this.T[(i + N - 9) % N], b = this.T[(i + 9) % N]; return a.x * b.x + a.z * b.z < 0.93; };
-      this.scene.add(guardRail(this.P, this.Nn, this.Y, WALL + 0.75, bend));
+      this.scene.add(guardRail(this.P, this.Nn, this.Y, this.wall + 0.75, bend));
       const spots = []; for (let i = 0; i < N; i += 2) { const a = this.T[(i + N - 9) % N], b = this.T[(i + 9) % N], turn = a.x * b.z - a.z * b.x; if (Math.abs(turn) > 0.55) spots.push([i, turn > 0 ? -1 : 1]); }
       const tg = new THREE.TorusGeometry(0.42, 0.2, 8, 16).rotateX(Math.PI / 2), ty = new THREE.InstancedMesh(tg, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), Math.max(1, spots.length * 3)); let ti = 0; ty.count = spots.length * 3;
-      for (const [i, sd] of spots) for (let h = 0; h < 3; h++) { const p = this.P[i], n = this.Nn[i]; m.makeTranslation(p.x + n.x * (WALL + 0.35) * sd, 0.2 + h * 0.38 + this.Y[i], p.z + n.z * (WALL + 0.35) * sd); ty.setMatrixAt(ti, m); ty.setColorAt(ti++, c.setHex(h === 1 && i % 4 ? 0xd9d6cf : 0x17181a)); }
+      for (const [i, sd] of spots) for (let h = 0; h < 3; h++) { const p = this.P[i], n = this.Nn[i]; m.makeTranslation(p.x + n.x * (this.wall + 0.35) * sd, 0.2 + h * 0.38 + this.Y[i], p.z + n.z * (this.wall + 0.35) * sd); ty.setMatrixAt(ti, m); ty.setColorAt(ti++, c.setHex(h === 1 && i % 4 ? 0xd9d6cf : 0x17181a)); }
       this.scene.add(ty);
     } else {
     // tyre walls along the outside of the run-off area
@@ -119,7 +130,7 @@ export default class Kart {
     let wi = 0;
     for (let i = 0; i < N; i += 3) for (const sd of [-1, 1]) for (const hh of [0.25, 0.75]) {
       const p = this.P[i], n = this.Nn[i];
-      m.compose(new THREE.Vector3(p.x + n.x * (WALL + 0.8) * sd, hh + this.Y[i], p.z + n.z * (WALL + 0.8) * sd), q.identity(), new THREE.Vector3(1, 1, 1));
+      m.compose(new THREE.Vector3(p.x + n.x * (this.wall + 0.8) * sd, hh + this.Y[i], p.z + n.z * (this.wall + 0.8) * sd), q.identity(), new THREE.Vector3(1, 1, 1));
       wall.setMatrixAt(wi++, m);
     }
     this.scene.add(wall);
@@ -129,7 +140,7 @@ export default class Kart {
     sl.position.set(this.P[0].x, 0.05 + this.Y[0], this.P[0].z); sl.rotation.y = Math.atan2(-this.T[0].z, this.T[0].x); sl.userData.noCast = true; this.scene.add(sl);
     const gantry = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: 0xc9ccc4, metalness: 0.8, roughness: 0.3 });
     for (const sd of [-1, 1]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 7, 16), steel); post.position.set(0, 3.5, sd * (HALF + 1.5)); gantry.add(post); }
-    const beam = new THREE.Mesh(new RoundedBoxGeometry(1, 1.6, HALF * 2 + 4, 3, 0.2), new THREE.MeshStandardMaterial({ color: 0x1d5a63, roughness: 0.5 })); beam.position.y = 7.3; gantry.add(beam);
+    const beam = new THREE.Mesh(new RoundedBoxGeometry(1, 1.6, HALF * 2 + 4, 3, 0.2), new THREE.MeshStandardMaterial({ color: this.ultra ? 0x4a2418 : 0x1d5a63, roughness: 0.5 })); beam.position.y = 7.3; gantry.add(beam);
     const lab = makeLabel('TANA RUSH', HALF * 2 + 2); lab.position.set(0.52, 7.3, 0); lab.rotation.y = Math.PI / 2; gantry.add(lab);
     const lab2 = lab.clone(); lab2.position.x = -0.52; lab2.rotation.y = -Math.PI / 2; gantry.add(lab2);
     gantry.position.copy(this.P[0]); gantry.position.y = this.Y[0]; gantry.rotation.y = Math.atan2(-this.T[0].z, this.T[0].x); this.scene.add(gantry);
@@ -162,14 +173,14 @@ export default class Kart {
     const cz = T0.lake ? T0.lake.z : T0.ctrl.reduce((a, p) => a + p[1], 0) / T0.ctrl.length;
     this.centre = { x: cx, z: cz };
     const keep = (x, z, rad) => Math.hypot(x - cx, z - cz) < rad;
-    const gtex = tex[T0.ground](); gtex.repeat.set(natureReady() ? 200 : 70, natureReady() ? 200 : 70);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000).rotateX(-Math.PI / 2), addMacro(new THREE.MeshStandardMaterial({ map: gtex, roughness: 0.95, color: T0.ground === 'asphalt' ? 0x9a9590 : 0xffffff })));
+    const street = this.ultra && this.place.walk, gtex = tex[street ? 'laterite' : T0.ground](); gtex.repeat.set(natureReady() ? 200 : 70, natureReady() ? 200 : 70);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000).rotateX(-Math.PI / 2), addMacro(new THREE.MeshStandardMaterial({ map: gtex, roughness: 0.95, color: street ? 0xd8c4ae : T0.ground === 'asphalt' ? 0x9a9590 : 0xffffff })));
     ground.position.set(cx, this.terrain ? -0.6 : 0, cz); ground.userData.noCast = true; sc.add(ground);
     if (this.terrain) {
       const d = this.terrain, geo = new THREE.PlaneGeometry(d.gsize, d.gsize, d.G - 1, d.G - 1).rotateX(-Math.PI / 2), pa = geo.attributes.position;
       for (let k = 0; k < pa.count; k++) pa.setY(k, d.grid[k]);
       geo.computeVertexNormals(); geo.attributes.uv.array.forEach((u, k, arr) => (arr[k] = u * d.gsize / (natureReady() ? 4.5 : 9)));
-      const gt = tex.grass(); gt.repeat.set(1, 1);
+      const gt = street ? tex.laterite() : tex.grass(); gt.repeat.set(1, 1);
       const hills = new THREE.Mesh(geo, addMacro(new THREE.MeshStandardMaterial({ map: gt, roughness: 0.95 })));
       hills.position.set(d.gx0 + d.gsize / 2, 0, d.gz0 + d.gsize / 2); hills.receiveShadow = true; hills.userData.noCast = true; sc.add(hills);
     }
@@ -182,11 +193,11 @@ export default class Kart {
     if (T0.landmark === 'anosy') {
       const col = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 12, 24), new THREE.MeshStandardMaterial({ color: 0xe4e0d4, roughness: 0.6 })); col.position.set(cx, 6, cz); sc.add(col);
       const angel = new THREE.Mesh(new THREE.SphereGeometry(1.1, 32, 24), new THREE.MeshStandardMaterial({ color: 0xc9a25a, metalness: 0.9, roughness: 0.25 })); angel.position.set(cx, 12.8, cz); sc.add(angel);
-    } else if (T0.landmark === 'market') this.market(cx, cz);
+    } else if (T0.landmark === 'market') { if (!this.ultra) this.market(cx, cz); }
     else if (T0.landmark === 'tower') this.tower(cx, cz);
     else if (T0.landmark === 'rova') { this.rova(cx, cz); clear = 26; }
     else if (T0.landmark === 'roundabout') this.roundabout(cx, cz);
-    else if (T0.landmark === 'towers') this.towers(cx, cz, keep);
+    else if (T0.landmark === 'towers' && !this.ultra) this.towers(cx, cz, keep);
     else if (T0.landmark === 'palace') { this.palace(cx, cz); clear = 50; }
     else if (T0.landmark === 'church') this.church(cx, cz);
     else if (T0.landmark === 'tombs') this.tombs(cx, cz);
@@ -199,7 +210,7 @@ export default class Kart {
       const plots = [];
       for (let gx = -260; gx < 320; gx += 14) for (let gz = -170; gz < 280; gz += 11) {
         const x = gx + (r() - 0.5) * 2, z = gz + (r() - 0.5) * 2;
-        if (this.trackDist(x, z) < WALL + 10 || keep(x, z, 22)) continue;
+        if (this.trackDist(x, z) < this.wall + (this.ultra ? 27 : 10) || keep(x, z, 22)) continue;
         plots.push([x, z]);
       }
       const water = new THREE.InstancedMesh(new THREE.PlaneGeometry(12.4, 9.4).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.6, roughness: 0.15 }), plots.length);
@@ -212,15 +223,17 @@ export default class Kart {
       });
       water.userData.noCast = rice.userData.noCast = true; sc.add(water, rice);
     }
+    if (this.ultra) this.dress(cx, cz, clear);
     // instanced trees (smooth crowns) away from the track
     const trees = [];
-    for (let i = 0; i < T0.trees * 4 && trees.length < T0.trees; i++) {
+    const wanted = street ? 0 : this.ultra ? T0.trees * 0.6 : T0.trees;
+    for (let i = 0; i < T0.trees * 4 && trees.length < wanted; i++) {
       const x = cx + (r() - 0.5) * 560, z = cz + (r() - 0.5) * 500;
-      if (this.trackDist(x, z) < WALL + 4 || keep(x, z, clear) || (T0.lake && Math.hypot((x - T0.lake.x) / T0.lake.sx, (z - T0.lake.z) / T0.lake.sz) < T0.lake.r + 4)) continue;
-      if (T0.paddies && this.trackDist(x, z) > WALL + 14 && r() < 0.8) continue; // trees mostly along the road
+      if (this.trackDist(x, z) < this.wall + (this.ultra ? 20 : 4) || keep(x, z, clear) || (T0.lake && Math.hypot((x - T0.lake.x) / T0.lake.sx, (z - T0.lake.z) / T0.lake.sz) < T0.lake.r + 4)) continue;
+      if (T0.paddies && this.trackDist(x, z) > this.wall + 14 && r() < 0.8) continue; // trees mostly along the road
       trees.push([x, z, 0.8 + r() * 0.7, r() < T0.jacaranda, r() < (T0.euca || 0)]);
     }
-    if (natureReady()) sc.add(plantTrees(trees.map(([x, z, s, jac, euca]) => [x, 0, z, s * 0.95, jac, euca && !jac]), r, isLite()));
+    if (!trees.length) { /* the street has its own */ } else if (natureReady()) sc.add(plantTrees(trees.map(([x, z, s, jac, euca]) => [x, this.groundAt(x, z), z, s * 0.95, jac, euca && !jac]), r, MOBILE));
     else {
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.3, 1, 12), new THREE.MeshStandardMaterial({ color: 0x4a3b30, roughness: 0.95 }), Math.max(1, trees.length));
     const crown = new THREE.InstancedMesh(blobGeo(3, 0.4, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }), Math.max(1, trees.length * 2));
@@ -249,13 +262,13 @@ export default class Kart {
       if (!list.length) continue;
       const im = new THREE.InstancedMesh(cardGeo, leafMat(hue), list.length);
       list.forEach((mm, k) => { im.setMatrixAt(k, mm); im.setColorAt(k, c.setScalar(0.8 + r() * 0.35)); });
-      im.userData.noCast = isLite(); sc.add(im);
+      im.userData.noCast = MOBILE; sc.add(im);
     }
     }
     // grass tufts along the run-off and the infield
-    if (T0.ground !== 'asphalt' && !T0.real) {
+    if (T0.ground !== 'asphalt' && !T0.real && !street) {
       const tuftGeo = (() => { const a = new THREE.PlaneGeometry(1.5, 0.9).translate(0, 0.45, 0), b = a.clone().rotateY(Math.PI / 2); const g = new THREE.BufferGeometry(); const pa = [...a.attributes.position.array, ...b.attributes.position.array], ua = [...a.attributes.uv.array, ...b.attributes.uv.array]; g.setAttribute('position', new THREE.Float32BufferAttribute(pa, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(ua, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pa.length).fill(0).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3)); g.setIndex([0, 2, 1, 2, 3, 1, 4, 6, 5, 6, 7, 5]); return g; })();
-      const want = isLite() ? 4000 : 14000, far = T0.paddies ? WALL + 9 : WALL + 32, tufts = [];
+      const want = MOBILE ? 4000 : 14000, far = T0.paddies ? this.wall + 9 : this.wall + 32, tufts = [];
       for (let i = 0; i < want * 3 && tufts.length < want; i++) {
         const k = Math.floor(r() * N), p = this.P[k], n = this.Nn[k], d = (HALF + 1.3 + r() * (far - HALF)) * (r() < 0.5 ? -1 : 1);
         const x = p.x + n.x * d + (r() - 0.5) * 4, z = p.z + n.z * d + (r() - 0.5) * 4;
@@ -265,36 +278,38 @@ export default class Kart {
       }
       const grass = new THREE.InstancedMesh(tuftGeo, new THREE.MeshStandardMaterial({ map: grassTex(), alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.9 }), tufts.length);
       // both faces of a tuft are lit from above, like the lawn under it
-      grass.material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);'); }; grass.material.customProgramCacheKey = () => 'tuft'; grass.material.userData.smooth = true; // son éclairage a besoin des normales lissées
-      tufts.forEach(([x, z], k) => { const sc2 = 0.6 + r() * 0.9; m.compose(new THREE.Vector3(x, 0, z), q.clone().setFromAxisAngle(up, r() * 3), new THREE.Vector3(sc2, sc2 * (0.7 + r() * 0.6), sc2)); grass.setMatrixAt(k, m); grass.setColorAt(k, c.setHSL(0.21 + r() * 0.06, 0.38, 0.46 + r() * 0.22)); });
+      grass.material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);'); }; grass.material.customProgramCacheKey = () => 'tuft';
+      tufts.forEach(([x, z], k) => { const sc2 = 0.6 + r() * 0.9; m.compose(new THREE.Vector3(x, this.groundAt(x, z), z), q.clone().setFromAxisAngle(up, r() * 3), new THREE.Vector3(sc2, sc2 * (0.7 + r() * 0.6), sc2)); grass.setMatrixAt(k, m); grass.setColorAt(k, c.setHSL(0.21 + r() * 0.06, 0.38, 0.46 + r() * 0.22)); });
       grass.userData.noCast = true; sc.add(grass);
     }
     // houses: far hills, a dense city along the road, or scattered villages
     const wall = tex.wall(5);
     const WALLC = [0xa05c3d, 0xc9b48f, 0xd8cdb5, 0x8e4f37, 0xb9875c, 0xe6dccb], ROOF = [0x6b2f25, 0x7a3a2c, 0x5d6366];
-    if (T0.houses === 'hills') {
+    if (this.ultra) { /* built with the town */ }
+    else if (T0.houses === 'hills') {
       for (let i = 0, n = 0; i < 600 && n < 90; i++) {
         const a = r() * Math.PI * 2, rad = 210 + r() * 90, x = cx - 5 + Math.cos(a) * rad * 1.2, z = cz + Math.sin(a) * rad;
-        const hs = makeHouse(3 + r() * 3, 4 + r() * 5, 3 + r() * 3, WALLC[n % 5], ROOF[n % 3], wall); hs.position.set(x, 0, z); hs.rotation.y = r() * 6; sc.add(hs); n++;
+        const hs = makeHouse(3 + r() * 3, 4 + r() * 5, 3 + r() * 3, WALLC[n % 5], ROOF[n % 3], wall); hs.position.set(x, this.groundAt(x, z), z); hs.rotation.y = r() * 6; sc.add(hs); n++;
       }
     } else if (T0.houses === 'city') {
       // facades lined up along both sides, a few streets back
       for (let i = 0; i < N; i += 7) for (const sd of [-1, 1]) for (const row of [0, 1]) {
-        const p = this.P[i], n = this.Nn[i], d = WALL + 6 + row * 13 + r() * 3;
+        const p = this.P[i], n = this.Nn[i], d = this.wall + 6 + row * 13 + r() * 3;
         const x = p.x + n.x * d * sd, z = p.z + n.z * d * sd;
-        if (this.trackDist(x, z) < WALL + 4 || keep(x, z, 30) || r() < 0.25) continue;
+        if (this.trackDist(x, z) < this.wall + 4 || keep(x, z, 30) || r() < 0.25) continue;
         const h = row ? 10 + r() * 14 : 6 + r() * 8;
         const hs = makeHouse(6 + r() * 3, h, 6 + r() * 3, WALLC[(i + row) % 6], ROOF[i % 3], wall);
-        hs.position.set(x, 0, z); hs.rotation.y = Math.atan2(-this.T[i].z, this.T[i].x); sc.add(hs);
+        hs.position.set(x, this.groundAt(x, z), z); hs.rotation.y = Math.atan2(-this.T[i].z, this.T[i].x); sc.add(hs);
       }
     } else if (T0.houses === 'village') {
       for (let i = 0, n = 0; i < 400 && n < 40; i++) {
         const x = cx + (r() - 0.5) * 480, z = cz + (r() - 0.5) * 420;
-        if (this.trackDist(x, z) < WALL + 12 || keep(x, z, clear + 8)) continue;
+        if (this.trackDist(x, z) < this.wall + 12 || keep(x, z, clear + 8)) continue;
         for (let k = 0; k < 3; k++) { const hs = makeHouse(3 + r() * 2, 3.5 + r() * 2.5, 3 + r() * 2, WALLC[(n + k) % 5], ROOF[k % 3], wall); hs.position.set(x + k * 6 - 6, 0, z + (r() - 0.5) * 6); hs.rotation.y = r() * 0.5; sc.add(hs); }
         n++;
       }
     }
+    if (street) return;
     // grandstand by the start line
     const s0 = 6, p = this.P[s0], nn = this.Nn[s0], ang = Math.atan2(-this.T[s0].z, this.T[s0].x);
     const stand = new THREE.Group();
@@ -313,7 +328,14 @@ export default class Kart {
     }
     // the stand faces the track from the outside of the loop
     const out = Math.sign((p.x - cx) * nn.x + (p.z - cz) * nn.z) || 1;
-    stand.position.set(p.x + nn.x * (WALL + 4) * out, this.Y[s0], p.z + nn.z * (WALL + 4) * out); stand.rotation.y = ang + (out < 0 ? Math.PI : 0); sc.add(stand);
+    stand.position.set(p.x + nn.x * (this.wall + 4) * out, this.Y[s0], p.z + nn.z * (this.wall + 4) * out); stand.rotation.y = ang + (out < 0 ? Math.PI : 0); sc.add(stand);
+  }
+
+  // the ultra look: town, trees, lamps and passers-by along the road
+  dress(cx, cz, clear) {
+    this.clear = clear; const s = this.P[6]; this.keepOut = this.place.walk ? null : (x, z) => Math.hypot(x - s.x, z - s.z) < 34;
+    const { folk } = dressTrack(this, this.place);
+    if (humansReady() && folk.length) { const c = makeCrowd(this.ctx.renderer, folk, this.r, true); c.userData.u.uJoy.value = 0; this.scene.add(c); }
   }
 
   // Real district from a 3D-printable city map (terraprinter.com, OpenStreetMap data):
@@ -334,7 +356,7 @@ export default class Kart {
         const k = t * 9;
         a.set(B[k] * Q, B[k + 1] * Q, B[k + 2] * Q); b.set(B[k + 3] * Q, B[k + 4] * Q, B[k + 5] * Q); c.set(B[k + 6] * Q, B[k + 7] * Q, B[k + 8] * Q);
         const cx = (a.x + b.x + c.x) / 3, cz = (a.z + b.z + c.z) / 3, cell = ((cx / 6) | 0) * 1000 + ((cz / 6) | 0);
-        let blocked = skip.get(cell); if (blocked === undefined) { blocked = near(cx, cz) < WALL + 1.5; skip.set(cell, blocked); }
+        let blocked = skip.get(cell); if (blocked === undefined) { blocked = near(cx, cz) < this.wall + 1.5; skip.set(cell, blocked); }
         if (blocked) continue;
         nrm.subVectors(c, b).cross(b.clone().sub(a)).normalize();
         const col = PAL[C[t] % PAL.length];
@@ -360,7 +382,7 @@ export default class Kart {
         const pos = [], uv = [];
         for (let t = 0; t < n; t++) {
           const o = t * 9, mx = (A[o] + A[o + 3] + A[o + 6]) / 3, mz = (A[o + 2] + A[o + 5] + A[o + 8]) / 3;
-          if (street && this.terrain && near(mx, mz) < WALL + 8) continue;
+          if (street && this.terrain && near(mx, mz) < this.wall + 8) continue;
           for (let v = 0; v < 3; v++) { const x = A[o + v * 3], z = A[o + v * 3 + 2]; pos.push(x, (street && this.terrain ? this.groundAt(x, z) + 0.05 : A[o + v * 3 + 1]) + y, z); uv.push(x / 8, z / 8); }
         }
         return [pos, uv];
@@ -370,8 +392,8 @@ export default class Kart {
       const [wp] = flat(W, nw, 0.015); const water = mesh(wp, null, null, new THREE.MeshStandardMaterial({ color: 0x2e5a73, metalness: 0.9, roughness: 0.08 }));
       water.userData.noCast = true; city.add(water);
       // trees: leaf cards around a trunk, skipped where they would stand on the circuit
-      const pts = []; for (let i = 0; i < nt; i++) { const x = T[i * 3] * Q, z = T[i * 3 + 1] * Q; if (near(x, z) > WALL + 7) pts.push([x, z, Math.min(1.6, Math.max(0.8, T[i * 3 + 2] * Q / 6))]); }
-      if (natureReady()) city.add(plantTrees(pts.map(([x, z, s]) => [x, this.groundAt(x, z), z, s * 0.85, this.r() < this.T0.jacaranda, false]), this.r, isLite()));
+      const pts = []; for (let i = 0; i < nt; i++) { const x = T[i * 3] * Q, z = T[i * 3 + 1] * Q; if (near(x, z) > this.wall + 7) pts.push([x, z, Math.min(1.6, Math.max(0.8, T[i * 3 + 2] * Q / 6))]); }
+      if (natureReady()) city.add(plantTrees(pts.map(([x, z, s]) => [x, this.groundAt(x, z), z, s * 0.85, this.r() < this.T0.jacaranda, false]), this.r, MOBILE));
       else {
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), r = this.r, cards = [], purple = [];
       const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.3, 1, 10), new THREE.MeshStandardMaterial({ color: 0x4a3b30, roughness: 0.95 }), Math.max(1, pts.length));
@@ -410,7 +432,7 @@ export default class Kart {
     const frame = new THREE.MeshStandardMaterial({ color: 0xe8e4dc, roughness: 0.6 });
     for (let i = 0, n = 0; i < 200 && n < 12; i++) {
       const a = r() * Math.PI * 2, d = 50 + r() * 14, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d * 0.85;
-      if (this.trackDist(x, z) < WALL + 9) continue;
+      if (this.trackDist(x, z) < this.wall + 9) continue;
       const w = 7 + r() * 5, h = 22 + r() * 34, dd = 7 + r() * 5;
       const t = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), glass[n % 4]); t.position.set(x, h / 2, z); t.rotation.y = r() * 1.5; sc.add(t);
       const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 1, dd + 0.6), frame); cap.position.set(x, h + 0.5, z); cap.rotation.y = t.rotation.y; sc.add(cap);
@@ -470,7 +492,7 @@ export default class Kart {
     const brick = new THREE.MeshStandardMaterial({ color: 0xa24a2c, map: tex.wall(11), roughness: 0.95 }), soot = new THREE.MeshStandardMaterial({ color: 0x2b2522, roughness: 1 });
     for (let i = 0, n = 0; i < 300 && n < 18; i++) {
       const x = cx + (r() - 0.5) * 420, z = cz + (r() - 0.5) * 360;
-      if (this.trackDist(x, z) < WALL + 10 || Math.hypot(x - cx, z - cz) < 30) continue;
+      if (this.trackDist(x, z) < this.wall + 10 || Math.hypot(x - cx, z - cz) < 30) continue;
       const w = 5 + r() * 4, h = 3 + r() * 3, d = 4 + r() * 3, rot = r() * 3;
       const pile = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), brick); pile.position.set(x, h / 2, z); pile.rotation.y = rot; sc.add(pile);
       const top = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, 0.6, d * 0.9), soot); top.position.set(x, h + 0.3, z); top.rotation.y = rot; sc.add(top);
@@ -485,7 +507,7 @@ export default class Kart {
     const head = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, 0.25, 0.5), new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xfff1cf, emissiveIntensity: 1.4 }), n);
     let k = 0;
     for (let i = 0; i < N && k < n; i += 24) for (const sd of [-1, 1]) {
-      const p = this.P[i], nn = this.Nn[i], d = (WALL + 2.5) * sd;
+      const p = this.P[i], nn = this.Nn[i], d = (this.wall + 2.5) * sd;
       q.setFromAxisAngle(up, Math.atan2(-nn.z, nn.x) + (sd < 0 ? Math.PI : 0));
       m.compose(new THREE.Vector3(p.x + nn.x * d, 4, p.z + nn.z * d), q, new THREE.Vector3(1, 1, 1)); pole.setMatrixAt(k, m);
       m.compose(new THREE.Vector3(p.x + nn.x * (d - sd * 1.4), 8, p.z + nn.z * (d - sd * 1.4)), q, new THREE.Vector3(1, 1, 1)); head.setMatrixAt(k, m); k++;
@@ -597,9 +619,6 @@ export default class Kart {
       if (inp.pad) { thr = Math.max(inp.gas || 0, inp.a0 ? 1 : 0); brake = Math.max(inp.lt || 0, inp.y > 0.85 ? 1 : 0); drift = inp.b0; steer = Math.sign(inp.x) * Math.abs(inp.x) ** 1.5; }
       else { thr = inp.a || inp.y < -0.4 ? 1 : 0; brake = inp.y > 0.4 ? 1 : 0; drift = inp.b; steer = inp.x; }
       use = inp.c;
-      if (inp.horn && !k.hornHeld) this.ctx.sfx.horn(); k.hornHeld = inp.horn;
-      // regard libre au stick droit : la caméra tourne autour de la voiture puis revient derrière
-      k.look = (k.look || 0) + ((inp.cx || 0) * 2.4 - (k.look || 0)) * Math.min(1, dt * 9);
     }
     const max = (p.bot ? k.botMax : V.top) * (k.boost > 0 ? 1.3 : 1) * (this.offroad(p) ? V.off : 1);
     if (k.spin > 0) { k.spin -= dt; k.yaw += dt * 12; k.speed *= 1 - 3 * dt; thr = 0; }
@@ -741,8 +760,8 @@ export default class Kart {
       const along = (fx * this.T[k.s].x + fz * this.T[k.s].z), slope = ((a - b) / seg) * along;
       k.speed -= 9.8 * slope * dt * 0.9; k.pitch = Math.atan(slope); k.y = this.Y[k.s];
     }
-    if (Math.abs(k.lat) > WALL) {
-      const sd = Math.sign(k.lat); k.x -= n.x * (k.lat - sd * WALL); k.z -= n.z * (k.lat - sd * WALL); k.lat = sd * WALL;
+    if (Math.abs(k.lat) > this.wall) {
+      const sd = Math.sign(k.lat); k.x -= n.x * (k.lat - sd * this.wall); k.z -= n.z * (k.lat - sd * this.wall); k.lat = sd * this.wall;
       if (k.speed > 12) { k.st.walls++; k.speed *= 0.6; this.ctx.rumble(p, 0.7, 140); }
       // in simulation the wall also straightens the car, so that it does not stay stuck against it
       if (k.hv != null) { const t = this.T[k.s], along = Math.atan2(-t.z, t.x) + (Math.cos(k.hv) * t.x - Math.sin(k.hv) * t.z < 0 ? Math.PI : 0); k.hv += wrap(along - k.hv) * 0.5; k.yaw += wrap(along - k.yaw) * 0.25; }
@@ -797,13 +816,13 @@ export default class Kart {
     const k = p.k; if (k.hv == null || !p.local) return;
     const sp = Math.abs(k.speed), slip = Math.abs(wrap(k.yaw - k.hv)), off = this.offroad(p), y = (this.Y[k.s] || 0), c = Math.cos(k.yaw), s = -Math.sin(k.yaw), wb = k.V.wb * 0.5;
     const skid = off ? 0 : clamp((slip - 0.1) * 3, 0, 1) * clamp(sp / 10, 0, 1) + (k.brk > 0.85 && sp > 9 ? 0.4 : 0) + (k.gas > 0.9 && sp < 7 && sp > 0.5 ? 0.45 : 0) + (k.spin > 0 ? 0.8 : 0); k.skid = Math.min(1, skid);
-    for (const sd of [-1, 1]) { const x = k.x - c * wb - s * 0.72 * sd, z = k.z - s * wb + c * 0.72 * sd; this.fx.mark(p.id + sd, x, y + 0.035, z, Math.cos(k.hv), -Math.sin(k.hv), 0.13, off ? 0 : k.skid * 0.62);
+    for (const sd of [-1, 1]) { const x = k.x - c * wb - s * 0.72 * sd, z = k.z - s * wb + c * 0.72 * sd; this.fx.mark(p.id + sd, x, y + 0.035, z, Math.cos(k.hv), -Math.sin(k.hv), 0.13, off ? 0 : k.skid * (this.ultra ? 0.34 : 0.62));
       if (k.skid > 0.35 && Math.random() < dt * 34 * k.skid) this.fx.puff(x, y + 0.25, z, c * k.speed * 0.25, s * k.speed * 0.25, 0.9 + k.skid, 0xd6d8da, 1.1, 0.34);
       if (off && sp > 7 && Math.random() < dt * 26) this.fx.puff(x, y + 0.2, z, c * k.speed * 0.2, s * k.speed * 0.2, 1 + sp * 0.03, this.T0.ground === 'asphalt' ? 0xb0aba2 : 0xa98a63, 1.2, 0.42); }
     if (k.boost > 0 && Math.random() < dt * 30) this.fx.puff(k.x - c * 1.9, y + 0.5, k.z - s * 1.9, -c * 3, -s * 3, 0.5, 0xffb45a, 0.4, 0.6);
   }
   frame(dt, t, players) {
-    this.cars = players; if (!this.fx) this.fx = new Fx(this.scene); this.fx.update(dt); wind.value = t;
+    this.cars = players; if (!this.fx) this.fx = new Fx(this.scene); if (this.ultra) this.fx.tint = this.place.mood === 'dusk' ? 0x9a7a62 : 0xd9bf9e; this.fx.update(dt); wind.value = t;
     if (this.crowd) this.crowd.userData.u.uT.value = t;
     for (const p of players) if (p.k && dt > 0) this.effects(p, dt);
     for (const p of players) {
@@ -842,7 +861,7 @@ export default class Kart {
     const k = p.k, dir = k.hv != null ? k.yaw - wrap(k.yaw - k.hv) * 0.55 : k.yaw, sp = Math.max(0, k.speed), g = cam.userData;
     if (g.yaw == null || Math.hypot(cam.position.x - k.x, cam.position.z - k.z) > 30) { g.yaw = dir; g.d = 6.4; g.y = this.Y[k.s] || 0; }
     g.yaw += wrap(dir - g.yaw) * (1 - Math.exp(-dt * 7)); g.d += (6.1 + sp * 0.028 + clamp((k.ax || 0) * 0.03, -0.7, 0.8) - g.d) * (1 - Math.exp(-dt * 4));
-    const ky = this.Y[k.s] || 0, vy = g.yaw - (k.look || 0), fx = Math.cos(vy), fz = -Math.sin(vy), t = performance.now() / 1000, off = this.offroad(p) && k.ft == null; g.y += (ky - g.y) * (1 - Math.exp(-dt * 9));
+    const ky = this.Y[k.s] || 0, fx = Math.cos(g.yaw), fz = -Math.sin(g.yaw), t = performance.now() / 1000, off = this.offroad(p) && k.ft == null; g.y += (ky - g.y) * (1 - Math.exp(-dt * 9));
     const sh = (off ? 0.05 : 0.007) * Math.min(1, sp / 25) + (k.bump > 0 ? 0.08 : 0), jx = Math.sin(t * 47) * sh, jy = Math.sin(t * 61 + 1) * sh;
     cam.position.set(k.x - fx * g.d - fz * jx, g.y + 2.35 + jy, k.z - fz * g.d + fx * jx);
     cam.lookAt(k.x + fx * 6, ky + 1.05 + jy * 0.5, k.z + fz * 6);
@@ -869,8 +888,8 @@ export default class Kart {
     const goal = this.ctx.goals && this.ctx.goals.find((g) => t <= g[1]);
     return `<div class="tower">${this.trial ? '' : `<div class="pos">${rank}<sup>${rank === 1 ? 'er' : 'e'}</sup></div>`}<div class="info"><b>Tour ${lap} sur ${this.laps}</b><span>${this.trial ? (goal ? `${goal[0]} : ${fmt(goal[1])}` : 'Contre-la-montre') : `${players.length} pilotes`}</span></div></div>` +
       `<div class="clock">${fmt(k.ft ?? t)}${left != null ? `<small>Fin de course dans ${left} s</small>` : ''}</div>` +
-      `<div class="dial"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="rgba(42,27,25,.93)"/><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="8" stroke-dasharray="${arc} 999" transform="rotate(135 60 60)" stroke-linecap="round"/><circle cx="60" cy="60" r="52" fill="none" stroke="${k.boost > 0 || (k.V.gears > 1 && k.rpm > 0.9) ? '#e0483a' : '#f5b942'}" stroke-width="8" stroke-dasharray="${arc * frac} 999" transform="rotate(135 60 60)" stroke-linecap="round"/></svg><b>${kmh}<small>km/h</small></b>${gear ? `<em class="gear">${gear}</em>` : ''}</div>` +
-      (this.trial ? '' : `<div class="itemslot ${k.item ? 'full' : ''}"><div class="ic"><svg><use href="#${k.item ? ITEM_ICON[k.item] : 'i-box'}"/></svg></div><span>${k.item ? `<b>${ITEM_LABEL[k.item]}</b><br>${this.ctx.glyph(p, 'item')} pour l’utiliser` : 'Passez dans une boîte pour gagner un objet'}</span></div>`) +
+      `<div class="dial"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="rgba(20,33,61,.84)"/><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="8" stroke-dasharray="${arc} 999" transform="rotate(135 60 60)" stroke-linecap="round"/><circle cx="60" cy="60" r="52" fill="none" stroke="${k.boost > 0 || (k.V.gears > 1 && k.rpm > 0.9) ? '#e0483a' : '#ffc93c'}" stroke-width="8" stroke-dasharray="${arc * frac} 999" transform="rotate(135 60 60)" stroke-linecap="round"/></svg><b>${kmh}<small>km/h</small></b>${gear ? `<em class="gear">${gear}</em>` : ''}</div>` +
+      (this.trial ? '' : `<div class="itemslot ${k.item ? 'full' : ''}"><div class="ic"><svg><use href="#${k.item ? ITEM_ICON[k.item] : 'i-box'}"/></svg></div><span>${k.item ? `<b>${ITEM_LABEL[k.item]}</b><br>X ou E pour l’utiliser` : 'Passez dans une boîte pour gagner un objet'}</span></div>`) +
       (k.drift > 0.9 ? `<div class="turbo">Mini-turbo prêt</div>` : '') +
       `<div class="minimap"><svg viewBox="0 0 100 100"><path d="${this.mapPath}" class="mm-road"/>` +
       players.filter((q) => q.k).map((q) => { const [x, y] = this.map(q.k.x, q.k.z); return `<circle cx="${x}" cy="${y}" r="${q === p ? 4.2 : 3}" fill="#${q.color.toString(16).padStart(6, '0')}" stroke="#fff" stroke-width="${q === p ? 1.6 : 0.8}"/>`; }).join('') + `</svg></div>`;
@@ -893,6 +912,6 @@ function chevrons() {
 }
 function qTex() {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#ffc93c'; g.beginPath(); g.roundRect(8, 8, 112, 112, 22); g.fill(); g.fillStyle = '#14213d'; g.font = '800 84px "Rubik Variable", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 66, 70);
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#ffc93c'; g.beginPath(); g.roundRect(8, 8, 112, 112, 22); g.fill(); g.fillStyle = '#14213d'; g.font = '800 84px "Bricolage Grotesque Variable", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 66, 70);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }

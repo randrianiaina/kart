@@ -1,8 +1,8 @@
 // Co-op adventure on an island near Tana: find the 12 fragments together, then open the temple.
 // The host decides who picked what and runs the bugs; everyone else just sends requests.
-import { natureReady, plantTrees, islandGround, wind } from '../render/nature.js';
-import { THREE, isLite, makeTag, sceneWithSky, followSun, enableShadows, tex, makeCharacter, animateCharacter, makeHouse, makeLabel, makeCrystal, makeBug, blobGeo, rng, glow, COLORS, RoundedBoxGeometry } from '../render/gfx.js';
-import { newBody, stepBody } from './shared/char.js';
+import { natureReady, plantTrees, islandGround, wind } from '../nature.js';
+import { THREE, MOBILE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeCharacter, animateCharacter, makeHouse, makeLabel, makeCrystal, makeBug, blobGeo, rng, glow, COLORS, RoundedBoxGeometry } from '../gfx.js';
+import { newBody, stepBody } from '../char.js';
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const BUMPS = [[0, -50, 14, 30], [62, 28, 8, 22], [-58, 34, 9, 24], [-44, -76, 7, 18], [72, -52, 7, 20], [20, 70, 3, 26]];
@@ -18,7 +18,7 @@ const TIME_LIMIT = 15 * 60;
 
 export default class Adventure {
   static title = 'Aventure en coopération'; static icon = '🗺';
-  static goal = 'Trouvez ensemble les 12 fragments, puis entrez dans le temple.';
+  static goal = 'Trouvez ensemble les 12 fragments, puis entrez dans le temple. Stick droit ou J et L pour tourner la caméra.';
 
   constructor(ctx) {
     this.ctx = ctx; this.r = rng(ctx.seed);
@@ -57,8 +57,7 @@ export default class Adventure {
         if (Math.hypot(x - CAMP[0], z - CAMP[1]) < 14 || H(x, z) < 1.6) continue;
         const y = Math.min(H(x - w / 2, z - d / 2), H(x + w / 2, z + d / 2), H(x - w / 2, z + d / 2), H(x + w / 2, z - d / 2)) - 0.3;
         const flat = k % 3 === 0;
-        const house = makeHouse(w, h, d, WALLC[k % 6], ROOF[k % 3], wall);
-        if (flat) house.children[1].visible = false;
+        const house = makeHouse(w, h, d, WALLC[k % 6], ROOF[k % 3], wall, flat);
         house.position.set(x, y, z); sc.add(house);
         this.solids.push({ x0: x - w / 2, x1: x + w / 2, y0: y, y1: y + h, z0: z - d / 2, z1: z + d / 2 });
         if (flat) { solid(x + w / 2 + 0.9, z, 1.5, 1.5, Math.min(2, h - 1), crate, y); this.roofs.push([x, y + h + 1, z]); }
@@ -88,7 +87,7 @@ export default class Adventure {
       trees.push([x, h, z, 0.8 + r() * 0.7, r() < 0.3]);
       this.solids.push({ x0: x - 0.35, x1: x + 0.35, y0: h - 0.5, y1: h + 3, z0: z - 0.35, z1: z + 0.35 });
     }
-    if (natureReady()) sc.add(plantTrees(trees.map(([x, y, z, sz, jac]) => [x, y - 0.1, z, sz * 0.9, jac, !jac && r() < 0.15]), r, isLite()));
+    if (natureReady()) sc.add(plantTrees(trees.map(([x, y, z, sz, jac]) => [x, y - 0.1, z, sz * 0.9, jac, !jac && r() < 0.15]), r, MOBILE));
     else {
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.3, 1, 12), new THREE.MeshStandardMaterial({ color: 0x4a3b30, roughness: 0.95 }), trees.length);
     const crown = new THREE.InstancedMesh(blobGeo(3, 0.4, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }), trees.length * 2);
@@ -100,7 +99,7 @@ export default class Adventure {
     sc.add(trunk, crown);
     }
     // camp fire at the spawn
-    const fire = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.5, 20), glow(0xff5a1f, 2.4)); fire.position.set(CAMP[0] + 7, H(CAMP[0] + 7, CAMP[1] - 3) + 0.8, CAMP[1] - 3); sc.add(fire); this.fire = fire;
+    const fire = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.5, 20), glow(0xff5a1f, 2.4)); fire.position.set(CAMP[0] + 7, H(CAMP[0] + 7, CAMP[1] - 3) + 0.8, CAMP[1] - 3); sc.add(fire); this.fire = fire; if (this.ctx.ultra) { fire.material = new THREE.MeshBasicMaterial({ color: 0xff6a1e, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }); const core = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.95, 16), new THREE.MeshBasicMaterial({ color: 0xffc45a, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })); core.position.y = -0.22; fire.add(core); }
     // 12 fragments: rooftops, hilltops, the rock stairs, the beach, behind the temple…
     const spots = [
       ...this.roofs.slice(0, 4),

@@ -1,37 +1,43 @@
 // Football, 5, 7 or 11 a side, seen from the side line. Local players share one screen; every
 // other footballer is driven by the computer. Simplified rules: no offside and no fouls.
-import { THREE, isLite, makeTag, sceneWithSky, followSun, enableShadows, canvasTex, tex, makeCharacter, bakeCharacter, animateCharacter, makeHouse, makeLabel, rng, glow, RoundedBoxGeometry } from '../render/gfx.js';
+import { THREE, MOBILE, makeTag, sceneWithSky, followSun, enableShadows, canvasTex, tex, makeCharacter, bakeCharacter, animateCharacter, makeHouse, makeLabel, rng, glow, RoundedBoxGeometry } from '../gfx.js';
 
-import { humansReady, makeCrowd, SKINS } from '../render/human.js';
-import { photo } from '../render/nature.js';
+import { humansReady, makeCrowd, SKINS } from '../human.js';
+import { photo, wind } from '../nature.js';
+import { buildCourt, CUT } from '../court.js';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const hyp = Math.hypot;
 export const SIZES = {
+  3: { L: 15, W: 8.6, goal: 1.7, box: 3.6, name: 'À 3, murs actifs' },
   5: { L: 20, W: 12.5, goal: 2.3, box: 5, name: 'À 5' },
   7: { L: 26, W: 17, goal: 2.9, box: 7, name: 'À 7' },
   11: { L: 36, W: 24, goal: 3.66, box: 11, name: 'À 11' },
 };
 // positions of a side attacking towards +x, as fractions of the half pitch; the goalkeeper first
 const SHAPE = {
+  3: [[-0.95, 0], [-0.42, -0.42], [0.2, 0.36]],
   5: [[-0.96, 0], [-0.55, 0], [-0.1, -0.55], [-0.1, 0.55], [0.4, 0]],
   7: [[-0.96, 0], [-0.58, -0.42], [-0.58, 0.42], [-0.08, -0.66], [-0.16, 0], [-0.08, 0.66], [0.42, 0]],
   11: [[-0.97, 0], [-0.6, -0.72], [-0.68, -0.25], [-0.68, 0.25], [-0.6, 0.72], [-0.12, -0.45], [-0.2, 0], [-0.12, 0.45], [0.4, -0.62], [0.48, 0], [0.4, 0.62]],
 };
 const LEVEL = { easy: { run: 0.88, tackle: 0.3, keeper: 2.7, think: 0.5, aim: 0.95 }, normal: { run: 0.97, tackle: 0.48, keeper: 3.6, think: 0.34, aim: 0.8 }, hard: { run: 1.04, tackle: 0.66, keeper: 4.7, think: 0.22, aim: 0.65 } };
-const NAMES = ['Zébus', 'Lémuriens'], BAR = 2.3;
+const BAR = 2.3;
 const RUN = 6, SPRINT = 7.9;
 
 export default class Foot {
   static title = 'Football'; static shared = true;
-  static goal = 'Marquez plus de buts que l’équipe d’en face.';
+  static goal = 'A passe ou change de joueur, X tire (gardez appuyé) ou tacle, B sprinte.';
 
   constructor(ctx) {
     this.ctx = ctx; this.r = rng(ctx.seed);
     const o = ctx.opt || {};
-    this.n = SHAPE[o.size] ? +o.size : 5; this.F = SIZES[this.n]; this.minutes = o.minutes || 3; this.versus = !!o.versus;
+    this.n = SHAPE[o.size] ? +o.size : 5; this.F = SIZES[this.n]; this.minutes = o.minutes || 3; this.court = this.n === 3;
+    this.names = this.court ? ['Toamasina', 'Mahajanga'] : ['Zébus', 'Lémuriens'];
+    this.where = this.court ? 'Toamasina, front de mer. 3 contre 3, murs actifs' : `Stade de Tana, ${this.n} contre ${this.n}`; this.versus = !!o.versus;
     this.level = LEVEL[ctx.diffId] || LEVEL.normal;
     this.scene = sceneWithSky(ctx.renderer, 0xc4dbea, 0.0022);
+    this.scene.userData.moodId = this.court ? 'coast' : 'gold'; this.scene.userData.renderer = ctx.renderer;
     this.men = []; this.score = [0, 0]; this.humans = []; this.goals = [];
     this.ball = { x: 0, y: 0.11, z: 0, vx: 0, vy: 0, vz: 0, owner: null, free: 0, last: 0, lastMan: null };
     this.halt = 0; this.phase = 'kick'; this.over = false; this.think = 0; this.tick = 0;
@@ -42,6 +48,7 @@ export default class Foot {
   /* ---------- stadium ---------- */
   build() {
     const { L, W, goal, box } = this.F, sc = this.scene, r = this.r;
+    if (this.court) { this.fans = buildCourt(this.F, sc, goal, BAR); this.crowd = []; this.goalPosts(); this.makeBall(); return; }
     const grass = tex.grass(), lawn = grass.userData.photo; grass.repeat.set(lawn ? 150 : 40, lawn ? 150 : 40);
     const around = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95 })); around.position.y = -0.06; around.userData.noCast = true; sc.add(around);
     // the pitch: mown stripes and white lines, drawn to scale
@@ -65,19 +72,8 @@ export default class Foot {
       }
     });
     const pitch = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, color: 0xb9c2ad, roughness: 0.95, userData: { bright: true } })); if (lawn) mown(pitch.material, grass.image, pw, ph); pitch.userData.noCast = true; sc.add(pitch);
-    // goals: posts, bar and a net
+    this.goalPosts();
     const white = new THREE.MeshStandardMaterial({ color: 0xf6f6f2, roughness: 0.3, metalness: 0.2 });
-    const net = canvasTex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.strokeStyle = '#fff'; g.lineWidth = 4; g.strokeRect(0, 0, 64, 64); }, true);
-    for (const sd of [-1, 1]) {
-      const G = new THREE.Group(), dp = 1.5;
-      for (const z of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, BAR, 16), white); p.position.set(0, BAR / 2, z * goal); G.add(p); }
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, goal * 2 + 0.14, 16).rotateX(Math.PI / 2), white); bar.position.y = BAR; G.add(bar);
-      const face = (w, h) => { const m = net.clone(); m.repeat.set(w * 4, h * 4); m.needsUpdate = true; return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: m, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })); };
-      const back = face(goal * 2, BAR); back.rotation.y = Math.PI / 2; back.position.set(sd * dp, BAR / 2, 0); G.add(back);
-      const top = face(dp, goal * 2); top.rotation.x = -Math.PI / 2; top.position.set(sd * dp / 2, BAR, 0); G.add(top);
-      for (const z of [-1, 1]) { const s = face(dp, BAR); s.position.set(sd * dp / 2, BAR / 2, z * goal); G.add(s); }
-      G.position.x = sd * L; sc.add(G);
-    }
     // advertising boards on the far side and behind the goals
     const boardM = [0x14213d, 0xe0483a, 0x2e9e6a, 0x1d6f97].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 }));
     const board = (x, z, rot, i) => { const b = new THREE.Mesh(new RoundedBoxGeometry(7.6, 0.95, 0.14, 2, 0.04), boardM[i % 4]); b.position.set(x, 0.48, z); b.rotation.y = rot; sc.add(b); if (i % 3 === 0) { const l = makeLabel('TANA RUSH', 3.4); l.position.set(x + Math.sin(rot) * 0.09, 0.5, z + Math.cos(rot) * 0.09); l.rotation.y = rot; sc.add(l); } };
@@ -104,14 +100,34 @@ export default class Foot {
     const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 20, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95 })); hill.scale.set(L + 95, 15, 42); hill.position.set(0, -4, -W - M - steps * 1.1 - 46); hill.userData.noCast = true; sc.add(hill);
     // floodlight masts
     for (const x of [-1, 1]) { const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.3, 17, 12), white); mast.position.set(x * (L + 5), 8.5, -W - 5); sc.add(mast); const lamp = new THREE.Mesh(new RoundedBoxGeometry(3.4, 1.5, 0.3, 2, 0.08), glow(0xfff6d8, 1.1)); lamp.position.set(x * (L + 5), 17, -W - 4.8); sc.add(lamp); }
-    // the ball
+    this.makeBall();
+  }
+
+  // posts, bar and a net at both ends
+  goalPosts() {
+    const { L, goal } = this.F, sc = this.scene;
+    const white = new THREE.MeshStandardMaterial({ color: 0xf6f6f2, roughness: 0.3, metalness: 0.2 });
+    const net = canvasTex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.strokeStyle = '#fff'; g.lineWidth = 4; g.strokeRect(0, 0, 64, 64); }, true);
+    for (const sd of [-1, 1]) {
+      const G = new THREE.Group(), dp = 1.5;
+      for (const z of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, BAR, 16), white); p.position.set(0, BAR / 2, z * goal); G.add(p); }
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, goal * 2 + 0.14, 16).rotateX(Math.PI / 2), white); bar.position.y = BAR; G.add(bar);
+      const face = (w, h) => { const m = net.clone(); m.repeat.set(w * 4, h * 4); m.needsUpdate = true; return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: m, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })); };
+      const back = face(goal * 2, BAR); back.rotation.y = Math.PI / 2; back.position.set(sd * dp, BAR / 2, 0); G.add(back);
+      const top = face(dp, goal * 2); top.rotation.x = -Math.PI / 2; top.position.set(sd * dp / 2, BAR, 0); G.add(top);
+      for (const z of [-1, 1]) { const s = face(dp, BAR); s.position.set(sd * dp / 2, BAR / 2, z * goal); G.add(s); }
+      G.position.x = sd * L; sc.add(G);
+    }
+  }
+  makeBall() {
+    const sc = this.scene;
     const bt = canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#f7f7f4'; g.fillRect(0, 0, w, h); g.fillStyle = '#1b2438'; for (let y = 0; y < 4; y++) for (let x = 0; x < 6; x++) { g.beginPath(); g.arc((x + (y % 2) * 0.5) * w / 6 + 10, (y + 0.5) * h / 4, 9, 0, 7); g.fill(); } });
     this.ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.17, 28, 20), new THREE.MeshStandardMaterial({ map: bt, roughness: 0.45, userData: { bright: true } })); sc.add(this.ballMesh);
   }
 
   /* ---------- players ---------- */
   spawn(p, i) {
-    p.team = this.versus ? i % 2 : 0; p.f = { charge: 0, prev: {}, idle: 0 }; p.goals = 0; this.humans.push(p);
+    p.team = this.versus ? i % 2 : 0; p.f = { charge: 0, stam: 1, prev: {}, idle: 0 }; p.goals = 0; this.humans.push(p);
     this.colors = this.colors || [p.color, p.color === 0xffc93c || p.color === 0xf28c28 ? 0x2f7df6 : 0xffc93c];
     if (p.team === 1 && p.color !== this.colors[0]) this.colors[1] = p.color;
   }
@@ -119,7 +135,7 @@ export default class Foot {
 
   // all the footballers, once every local player has joined
   begin() {
-    const real = humansReady(), light = this.n === 11 || isLite(), trims = [0xffffff, 0x14213d], shorts = [0xf4f4f0, 0x14213d];
+    const real = humansReady(), light = this.n === 11 || MOBILE, trims = [0xffffff, 0x14213d], shorts = [0xf4f4f0, 0x14213d];
     const baked = real ? null : this.colors.map((c) => [bakeCharacter(c), bakeCharacter(new THREE.Color(c).lerp(new THREE.Color(0x101418), 0.55).getHex())]);
     for (let team = 0; team < 2; team++) SHAPE[this.n].forEach((s, i) => {
       const face = i > 0 && this.humans.find((h) => h.team === team && h.face && !h.f.faceUsed);
@@ -196,19 +212,20 @@ export default class Foot {
     this.goals.push({ team, t: this.ctx.time() });
     this.phase = 'goal'; this.conceded = 1 - team; this.halt = 2.8; this.scorer = own ? null : m;
     this.ctx.sfx.whistle(1); this.ctx.sfx.crowd();
-    this.ctx.toast(own ? 'But contre son camp' : 'But !', `${NAMES[0]} ${this.score[0]}, ${NAMES[1]} ${this.score[1]}`, 2400);
+    this.ctx.toast(own ? 'But contre son camp' : 'But !', `${this.names[0]} ${this.score[0]}, ${this.names[1]} ${this.score[1]}`, 2400);
     for (const q of this.humans) this.ctx.rumble(q, 0.8, 350);
   }
 
   /* ---------- a human controls one footballer at a time ---------- */
   drive(h, dt) {
+    { const f = h.f, q = h.inp || {}, go = q.b && !f.tired && hyp(q.x || 0, q.y || 0) > 0.2; f.stam = clamp(f.stam + (go ? -0.13 : 0.16) * dt, 0, 1); if (f.stam <= 0) f.tired = true; else if (f.stam > 0.25) f.tired = false; } // sprinting tires, jogging rests
     const f = h.f, inp = h.inp || {}, b = this.ball, press = (k) => inp[k] && !f.prev[k], release = (k) => !inp[k] && f.prev[k];
     // the ball goes to a team-mate: control follows
     if (b.owner && b.owner.team === h.team && !b.owner.keeper && b.owner !== h.man && !b.owner.human) this.control(h, b.owner);
     let m = h.man;
     const mine = b.owner === m;
     if (m && !m.down && m.lunge <= 0) {
-      const sp = (inp.b ? SPRINT : RUN) * (mine ? 0.93 : 1), len = Math.max(1, hyp(inp.x || 0, inp.y || 0));
+      const run = inp.b && f.stam > 0.02 && !f.tired, sp = (run ? SPRINT : RUN) * (mine ? 0.93 : 1), len = Math.max(1, hyp(inp.x || 0, inp.y || 0));
       m.want = [((inp.x || 0) / len) * sp, ((inp.y || 0) / len) * sp];
       if (mine) {
         if (inp.c) f.charge = Math.min(1, f.charge + dt / 0.75);
@@ -347,6 +364,7 @@ export default class Foot {
       else if (m.kick <= 0 && this.ball.owner !== m) m.yaw += wrap(Math.atan2(-(this.ball.z - m.z), this.ball.x - m.x) - m.yaw) * Math.min(1, dt * 5);
     }
     m.x = clamp(m.x + m.vx * dt, -L - 1.5, L + 1.5); m.z = clamp(m.z + m.vz * dt, -W - 1.5, W + 1.5);
+    if (this.court) { m.x = clamp(m.x, -L + 0.4, L - 0.4); m.z = clamp(m.z, -W + 0.4, W - 0.4); const o = Math.abs(m.x) + Math.abs(m.z) - (L + W - CUT - 0.55); if (o > 0) { m.x -= Math.sign(m.x) * o / 2; m.z -= Math.sign(m.z) * o / 2; } }
   }
   separate() {
     const M = this.men;
@@ -355,13 +373,22 @@ export default class Foot {
       if (d < 0.75 && d > 1e-4) { const k = (0.75 - d) / 2 / d; a.x -= dx * k; a.z -= dz * k; c.x += dx * k; c.z += dz * k; }
     }
   }
+  // the walls of the small court send the ball back
+  bounce() {
+    const b = this.ball, { L, W, goal } = this.F, R = 0.17, held = !!b.owner, keep = 0.74; let hit = 0;
+    if (Math.abs(b.z) > W - R) { hit = Math.abs(b.vz); b.z = Math.sign(b.z) * (W - R); if (!held) b.vz *= -keep; }
+    if (Math.abs(b.x) > L - R && (held || !(Math.abs(b.z) < goal && b.y < BAR))) { hit = Math.max(hit, Math.abs(b.vx)); b.x = Math.sign(b.x) * (L - R); if (!held) b.vx *= -keep; }
+    const o = Math.abs(b.x) + Math.abs(b.z) - (L + W - CUT - R * 1.4);
+    if (o > 0) { const sx = Math.sign(b.x), sz = Math.sign(b.z), v = (b.vx * sx + b.vz * sz) / 2; b.x -= sx * o / 2; b.z -= sz * o / 2; if (!held && v > 0) { b.vx -= sx * v * (1 + keep); b.vz -= sz * v * (1 + keep); hit = Math.max(hit, v); } }
+    if (!held && hit > 3) this.ctx.sfx.kick(Math.min(0.5, hit * 0.03));
+  }
   moveBall(dt) {
     const b = this.ball, { L, goal } = this.F;
     b.free = Math.max(0, b.free - dt);
     if (b.owner) { // dribbling: the ball runs just in front of the feet
       const o = b.owner, sp = hyp(o.vx, o.vz), reach = 0.5 + sp * 0.045 + Math.sin(this.ctx.time() * 11) * 0.09 * Math.min(1, sp / 4);
       const tx = o.x + Math.cos(o.yaw) * reach, tz = o.z - Math.sin(o.yaw) * reach, a = Math.min(1, dt * 16), held = o.keeper && o.hold > 0;
-      b.x += (tx - b.x) * a; b.z += (tz - b.z) * a; b.y += ((held ? 0.95 : 0.17) - b.y) * a; b.vx = o.vx; b.vz = o.vz; b.vy = 0; return;
+      b.x += (tx - b.x) * a; b.z += (tz - b.z) * a; b.y += ((held ? 0.95 : 0.17) - b.y) * a; b.vx = o.vx; b.vz = o.vz; b.vy = 0; if (this.court) this.bounce(); return;
     }
     const px = b.x;
     b.x += b.vx * dt; b.z += b.vz * dt; b.y += b.vy * dt; b.vy -= 9.8 * dt;
@@ -372,6 +399,7 @@ export default class Foot {
       const z = Math.abs(b.z), post = Math.abs(z - goal) < 0.17 && b.y < BAR + 0.1, bar = z < goal && Math.abs(b.y - BAR) < 0.16;
       if (post || bar) { b.x = px; b.vx *= -0.55; if (post) b.vz += Math.sign(b.z) * (z > goal ? 3 : -3); this.ctx.sfx.post(); }
     }
+    if (this.court && this.phase !== 'goal') this.bounce();
     if (this.phase === 'goal' && Math.abs(b.x) > L + 1.2) { b.x = Math.sign(b.x) * (L + 1.2); b.vx = 0; b.vz *= 0.5; }
     if (this.phase === 'goal' && Math.abs(b.z) > goal - 0.2 && Math.abs(b.x) > L) { b.z = Math.sign(b.z) * (goal - 0.2); b.vz = 0; }
   }
@@ -397,7 +425,7 @@ export default class Foot {
 
   /* ---------- drawing ---------- */
   frame(dt, t) {
-    const b = this.ball, party = this.phase === 'goal';
+    const b = this.ball, party = this.phase === 'goal'; wind.value = t;
     for (const m of this.men) {
       const g = m.mesh, u = g.userData, sp = hyp(m.vx, m.vz), slide = m.lunge > 0 || (m.down > 0 && !m.keeper), dive = m.dive > 0;
       g.position.set(m.x, 0, m.z); g.rotation.set(0, m.yaw, 0); g.rotation.order = 'YXZ';
@@ -432,11 +460,12 @@ export default class Foot {
     if (happy) { h.point('upperarm_l', 0.45, 1, 0.1); h.point('lowerarm_l', 0.25, 1, 0); h.point('upperarm_r', -0.45, 1, 0.1); h.point('lowerarm_r', -0.25, 1, 0); g.position.y = Math.abs(Math.sin(t * 6 + m.i)) * 0.28; }
   }
   camera(p, cam, dt) {
-    const b = this.ball, { L, W } = this.F, a = cam.userData.on ? 1 - Math.exp(-dt * 3) : 1, big = this.n === 11 ? 1.18 : this.n === 7 ? 1.05 : 0.92;
+    const b = this.ball, { L, W } = this.F, a = cam.userData.on ? 1 - Math.exp(-dt * 3) : 1, big = this.n === 11 ? 1.18 : this.n === 7 ? 1.05 : 0.92, sea = this.court ? 1 : 0;
     cam.userData.on = true; cam.fov = 34;
     const fx = clamp(b.x + clamp(b.vx * 0.25, -3, 3), -L * 0.78, L * 0.78), fz = clamp(b.z, -W * 0.6, W * 0.7);
     const s = cam.userData.s || (cam.userData.s = { x: fx, z: fz }); s.x += (fx - s.x) * a; s.z += (fz - s.z) * a;
-    cam.position.set(s.x * 0.97, 10.6 * big, s.z * 0.78 + 20.5 * big); cam.lookAt(s.x, 0.9, s.z * 0.82 - 0.6);
+    if (sea) { cam.fov = 42; cam.position.set(s.x * 0.8 - 5.5, 7.4, s.z * 0.45 + 17.4); cam.lookAt(s.x * 0.86 + 0.6, 0.7, s.z * 0.5 - 1.6); }
+    else { cam.position.set(s.x * 0.97, 10.6 * big, s.z * 0.78 + 20.5 * big); cam.lookAt(s.x, 0.9, s.z * 0.82 - 0.6); }
     followSun(this.scene, s.x, 0, s.z);
   }
 
@@ -446,7 +475,7 @@ export default class Foot {
     if (!this.radar || this.tick % 5 === 0) this.radar = `<svg viewBox="${-L - 2} ${-W - 2} ${2 * L + 4} ${2 * W + 4}"><rect x="${-L}" y="${-W}" width="${2 * L}" height="${2 * W}" class="fl"/><path d="M0 ${-W}V${W}" class="fl"/>${this.men.map((m) => `<circle cx="${m.x.toFixed(1)}" cy="${m.z.toFixed(1)}" r="${(L * (m.human ? 0.048 : 0.034)).toFixed(2)}" fill="${hx(this.colors[m.team])}"${m.human ? ` stroke="#fff" stroke-width="${(L * 0.014).toFixed(2)}"` : ''}/>`).join('')}<circle cx="${this.ball.x.toFixed(1)}" cy="${this.ball.z.toFixed(1)}" r="${(L * 0.022).toFixed(2)}" fill="#fff"/></svg>`;
     const charging = this.humans.filter((h) => h.f.charge > 0.02);
     const call = this.call && this.ctx.time() < this.call.until ? `<div class="goal">${this.call.text}</div>` : '';
-    return `<div class="fscore"><span style="--c:${hx(A)}">${NAMES[0]}</span><b>${this.score[0]}<i></i>${this.score[1]}</b><span style="--c:${hx(B)}">${NAMES[1]}</span><time>${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</time></div>` +
+    return `<div class="fscore"><span style="--c:${hx(A)}">${this.names[0]}</span><b>${this.score[0]}<i></i>${this.score[1]}</b><span style="--c:${hx(B)}">${this.names[1]}</span><time>${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</time></div>` +
       `<div class="fradar">${this.radar}</div>` + call +
       charging.map((h, i) => `<div class="fpow" style="bottom:${64 + i * 22}px;--c:${hx(h.color)}"><i style="width:${Math.round(h.f.charge * 100)}%"></i></div>`).join('');
   }
@@ -454,9 +483,9 @@ export default class Foot {
   results(players) {
     if (!this.over) return null;
     const [a, b] = this.score, me = players[0], id = (t) => (me.team === t ? me.id : 'T' + t);
-    const rows = [0, 1].map((t) => ({ id: id(t), name: NAMES[t] + (this.versus ? '' : t ? ' (ordi)' : ''), color: this.colors[t], value: `${this.score[t]} but${this.score[t] > 1 ? 's' : ''}` }));
+    const rows = [0, 1].map((t) => ({ id: id(t), name: this.names[t] + (this.versus ? '' : t ? ' (ordi)' : ''), color: this.colors[t], value: `${this.score[t]} but${this.score[t] > 1 ? 's' : ''}` }));
     if (b > a) rows.reverse();
-    const title = a === b ? `Match nul, ${a} à ${b}` : this.versus && players.length > 1 ? `${NAMES[a > b ? 0 : 1]} gagnent ${Math.max(a, b)} à ${Math.min(a, b)}` : `${(a > b) === (me.team === 0) ? 'Victoire' : 'Défaite'}, ${Math.max(a, b)} à ${Math.min(a, b)}`;
+    const title = a === b ? `Match nul, ${a} à ${b}` : this.versus && players.length > 1 ? `${this.names[a > b ? 0 : 1]} gagnent ${Math.max(a, b)} à ${Math.min(a, b)}` : `${(a > b) === (me.team === 0) ? 'Victoire' : 'Défaite'}, ${Math.max(a, b)} à ${Math.min(a, b)}`;
     return { title, rows };
   }
   // for the player's progress

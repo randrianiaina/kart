@@ -1,42 +1,88 @@
 # Tana Rush
 
-Jeux 3D dans le navigateur, à la manette, dans les rues de villes de Madagascar. On se promène à Analakely et on entre dans les jeux là où ils se passent.
+Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes dans un décor d'Antananarivo :
 
-**Phase 2 sur 9.** Jouables : course, football, combat, plateformes, aventure. Prévu ensuite : moto, BMX, parkour, tennis, pétanque, jeu en ligne complet, six autres villes.
+- **Course de karts** : 3 à 6 tours selon la longueur sur 22 circuits (Antsirabe, Fianarantsoa, Toamasina, Lac Anosy, Analakely, Rizières d'Ivato, Ambohimanga, Rocade d'Iarivo, Marais Masay, Bypass, Iavoloha, Ambohijanaka, Alasora, Ambohimangakely, Betsizaraina, Ambohidratrimo), boîtes d'objets (turbo, akondro, voanio), plaques de turbo, dérapages et mini-turbos, karts pilotés par l'ordinateur.
+- **Course de plateformes** : parcours de plateformes au-dessus de la ville (sauts, double saut, plateformes mobiles, ressorts, points de contrôle). Le premier à l'arrivée gagne.
+- **Aventure en coopération** : sur une île, retrouvez ensemble les 12 fragments puis entrez dans le temple. Attention aux bugs : on les écrase en sautant dessus.
 
-## Lancer
+## Jouer
+
+- **Sur le même écran** : jusqu'à 4 joueurs en écran partagé. Chaque joueur rejoint en appuyant sur A (manette), Espace (clavier ZQSD/WASD) ou Entrée (flèches).
+- **En ligne** : jusqu'à 6 joueurs. Un joueur crée une salle et partage le code ou le lien, les autres le saisissent. Les appareils se connectent directement (WebRTC via [PeerJS](https://peerjs.com)), il n'y a pas de serveur de jeu à héberger.
+- **Manettes Bluetooth** : appairez la manette à l'appareil, puis appuyez sur un de ses boutons dans le jeu. Xbox, PlayStation et Switch Pro fonctionnent dans Chrome, Edge et Firefox (API Gamepad). Les vibrations sont utilisées quand la manette les gère.
+- **Mobile** : joystick et boutons tactiles à l'écran.
+- **Hors ligne** : après une première visite avec Internet, le jeu reste dans le navigateur (service worker `sw.js`). Sans connexion, la partie sur le même écran marche (manettes, clavier, tactile, karts de l'ordinateur) ; seul le jeu en ligne demande Internet. Sur mobile, « Ajouter à l'écran d'accueil » l'installe comme une appli.
+- **Quartiers réels** : les circuits « Anosy », « Mahamasina », « Ivato » et « Ambohidratrimo » (carte réelle) utilisent les vrais bâtiments, rues, lac et arbres du quartier, extraits d'un modèle 3D terraprinter.com (`assets/real/*.bin`). Ivato et Ambohidratrimo ont le vrai relief : les karts montent et descendent, ralentissent en côte et accélèrent en descente. Données © contributeurs OpenStreetMap, licence ODbL.
+- **Solo** : course contre l'ordinateur (trois difficultés, étoiles), 5 championnats, contre-la-montre avec médailles et fantôme de votre record.
+- **Football** : à 5, à 7 ou à 11, contre l'ordinateur, ensemble ou les uns contre les autres. Règles simplifiées (ni hors-jeu ni fautes). Solo et écran partagé, pas encore en ligne.
+- **Baston** : 2 à 4 combattants, enchaînements, parade, attaque spéciale. Solo et écran partagé, pas encore en ligne.
+- **Progression** (gardée sur l'appareil) : XP, niveaux, défis du jour, badges, 7 voitures originales et 6 couleurs à débloquer.
+- **Circuits sur carte réelle avec relief** : Fenoarivo et Ambohidratrimo est viennent de tuiles GLB géolocalisées (`tools/glb_export.py`).
+- **Rendu** : personnages réalistes animés (CC0), asphalte, pelouse et arbres d'après photos (CC0 et CC BY 4.0, voir `assets/human/LICENCE.md` et `assets/nature/LICENCE.md`), glissières, traces de pneus, fumée, flou de vitesse.
+- **Pédales progressives** : gâchettes RT (accélérer) et LT (freiner), B dérape. Les voitures se touchent et se poussent.
+- **Véhicules** (course) : Kart, Taxi de Tana, GT sport, 4x4 brousse, Monoplace, chacun avec sa vitesse, son freinage et son adhérence. La GT utilise le modèle « Car Concept » (CC BY 4.0, voir `assets/cars/LICENCE.md`).
+- **Conduite** : Arcade, ou Simulation (adhérence limitée des pneus, freinage avant les virages, sous-virage, frein à main, boîte automatique à rapports). Ce n'est pas un simulateur du niveau d'Assetto Corsa.
+- **Caméra** : vues Poursuite, Proche, Large, Pilote (cockpit) et Dessus, avec réglage de la distance, de la hauteur et du champ de vision (menu et pause). En course : bouton « Vue », touche V (ZQSD) ou O (flèches), bouton Select/Back de la manette. En écran partagé, chaque joueur change sa propre vue.
+- **Application (PWA)** : installable (bouton au menu, ou « Sur l’écran d’accueil » sur iPhone), jouable hors ligne sur un écran, démarre depuis le cache si la connexion est trop faible, écran maintenu allumé en course.
+- **Style graphique** : Auto (choisi selon l'appareil), Réaliste, Low poly, Cartoon, Cyberpunk, Cubes, Course réaliste, Ultra réaliste. La résolution s'ajuste toute seule pour rester fluide. Les ciels photo (HDRI) viennent de Poly Haven, licence CC0, via le paquet @pmndrs/assets (`assets/hdri`).
+- **Vos photos dans le jeu** : « 📷 Visage » met une photo de visage sur le personnage et sur le pilote du kart ; « 🚗 Voiture » transforme la photo d'une voiture en décoration et couleur du kart. En local la photo reste sur l'appareil ; en ligne elle n'est envoyée qu'aux joueurs de la salle.
+
+| Action | Manette | Clavier 1 | Clavier 2 |
+| --- | --- | --- | --- |
+| Bouger / tourner | Stick gauche | ZQSD ou WASD | Flèches |
+| Sauter / accélérer | A ou RT | Espace | Entrée |
+| Courir / déraper / freiner | B ou LT | Maj gauche | Maj droite |
+| Objet / action | X ou RB | E | / ou : |
+| Caméra (aventure) | Stick droit | J / L | — |
+| Pause | Start | Échap | Retour arrière |
+
+## Style « Ultra réaliste »
+
+Heure dorée, rues pavées, maisons à balcons, jacarandas, lanternes et collines habitées, avec ses propres écrans : menu en images, affichage en jeu brun et ambre, commandes de l'appareil utilisé en bas de l'écran.
+
+- `src/ultra.js` : ciel, textures et décor, construits par le code ; `src/court.js` : terrain à 3 contre 3 de Toamasina, où les murs renvoient le ballon.
+- `src/hud.js` et `ultra.css` : affichage et écrans de ce style. Les autres styles gardent `style.css`.
+- `assets/shots/` : images du menu, prises dans le jeu.
+- `assets/fonts/` : Rubik, Nunito et JetBrains Mono (SIL Open Font License).
+
+## Lancer en local
+
+Aucune étape de build : ce sont des fichiers statiques (three.js et PeerJS sont chargés depuis jsDelivr).
 
 ```
-npm install
-npm run dev        # développement, http://localhost:5173
-npm test           # tests unitaires
-npm run build      # vérifie les types et construit dist/
-npm run preview    # essaie la version construite
+python3 -m http.server 8080
+# puis ouvrir http://localhost:8080
 ```
 
-Netlify construit seul (`netlify.toml`). Le site ne peut plus être servi directement depuis la racine du dépôt.
+Pour tester le jeu en ligne sans réseau, ouvrez deux onglets avec `?net=tabs` : ils communiquent par BroadcastChannel.
 
-## Commandes
+## Mettre en ligne
 
-Tout se fait à la manette, menus compris : croix ou stick pour se déplacer, A valider, B revenir, LB et RB changer d'onglet, Start lancer ou mettre en pause. Les boutons se changent jeu par jeu dans Réglages, Manettes. Une manette inconnue du navigateur ouvre un assistant. Clavier (ZQSD ou WASD, flèches) et écran tactile marchent aussi.
+- **Netlify** : importer le dépôt, aucun réglage (voir `netlify.toml`).
+- **GitHub Pages** : Settings → Pages → déployer depuis la branche `main`, dossier racine.
 
-`?net=tabs` relie deux onglets du même navigateur pour essayer le jeu en ligne sans réseau.
+La caméra, les manettes et WebRTC demandent une page servie en HTTPS (ou `localhost`).
+
+## Limites connues
+
+- Le jeu en ligne passe par le serveur public gratuit de PeerJS pour la mise en relation. Sur certains réseaux très fermés (réseau d'entreprise, certains opérateurs mobiles), la connexion directe peut échouer : il faudrait alors ajouter un serveur TURN.
+- Chaque appareil calcule la position de ses propres joueurs ; l'hôte décide des objets ramassés et des bugs en mode aventure. Ce n'est pas protégé contre la triche.
 
 ## Structure
 
 ```
-src/core/      boucle à pas fixe, partie en cours, qualité, langues, progression
-src/input/     manettes, actions par jeu, remappage, profils
-src/physics/   monde Rapier, personnage
-src/render/    matières, ciel, styles, personnages, véhicules, arbres
-src/cities/    un dossier par ville
-src/hub/       la ville où l'on se promène
-src/modes/     les jeux, chargés à la demande
-src/ui/        menus, navigation à la manette, réglages
-tools/         conversion des cartes et dessin des textures (Python)
-tests/         tests unitaires
+index.html          menus et interface
+style.css
+src/main.js         menus, salles, boucle de jeu, écran partagé, réseau
+src/input.js        claviers, manettes (Gamepad API), tactile, vibrations
+src/net.js          salles en ligne (PeerJS) ou entre onglets (BroadcastChannel)
+src/gfx.js          rendu, lumières, textures, modèles (personnage, kart, arbres…)
+src/tracks.js       les circuits de karts
+src/style.js        styles graphiques, choix automatique, ciels HDRI
+src/photo.js        photos (caméra ou image) pour le visage et la voiture
+src/char.js         déplacement du personnage (sauts, collisions, plateformes mobiles)
+src/modes/kart.js
+src/modes/platform.js
+src/modes/adventure.js
 ```
-
-Les fichiers `.js` viennent de la première version. Chacun passe en TypeScript quand la phase qui le concerne le réécrit.
-
-Sources et licences : [CREDITS.md](CREDITS.md). Style visuel : [docs/direction-artistique.md](docs/direction-artistique.md).
