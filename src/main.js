@@ -1,13 +1,16 @@
 // Tana Rush: menus, lobbies (local split-screen or online), game loop and networking glue.
-import { THREE, makeRenderer, PLAYER_COLORS, MOBILE } from './gfx.js';
+import { THREE, makeRenderer, PLAYER_COLORS, MOBILE, followSun } from './gfx.js';
 import { Input } from './input.js';
 import { hostRoom, joinRoom, makeCode } from './net.js';
 import { askPhoto, safePhoto } from './photo.js';
+import { sfx } from './sfx.js';
+import { STYLES, applyStyle, followStyle, makeComposer, pixelRatioFor } from './style.js';
 import Kart from './modes/kart.js';
 import Platform from './modes/platform.js';
 import Adventure from './modes/adventure.js';
 
 const MODES = { kart: Kart, platform: Platform, adventure: Adventure };
+const ICON = { kart: 'i-kart', platform: 'i-run', adventure: 'i-map' };
 const $ = (id) => document.getElementById(id);
 const input = new Input();
 const canvas = $('c');
@@ -16,6 +19,9 @@ const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let modeId = 'kart';
+let styleId = 'realistic';
+try { styleId = STYLES[localStorage.getItem('tr-style')] ? localStorage.getItem('tr-style') : 'realistic'; } catch (e) {}
+const BASE_RATIO = renderer ? renderer.getPixelRatio() : 1;
 let screen = 'menu';
 let game = null;          // running game
 let net = null;           // { host: bool, conn, code }
@@ -50,11 +56,21 @@ function toast(title, sub = '', ms = 2200) {
 }
 function padsLine() {
   const pads = input.pads();
-  $('pads').textContent = pads.length ? '🎮 ' + pads.map((p) => p.id.replace(/\(.*?\)/g, '').trim().slice(0, 30)).join(' · ') : 'Aucune manette détectée : appairez-la puis appuyez sur un bouton.';
+  $('pads').textContent = pads.length ? (pads.length > 1 ? pads.length + ' manettes prêtes : ' : 'Manette prête : ') + pads.map((p) => p.id.replace(/\(.*?\)/g, '').trim().slice(0, 30)).join(', ') : 'Aucune manette détectée. Appairez-la, puis appuyez sur un de ses boutons.';
 }
 input.onPads = () => { padsLine(); if (screen === 'local') renderSlots(); };
 padsLine();
 
+function renderStyles() {
+  $('styles').innerHTML = Object.entries(STYLES).map(([k, s]) => `<button type="button" role="radio" aria-checked="${k === styleId}" class="${k === styleId ? 'on' : ''}" data-style="${k}">${s.name}</button>`).join('');
+  $('styleHint').textContent = STYLES[styleId].hint;
+  $('styles').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+    styleId = b.dataset.style; try { localStorage.setItem('tr-style', styleId); } catch (e) {}
+    renderStyles();
+    if (game && game.attract) { game.dispose(); game = null; startAttract(); }
+  }));
+}
+renderStyles();
 document.querySelectorAll('#menu .mode').forEach((b) => b.addEventListener('click', () => pickMode(b.dataset.mode)));
 function pickMode(m) {
   modeId = m;
@@ -76,8 +92,8 @@ function addLocal(dev) {
 function renderSlots() {
   $('slots').innerHTML = [0, 1, 2, 3].map((i) => {
     const s = localSlots[i];
-    return s ? `<div class="slot on">${s.face ? `<img src="${s.face}" alt="">` : `<span class="sw" style="background:${hex(s.color)}"></span>`}<b>JOUEUR ${i + 1}</b>${esc(input.label(s.dev))}<div class="sbtns"><button type="button" data-ph="face" data-i="${i}" class="${s.face ? 'has' : ''}">📷 Visage</button><button type="button" data-ph="car" data-i="${i}" class="${s.car ? 'has' : ''}">🚗 Voiture</button></div></div>`
-      : `<div class="slot">En attente…</div>`;
+    return s ? `<div class="slot" style="--c:${hex(s.carTone ?? s.color)}"><div class="who"><span class="av" style="--c:${hex(s.color)}">${s.face ? `<img src="${s.face}" alt="">` : i + 1}</span><b>Joueur ${i + 1}</b></div><small>${esc(input.label(s.dev))}</small><div class="sbtns"><button type="button" class="ibtn ${s.face ? 'has' : ''}" data-ph="face" data-i="${i}"><svg><use href="#i-cam"/></svg>Visage</button><button type="button" class="ibtn ${s.car ? 'has' : ''}" data-ph="car" data-i="${i}"><svg><use href="#i-car"/></svg>Voiture</button></div></div>`
+      : `<div class="slot empty">Joueur ${i + 1}<br>appuie sur A pour rejoindre</div>`;
   }).join('');
   $('startLocal').disabled = !localSlots.length;
   $('slots').querySelectorAll('[data-ph]').forEach((b) => b.addEventListener('click', async () => { if (await takePhoto(localSlots[+b.dataset.i], b.dataset.ph)) renderSlots(); }));
@@ -91,7 +107,7 @@ function startLocal() {
 
 /* ---------- online ---------- */
 $('goOnline').addEventListener('click', () => { $('name').value = myName; renderSwatches(); renderMyPhotos(); $('netErr').textContent = ''; show('online'); });
-function renderMyPhotos() { $('myFace').classList.toggle('has', !!myPhotos.face); $('myCar').classList.toggle('has', !!myPhotos.car); $('myFace').textContent = myPhotos.face ? '📷 Visage ✓' : '📷 Mon visage'; $('myCar').textContent = myPhotos.car ? '🚗 Voiture ✓' : '🚗 Ma voiture'; }
+function renderMyPhotos() { $('myFace').classList.toggle('has', !!myPhotos.face); $('myCar').classList.toggle('has', !!myPhotos.car); $('myFace').querySelector('span').textContent = myPhotos.face ? 'Visage ajouté' : 'Mon visage'; $('myCar').querySelector('span').textContent = myPhotos.car ? 'Voiture ajoutée' : 'Ma voiture'; }
 $('myFace').addEventListener('click', async () => { if (await takePhoto(myPhotos, 'face')) { savePhotos(); renderMyPhotos(); } });
 $('myCar').addEventListener('click', async () => { if (await takePhoto(myPhotos, 'car')) { savePhotos(); renderMyPhotos(); } });
 function renderSwatches() {
@@ -124,7 +140,7 @@ async function joinCode(raw) {
   if (code.length !== 5) { $('netErr').textContent = 'Le code fait 5 caractères.'; return; }
   $('netErr').textContent = 'Connexion…';
   try {
-    const conn = await joinRoom(code, { msg: (m) => clientMsg(m), closed: () => { toast('DÉCONNECTÉ', 'L’hôte a quitté la salle', 3000); leaveRoom(); } });
+    const conn = await joinRoom(code, { msg: (m) => clientMsg(m), closed: () => { toast('Déconnecté', 'L’hôte a quitté la salle.', 3000); leaveRoom(); } });
     net = { host: false, conn, code };
     conn.send({ t: 'hello', name: myName, color: myColor, ...photoFields(myPhotos) });
     roster = [];
@@ -138,14 +154,14 @@ function enterRoom() {
   renderRoom(); show('room');
 }
 function renderRoom() {
-  $('roster').innerHTML = roster.map((p) => `<li>${p.face ? `<img src="${p.face}" alt="" style="width:22px;height:22px;border-radius:50%;object-fit:cover">` : ''}<i style="background:${hex(p.carTone ?? p.color)}"></i>${esc(p.name)}${p.id === 'host' ? ' · hôte' : ''}</li>`).join('') || '<li>Connexion à l’hôte…</li>';
-  $('roomModes').innerHTML = Object.entries(MODES).map(([k, M]) => `<button class="mode ${k === modeId ? 'on' : ''}" type="button" role="radio" aria-checked="${k === modeId}" data-mode="${k}" ${net && net.host ? '' : 'disabled'}><i>${M.icon}</i><b>${M.title}</b></button>`).join('');
+  $('roster').innerHTML = roster.map((p) => `<li><span class="av" style="--c:${hex(p.carTone ?? p.color)}">${p.face ? `<img src="${p.face}" alt="">` : esc(p.name.slice(0, 1).toUpperCase())}</span>${esc(p.name)}${p.id === 'host' ? ' <em>hôte</em>' : ''}</li>`).join('') || '<li>Connexion à l’hôte…</li>';
+  $('roomModes').innerHTML = Object.entries(MODES).map(([k, M]) => `<button class="mode ${k === modeId ? 'on' : ''}" type="button" role="radio" aria-checked="${k === modeId}" data-mode="${k}" ${net && net.host ? '' : 'disabled'}><svg><use href="#${ICON[k]}"/></svg><b>${M.title}</b></button>`).join('');
   $('roomModes').querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => { pickMode(b.dataset.mode); broadcastLobby(); renderRoom(); }));
 }
 function broadcastLobby() { if (net && net.host) { net.conn.broadcast({ t: 'lobby', mode: modeId, roster }); renderRoom(); } }
 $('copyLink').addEventListener('click', async () => {
   const url = location.origin + location.pathname + '?room=' + net.code + (location.search.includes('net=tabs') ? '&net=tabs' : '');
-  try { await navigator.clipboard.writeText(url); toast('LIEN COPIÉ', url, 2500); } catch (e) { toast('LIEN', url, 5000); }
+  try { await navigator.clipboard.writeText(url); toast('Lien copié', url, 2500); } catch (e) { toast('Lien d’invitation', url, 5000); }
 });
 $('leave').addEventListener('click', () => leaveRoom());
 function leaveRoom() { if (net) { try { net.conn.close(); } catch (e) {} } net = null; roster = []; if (game) endGame(); show('menu'); }
@@ -188,13 +204,19 @@ function startOnline(m) {
 
 /* ---------- game ---------- */
 function startGame(cfg) {
-  if (!renderer) { toast('WEBGL INDISPONIBLE', 'Ce navigateur ne peut pas afficher la 3D.', 5000); return; }
+  if (!renderer) { toast('3D indisponible', 'Ce navigateur ne peut pas afficher la 3D. Essayez Chrome, Edge ou Firefox à jour.', 5000); return; }
   if (game) game.dispose();
   game = new Game(cfg);
   show(null);
   $('touch').classList.toggle('on', MOBILE || cfg.players.some((p) => p.dev === 'touch'));
 }
-function endGame() { if (game) game.dispose(); game = null; $('hud').innerHTML = ''; $('count').textContent = ''; }
+function endGame() { if (game) game.dispose(); game = null; $('hud').innerHTML = ''; $('count').classList.remove('on'); $('go').classList.remove('on'); sfx.silence(); startAttract(); }
+
+/* ---------- attract mode: a race between computer drivers behind the menu ---------- */
+function startAttract() {
+  if (!renderer || game) return;
+  game = new Game({ mode: 'kart', seed: 7, players: [], bots: true, attract: true });
+}
 
 class Game {
   constructor(cfg) {
@@ -202,25 +224,31 @@ class Game {
     this.isHost = !cfg.online || (net && net.host);
     this.players = cfg.players.map((p) => ({ ...p }));
     if (cfg.bots) { const n = Math.max(0, 4 - this.players.length); for (let i = 0; i < n; i++) this.players.push({ id: 'B' + i, name: ['Rado', 'Fara', 'Hery', 'Voahangy'][i], color: PLAYER_COLORS[(this.players.length) % 6], bot: true, local: true }); }
+    this.attract = !!cfg.attract;
     this.views = this.players.filter((p) => p.local && !p.bot);
-    this.startAt = performance.now() + 3600;
+    this.clock = cfg.attract ? 1 : -3.6; // seconds since the start signal
+    this.lit = 0;
     this.lastSend = 0; this.done = false; this.paused = false;
     this.ctx = {
-      renderer, seed: this.seed, isHost: this.isHost, online: this.online,
-      time: () => (performance.now() - this.startAt) / 1000,
-      running: () => performance.now() >= this.startAt && !this.done,
+      renderer, sfx, seed: this.seed, isHost: this.isHost, online: this.online,
+      time: () => this.clock,
+      running: () => this.clock >= 0 && !this.done,
       emit: (ev) => this.emit(ev),
       toast, rumble: (p, s, ms) => p && p.dev && input.rumble(p.dev, s, ms),
     };
     this.mode = new MODES[cfg.mode](this.ctx);
     this.players.forEach((p, i) => this.mode.spawn(p, i));
-    this.cams = this.views.map(() => new THREE.PerspectiveCamera(65, 1, 0.1, 900));
+    this.style = styleId;
+    applyStyle(this.mode.scene, renderer, this.style);
+    renderer.setPixelRatio(pixelRatioFor(this.style, BASE_RATIO)); canvas.classList.toggle('pixel', !!STYLES[this.style].pixel);
+    this.cams = (this.attract ? [null] : this.views).map(() => new THREE.PerspectiveCamera(65, 1, 0.1, 900));
+    this.camFollow = 0; this.camT = 0;
     this.layout();
     this.onResize = () => this.layout(); addEventListener('resize', this.onResize);
     this.last = performance.now(); this.acc = 0;
     this.raf = requestAnimationFrame((t) => this.loop(t));
     renderer.shadowMap.enabled = !MOBILE && this.views.length <= 2;
-    toast(MODES[cfg.mode].title.toUpperCase(), MODES[cfg.mode].goal, 3200);
+    if (!this.attract) toast(MODES[cfg.mode].title, MODES[cfg.mode].goal, 3200);
   }
   isMine(id) { const p = this.players.find((q) => q.id === id); return p && p.local; }
   applyState(id, d) { const p = this.players.find((q) => q.id === id); if (p && !p.local) this.mode.remote(p, d); }
@@ -238,22 +266,27 @@ class Game {
     } else this.mode.event(ev, from);
   }
   layout() {
-    const W = innerWidth, H = innerHeight, n = this.views.length;
+    const W = innerWidth, H = innerHeight, n = this.attract ? 1 : this.views.length;
     renderer.setSize(W, H, false);
     let rects;
     if (n <= 1) rects = [[0, 0, W, H]];
     else if (n === 2) rects = W >= H ? [[0, 0, W / 2, H], [W / 2, 0, W / 2, H]] : [[0, 0, W, H / 2], [0, H / 2, W, H / 2]];
     else rects = [[0, 0, W / 2, H / 2], [W / 2, 0, W / 2, H / 2], [0, H / 2, W / 2, H / 2], [W / 2, H / 2, W / 2, H / 2]];
     this.rects = rects.slice(0, Math.max(1, n));
-    $('hud').innerHTML = this.rects.map(([x, y, w, h], i) => `<div class="view ${n > 1 ? 'sep' : ''}" id="v${i}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"></div>`).join('');
+    $('hud').innerHTML = this.rects.map(([x, y, w, h], i) => `<div class="view ${n > 1 ? 'split' : ''}" id="v${i}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"></div>`).join('');
     this.cams.forEach((c, i) => { const r = this.rects[i]; c.aspect = r[2] / r[3]; c.updateProjectionMatrix(); });
+    // bloom, ambient occlusion and anti-aliasing only for a single full-screen view
+    if (this.comp) { this.comp.dispose && this.comp.dispose(); this.comp = null; }
+    if (this.rects.length === 1) this.comp = makeComposer(renderer, this.mode.scene, this.cams[0], this.style, W, H);
   }
   loop(t) {
     if (!game || game !== this) return;
     this.raf = requestAnimationFrame((tt) => this.loop(tt));
     const dt = Math.min(0.05, (t - this.last) / 1000); this.last = t;
+    // game clock: advances with frames (paused when the game is paused locally)
+    if (this.started && !(this.paused && !this.online)) this.clock += dt; this.started = true;
     // pause / start buttons
-    for (const p of this.views) if (input.pressed(p.dev, 'start')) { this.togglePause(); break; }
+    if (!this.attract) for (const p of this.views) if (input.pressed(p.dev, 'start')) { this.togglePause(); break; }
     const step = 1 / 60;
     this.acc += dt;
     let n = 0;
@@ -279,23 +312,49 @@ class Game {
       }
     }
     // countdown
-    const left = (this.startAt - performance.now()) / 1000;
-    $('count').textContent = left > 0.6 ? Math.ceil(left - 0.6) : left > -0.6 ? 'GO!' : '';
-    // render each local viewport
+    const left = -this.clock;
+    if (!this.attract) this.lights(left);
     const H = innerHeight;
+    if (this.attract) { // cinematic chase camera that hops between the computer drivers
+      this.camT += dt; if (this.camT > 9) { this.camT = 0; this.camFollow = (this.camFollow + 1) % this.players.length; }
+      const p = this.players[this.camFollow], cam = this.cams[0], k = p.k, a = 1 - Math.exp(-dt * 2.5);
+      const fx = Math.cos(k.yaw), fz = -Math.sin(k.yaw), side = Math.sin(this.camT * 0.35) * 9;
+      const tx = k.x - fx * 13 - fz * side, tz = k.z - fz * 13 + fx * side;
+      cam.position.x += (tx - cam.position.x) * a; cam.position.y += (7.5 - cam.position.y) * a; cam.position.z += (tz - cam.position.z) * a;
+      cam.lookAt(k.x + fx * 6, 1, k.z + fz * 6); followSun(this.mode.scene, k.x, 0, k.z);
+      followStyle(this.mode.scene, k.x, 0, k.z); this.draw(cam, 0, 0, innerWidth, H);
+      if (this.players.every((q) => q.k && q.k.ft != null)) { this.dispose(); game = null; startAttract(); }
+      return;
+    }
+    if (this.views[0] && this.views[0].k) sfx.engine(this.views[0].k.speed);
+    // render each local viewport
     this.views.forEach((p, i) => {
       const [x, y, w, h] = this.rects[i], cam = this.cams[i];
       this.mode.camera(p, cam, dt);
-      renderer.setViewport(x, H - y - h, w, h); renderer.setScissor(x, H - y - h, w, h);
-      renderer.render(this.mode.scene, cam);
+      const pos = p.k || p.b; if (pos) followStyle(this.mode.scene, pos.x, pos.y || 0, pos.z);
+      this.draw(cam, x, H - y - h, w, h);
       const el = $('v' + i); if (el) { const html = this.mode.hud(p, this.players); if (el._h !== html) { el.innerHTML = html; el._h = html; } }
     });
     input.endFrame();
     // finished?
-    if (!this.done) {
+    if (!this.done && !this.attract) {
       const res = this.mode.results(this.players);
       if (res) { this.done = true; setTimeout(() => this.showResults(res), 1200); }
     }
+  }
+  draw(cam, x, y, w, h) {
+    if (this.comp) { renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); this.comp.render(); renderer.setScissorTest(true); return; }
+    renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.render(this.mode.scene, cam);
+  }
+  // three red lights, then green: the race starts
+  lights(left) {
+    const c = $('count'), go = $('go');
+    const reds = left > 0 ? (left < 3 ? 1 : 0) + (left < 2 ? 1 : 0) + (left < 1 ? 1 : 0) : 3;
+    if (reds !== this.lit) { this.lit = reds; if (left > 0 && reds) sfx.light(); else if (left <= 0) sfx.go(); }
+    c.classList.toggle('on', left > -0.9);
+    c.classList.toggle('green', left <= 0);
+    c.querySelectorAll('i').forEach((el, i) => el.classList.toggle('red', left > 0 && i < reds));
+    go.textContent = 'Partez !'; go.classList.toggle('on', left <= 0 && left > -0.9);
   }
   togglePause() {
     this.paused = !this.paused;
@@ -303,12 +362,14 @@ class Game {
   }
   showResults(res) {
     $('resTitle').textContent = res.title;
-    $('ranking').innerHTML = res.rows.map((r) => `<li><i style="background:${hex(r.color)}"></i>${esc(r.name)}<span>${esc(r.value)}</span></li>`).join('');
+    sfx.silence(); sfx.finish();
+    $('ranking').innerHTML = res.rows.map((r, i) => `<li><span class="n">${i + 1}</span><span class="bar" style="--c:${hex(r.color)}"></span><span>${esc(r.name)}</span><span class="v">${esc(r.value)}</span></li>`).join('');
     $('again').hidden = this.online && !this.isHost;
     show('results');
   }
   dispose() {
     cancelAnimationFrame(this.raf); removeEventListener('resize', this.onResize);
+    if (this.comp && this.comp.dispose) this.comp.dispose();
     this.mode.dispose && this.mode.dispose();
     this.mode.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.map && m.map.dispose(); m.dispose(); }); });
   }
@@ -336,6 +397,7 @@ function lobbyLoop() {
   } else if (!game) input.joinPress(); // keep edge state fresh
   if (!game || screen) input.endFrame();
 }
+startAttract();
 window.__tr = { get game() { return game; } }; // handy for debugging in the console
 lobbyLoop();
 input.bindTouch($('touch'));

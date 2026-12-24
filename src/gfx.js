@@ -4,10 +4,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export const COLORS = {
-  acid: 0xc9ef62, cyan: 0x4fd8e8, rose: 0xff8a96, ink: 0xeef1ea, bg: 0x0a0c0b,
-};
-export const PLAYER_COLORS = [0x4fd8e8, 0xc9ef62, 0xff8a96, 0xffc857, 0xb18cff, 0xff7b3d];
+// golden hour over Tana: signal yellow, sky blue, brick red, navy ink
+export const COLORS = { gold: 0xffc93c, sky: 0x3fb6e8, brick: 0xe0483a, leaf: 0x2e9e6a, ink: 0x14213d, paper: 0xffffff };
+export const PLAYER_COLORS = [0x2f7df6, 0xffc93c, 0xe0483a, 0x2e9e6a, 0xf28c28, 0x18b5c4];
 export const MOBILE = matchMedia('(pointer:coarse)').matches;
 
 export function rng(seed) {
@@ -40,8 +39,8 @@ export function sceneWithSky(renderer, sky = 0xbfd6e6, fogDensity = 0.006) {
   }
   scene.environment = envTex;
   scene.environmentIntensity = 0.7;
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x5b6b52, 1.4));
-  const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
+  scene.add(new THREE.HemisphereLight(0xd6ecff, 0x6b5b3f, 1.35));
+  const sun = new THREE.DirectionalLight(0xffe2b8, 2.8);
   sun.position.set(-40, 80, 30);
   sun.castShadow = !MOBILE;
   sun.shadow.mapSize.set(2048, 2048);
@@ -50,6 +49,16 @@ export function sceneWithSky(renderer, sky = 0xbfd6e6, fogDensity = 0.006) {
   sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
   scene.userData.sun = sun;
+  // sky dressing: a low golden sun and soft clouds drifting far away
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshBasicMaterial({ color: 0xfff2cf, fog: false, toneMapped: false }));
+  disc.position.set(-520, 150, 380); disc.lookAt(0, 0, 0); disc.userData.sky = true; scene.add(disc);
+  const r = rng(99), cloud = new THREE.InstancedMesh(blobGeo(3, 0.3, 21), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0xffffff, emissiveIntensity: 0.35, fog: false }), 90);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion();
+  for (let i = 0; i < 30; i++) {
+    const a = r() * Math.PI * 2, d = 420 + r() * 260, y = 110 + r() * 80, x = Math.cos(a) * d, z = Math.sin(a) * d;
+    for (let k = 0; k < 3; k++) { const s = 18 + r() * 22; m.compose(new THREE.Vector3(x + (k - 1) * s * 1.1, y + r() * 6, z + (r() - 0.5) * s), q, new THREE.Vector3(s * 1.6, s * 0.55, s)); cloud.setMatrixAt(i * 3 + k, m); }
+  }
+  cloud.userData.noCast = true; cloud.userData.cloud = true; scene.add(cloud);
   return scene;
 }
 
@@ -120,11 +129,11 @@ export const tex = {
   },
   stripe: (a, b) => canvasTex(64, 16, (g, w, h) => { g.fillStyle = a; g.fillRect(0, 0, w, h); g.fillStyle = b; g.fillRect(0, 0, w / 2, h); }, true),
   checker: () => canvasTex(64, 64, (g, w, h) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) % 2 ? '#111' : '#f4f4f4'; g.fillRect(x * 8, y * 8, 8, 8); } }, true),
-  label: (text, col = '#c9ef62', bg = 'rgba(10,12,11,.92)') => canvasTex(512, 128, (g, w, h) => {
-    g.fillStyle = bg; g.fillRect(0, 0, w, h);
-    g.strokeStyle = col; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12);
-    g.font = 'bold 54px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = col; g.fillText(text, w / 2, h / 2 + 4, w - 40);
+  label: (text, col = '#ffc93c', bg = '#14213d') => canvasTex(512, 128, (g, w, h) => {
+    g.fillStyle = bg; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 40); g.fill();
+    g.fillStyle = col; g.fillRect(4, 24, 14, h - 48);
+    g.font = '800 70px "Bricolage Grotesque Variable", "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#ffffff'; g.fillText(text, w / 2 + 6, h / 2 + 4, w - 70);
   }),
 };
 
@@ -144,6 +153,7 @@ export function blobGeo(detail = 3, amp = 0.4, seed = 1) {
     p.setXYZ(i, x * n, y * n, z * n);
   }
   g.computeVertexNormals();
+  g.userData.blob = true;
   return (blobCache[k] = g);
 }
 
@@ -178,7 +188,9 @@ export function makeCharacter(color = PLAYER_COLORS[0], opts = {}) {
     add(new RoundedBoxGeometry(0.24, 0.09, 0.13, 3, 0.04), shoe, 0.04, -0.45, 0, L);
   }
   const torso = add(new THREE.CapsuleGeometry(0.17, 0.26, 8, 24), hood, 0, 0.74, 0); torso.scale.set(0.85, 1, 1.15);
-  const belt = add(new THREE.TorusGeometry(0.17, 0.018, 8, 40).rotateX(Math.PI / 2), glow(COLORS.acid, 2), 0, 0.56, 0); belt.scale.set(0.85, 1, 1.15);
+  // racing jacket: two white stripes and a zip
+  const white = std({ color: 0xffffff, roughness: 0.5 });
+  for (const y of [0.62, 0.86]) { const st = add(new THREE.TorusGeometry(0.172, 0.014, 8, 40).rotateX(Math.PI / 2), white, 0, y, 0); st.scale.set(0.85, 1, 1.15); }
   const armL = new THREE.Group(), armR = new THREE.Group();
   armL.position.set(0, 0.92, -0.25); armR.position.set(0, 0.92, 0.25); P.add(armL, armR);
   for (const A of [armL, armR]) {
@@ -192,9 +204,7 @@ export function makeCharacter(color = PLAYER_COLORS[0], opts = {}) {
   const eyes = [];
   for (const sd of [-1, 1]) {
     eyes.push(add(new THREE.SphereGeometry(0.03, 12, 10), std({ color: 0x111111 }), 0.145, 0.02, sd * 0.06, head));
-    add(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 20).rotateX(Math.PI / 2), glow(COLORS.acid, 2.2), 0, -0.01, sd * 0.17, head);
   }
-  add(new THREE.TorusGeometry(0.172, 0.016, 8, 32, Math.PI).rotateY(Math.PI / 2), glow(COLORS.acid, 2.2), 0, 0, 0, head);
   P.userData = { legL, legR, armL, armR, head };
   P.scale.setScalar(1.25);
   if (opts.face) faceMaterial(headMat, opts.face, opts.tone).then(() => { h.visible = false; eyes.forEach((e) => (e.visible = false)); if (opts.tone != null) skin.color.set(opts.tone); }).catch(() => {});
@@ -278,12 +288,12 @@ export function makeLabel(text, w = 8, col) {
 
 // Name tag that always faces the camera.
 export function makeTag(text, color) {
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.label(text, '#' + color.toString(16).padStart(6, '0')), toneMapped: false, depthWrite: false }));
-  sp.scale.set(2.4, 0.6, 1);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex.label(text, '#' + color.toString(16).padStart(6, '0')), toneMapped: false, depthWrite: false, sizeAttenuation: false }));
+  sp.scale.set(0.11, 0.0275, 1);
   return sp;
 }
 
-export function makeCrystal(color = COLORS.cyan) {
+export function makeCrystal(color = COLORS.sky) {
   const g = new THREE.Group();
   const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.6, 0), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.8, metalness: 0.3, roughness: 0.15 }));
   c.scale.set(0.8, 1.3, 0.8); g.add(c);

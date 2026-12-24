@@ -7,7 +7,7 @@ const YAW = -Math.PI / 2; // camera behind the runner, looking down the course (
 
 export default class Platform {
   static title = 'Course de plateformes'; static icon = '🏃';
-  static goal = 'Atteignez l’arche d’arrivée · A pour sauter (deux fois en l’air) · B pour courir';
+  static goal = 'Atteignez l’arche d’arrivée. A saute, deux fois en l’air. B fait courir.';
 
   constructor(ctx) {
     this.ctx = ctx; this.r = rng(ctx.seed);
@@ -54,7 +54,7 @@ export default class Platform {
         const L = 10 + r() * 6; x += gap + L / 2; add(x, y, z, L, 1.6, 0.6); x += L / 2;
       } else { // bounce pad up to a high platform
         const w = 5; x += gap + w / 2; const s = add(x, y, z, w, w, 1.2); this.pads.push(s);
-        const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.8, 0.3, 32), glow(COLORS.acid, 1.4)); pad.position.set(x, y + 0.15, z); sc.add(pad);
+        const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.8, 0.3, 32), glow(COLORS.gold, 1.4)); pad.position.set(x, y + 0.15, z); sc.add(pad);
         x += w / 2 + 3; y += 6; const w2 = 7; x += w2 / 2; add(x, y, z, w2, 7); x += w2 / 2;
       }
       n++;
@@ -62,7 +62,7 @@ export default class Platform {
         const w = 9; x += 3 + w / 2; add(x, y, z, w, 9, 1.4);
         this.checkpoints.push({ x, y: y + 0.1, z });
         const flag = new THREE.Group(); const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 4, 12), new THREE.MeshStandardMaterial({ color: 0xeef1ea, metalness: 0.6, roughness: 0.3 })); pole.position.y = 2; flag.add(pole);
-        const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1), new THREE.MeshStandardMaterial({ color: COLORS.cyan, side: THREE.DoubleSide, roughness: 0.7 })); cloth.position.set(0.9, 3.4, 0); flag.add(cloth);
+        const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1), new THREE.MeshStandardMaterial({ color: COLORS.sky, side: THREE.DoubleSide, roughness: 0.7 })); cloth.position.set(0.9, 3.4, 0); flag.add(cloth);
         flag.position.set(x, y, z + 3.5); sc.add(flag); flag.userData.cloth = cloth; this.checkpoints[this.checkpoints.length - 1].flag = flag;
         x += w / 2;
       }
@@ -104,15 +104,15 @@ export default class Platform {
     if (!inp) return;
     const b = p.b;
     if (p.ft != null) { inp = { x: 0, y: 0, a: false, b: false }; }
-    stepBody(b, inp, dt, this.solids, null, { yaw: YAW, speed: 9, jump: 11.5, onJump: () => this.ctx.rumble(p, 0.2, 50) });
+    stepBody(b, inp, dt, this.solids, null, { yaw: YAW, speed: 9, jump: 11.5, onJump: () => { this.ctx.rumble(p, 0.2, 50); this.ctx.sfx.jump(); } });
     // bounce pads
-    for (const s of this.pads) if (b.on && b.ground === s && Math.hypot(b.x - s.bx, b.z - s.bz) < 2) { b.vy = 21; b.on = false; this.ctx.rumble(p, 0.5, 120); }
+    for (const s of this.pads) if (b.on && b.ground === s && Math.hypot(b.x - s.bx, b.z - s.bz) < 2) { b.vy = 21; b.on = false; this.ctx.rumble(p, 0.5, 120); this.ctx.sfx.boost(); }
     // checkpoints
-    for (let i = p.cp + 1; i < this.checkpoints.length; i++) { const c = this.checkpoints[i]; if (Math.abs(b.x - c.x) < 4.5 && Math.abs(b.z - c.z) < 4.5 && Math.abs(b.y - c.y) < 2) { p.cp = i; this.ctx.toast('POINT DE CONTRÔLE', p.name, 1400); this.ctx.rumble(p, 0.3, 100); } }
+    for (let i = p.cp + 1; i < this.checkpoints.length; i++) { const c = this.checkpoints[i]; if (Math.abs(b.x - c.x) < 4.5 && Math.abs(b.z - c.z) < 4.5 && Math.abs(b.y - c.y) < 2) { p.cp = i; this.ctx.toast('Point de contrôle', p.name, 1400); this.ctx.sfx.pick(); this.ctx.rumble(p, 0.3, 100); } }
     // fell off: back to the last checkpoint
     if (b.y < -25) { const c = this.checkpoints[p.cp]; b.x = c.x; b.y = c.y + 0.5; b.z = c.z; b.vx = b.vy = b.vz = 0; p.fell++; this.ctx.rumble(p, 0.8, 250); }
     // finish
-    if (p.ft == null && b.x > this.finish.x - 1 && b.y > this.finish.y - 1) { p.ft = this.ctx.time(); if (this.firstFinish == null) this.firstFinish = p.ft; this.ctx.toast('ARRIVÉE !', `${p.name} · ${fmt(p.ft)}`, 3000); this.ctx.rumble(p, 0.8, 300); }
+    if (p.ft == null && b.x > this.finish.x - 1 && b.y > this.finish.y - 1) { p.ft = this.ctx.time(); if (this.firstFinish == null) this.firstFinish = p.ft; this.ctx.toast('Arrivée', `${p.name} en ${fmt(p.ft)}`, 3000); this.ctx.sfx.finish(); this.ctx.rumble(p, 0.8, 300); }
   }
 
   // once per simulation step: moving platforms follow the shared clock, with velocities for riding
@@ -161,16 +161,18 @@ export default class Platform {
   hud(p, players) {
     const t = Math.max(0, this.ctx.time()), rank = this.ranking(players).indexOf(p) + 1;
     const pct = Math.max(0, Math.min(100, Math.round((p.b.x / this.length) * 100)));
-    const tail = this.firstFinish != null && p.ft == null ? `<span class="pill">Fin dans <b>${Math.max(0, Math.ceil(this.firstFinish + 40 - t))} s</b></span>` : '';
-    return `<div class="bar"><span class="pill">⏱ <b>${fmt(p.ft ?? t)}</b></span><span class="pill">PARCOURS <b>${pct}%</b></span><span class="pill">CHUTES <b>${p.fell}</b></span>${tail}</div>` +
-      `<div class="big">${rank}<small style="font-size:.5em">${rank === 1 ? 'er' : 'e'}</small>/${players.length}</div>`;
+    const left = this.firstFinish != null && p.ft == null ? Math.max(0, Math.ceil(this.firstFinish + 40 - t)) : null;
+    const dots = players.filter((q) => q.b).map((q) => `<i class="${q === p ? 'me' : ''}" style="--c:#${q.color.toString(16).padStart(6, '0')};left:${Math.max(0, Math.min(100, (q.b.x / this.length) * 100))}%"></i>`).join('');
+    return `<div class="tower"><div class="pos">${rank}<sup>${rank === 1 ? 'er' : 'e'}</sup></div><div class="info"><b>${pct} % du parcours</b><span>${p.fell ? p.fell + (p.fell > 1 ? ' chutes' : ' chute') : 'Aucune chute'}</span></div></div>` +
+      `<div class="clock">${fmt(p.ft ?? t)}${left != null ? `<small>Fin de course dans ${left} s</small>` : ''}</div>` +
+      `<div class="track"><div class="line"></div><div class="flag"></div>${dots}</div>`;
   }
 
   results(players) {
     const t = this.ctx.time();
     const allDone = players.every((p) => p.ft != null);
     if (!allDone && !(this.firstFinish != null && t > this.firstFinish + 40) && t < 600) return null;
-    return { title: 'Classement de la course', rows: this.ranking(players).map((p) => ({ name: p.name, color: p.color, value: p.ft != null ? fmt(p.ft) : Math.round((p.b.x / this.length) * 100) + ' %' })) };
+    return { title: 'Classement', rows: this.ranking(players).map((p) => ({ name: p.name, color: p.color, value: p.ft != null ? fmt(p.ft) : Math.round((p.b.x / this.length) * 100) + ' %' })) };
   }
 
   event() {}
