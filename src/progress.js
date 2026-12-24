@@ -4,7 +4,7 @@ import { TRACKS } from './tracks.js';
 import { VEHICLES } from './vehicles.js';
 import { TARGETS } from './targets.js';
 
-const KEY = 'tr-progress', GHOSTS = 'tr-ghosts', MAX_GHOSTS = 24;
+const KEY = 'tr-progress', GHOSTS = 'tr-ghosts2', MAX_GHOSTS = 24;
 
 export const DIFFS = {
   easy: { name: 'Facile', stars: 1, xp: 0.8, speed: 0.87, corner: 0.5 },

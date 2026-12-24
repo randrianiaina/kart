@@ -18,6 +18,8 @@ Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes
 - **Football** : à 5, à 7 ou à 11, contre l'ordinateur, ensemble ou les uns contre les autres. Règles simplifiées (ni hors-jeu ni fautes). Solo et écran partagé, pas encore en ligne.
 - **Baston** : 2 à 4 combattants, enchaînements, parade, attaque spéciale. Solo et écran partagé, pas encore en ligne.
 - **Progression** (gardée sur l'appareil) : XP, niveaux, défis du jour, badges, 7 voitures originales et 6 couleurs à débloquer.
+- **Rendu** : personnages réalistes animés (CC0), asphalte, pelouse et arbres d'après photos (CC0 et CC BY 4.0, voir `assets/human/LICENCE.md` et `assets/nature/LICENCE.md`), glissières, traces de pneus, fumée, flou de vitesse.
+- **Pédales progressives** : gâchettes RT (accélérer) et LT (freiner), B dérape. Les voitures se touchent et se poussent.
 - **Véhicules** (course) : Kart, Taxi de Tana, GT sport, 4x4 brousse, Monoplace, chacun avec sa vitesse, son freinage et son adhérence. La GT utilise le modèle « Car Concept » (CC BY 4.0, voir `assets/cars/LICENCE.md`).
 - **Conduite** : Arcade, ou Simulation (adhérence limitée des pneus, freinage avant les virages, sous-virage, frein à main, boîte automatique à rapports). Ce n'est pas un simulateur du niveau d'Assetto Corsa.
 - **Caméra** : vues Poursuite, Proche, Large, Pilote (cockpit) et Dessus, avec réglage de la distance, de la hauteur et du champ de vision (menu et pause). En course : bouton « Vue », touche V (ZQSD) ou O (flèches), bouton Select/Back de la manette. En écran partagé, chaque joueur change sa propre vue.

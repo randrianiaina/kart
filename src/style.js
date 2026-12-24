@@ -1,5 +1,6 @@
 // Graphic styles. Each style changes lighting, materials, geometry detail and post-processing
 // of an already built scene, so every game mode gets every style for free.
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -118,12 +119,13 @@ export function applyStyle(scene, renderer, id) {
     [[0xff3cac, -8], [0x2de2e6, 8]].forEach(([c, x]) => { const l = new THREE.PointLight(c, 28, 36, 1.6); l.position.set(x, 6, 0); g.add(l); });
     scene.add(g); scene.userData.neon = g;
   }
-  renderer.toneMappingExposure = 1.0;
+  renderer.toneMappingExposure = st.photoSky ? 0.9 : 0.92;
   // real sky light and reflections; the two most realistic styles also show the photo sky
   if (st.hdri) loadSky(renderer, st.hdri).then(({ raw, env }) => {
     if (scene.userData.style !== id) return;
     scene.environment = env; scene.environmentIntensity = st.hdriLevel ?? 0.9;
     if (st.photoSky) {
+      scene.traverse((o) => { if (o.isHemisphereLight) o.intensity *= 0.45; }); // the photo sky already lights the shadows
       scene.background = raw; scene.backgroundIntensity = 1;
       scene.fog.color.set(st.photoSky); scene.fog.density *= 0.7;
       scene.traverse((o) => { if (o.userData.sky || o.userData.cloud) o.visible = false; });
@@ -168,6 +170,15 @@ export function styleObject(root, id) {
 // Keeps the neon lights next to the player (cyberpunk only).
 export function followStyle(scene, x, y, z) { const g = scene.userData.neon; if (g) g.position.set(x, y, z); }
 
+// last touch: blur that grows with speed towards the edges, soft vignette, a little contrast
+const FINAL = {
+  uniforms: { tDiffuse: { value: null }, uBlur: { value: 0 }, uGrade: { value: 1 } },
+  vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uBlur,uGrade; varying vec2 vUv;
+void main(){ vec2 d=vUv-vec2(.5,.52); float r=length(d*vec2(1.,.8)); vec3 c=texture2D(tDiffuse,vUv).rgb; float k=uBlur*smoothstep(.2,.75,r);
+ if(k>.001){ float w=1.; for(int i=1;i<8;i++){ float f=float(i)/8.; c+=texture2D(tDiffuse,vUv-d*k*f).rgb; w+=1.; } c/=w; }
+ c=mix(c,c*c*(3.-2.*c),.22*uGrade); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,1.+.1*uGrade); c*=1.-.34*smoothstep(.42,.9,r)*uGrade; gl_FragColor=vec4(c,1.); }`,
+};
 // Post-processing chain for a single full-screen view (bloom, ambient occlusion, anti-aliasing).
 export function makeComposer(renderer, scene, camera, id, w, h) {
   const st = STYLES[id] || STYLES.realistic;
@@ -178,6 +189,7 @@ export function makeComposer(renderer, scene, camera, id, w, h) {
   if (st.bloom) comp.addPass(new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), ...st.bloom));
   comp.addPass(new OutputPass());
   if (st.smaa && st.ao) comp.addPass(new SMAAPass(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()));
+  if (!st.night && !st.toon && !st.flat) { const f = new ShaderPass(FINAL); comp.addPass(f); comp.final = f.uniforms; }
   return comp;
 }
 

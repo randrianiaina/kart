@@ -1,4 +1,6 @@
 // Shared rendering helpers: renderer, lights, procedural textures, smooth models.
+import { makeHuman, humansReady, seatDriver, SKINS } from './human.js';
+import { photoSurface } from './nature.js';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -129,6 +131,7 @@ function tileNoise(size, seed, octaves, base) {
 }
 const surfCache = {};
 function surface(key, size, build) {
+  const ph = photoSurface(key); if (ph) return ph;
   if (surfCache[key]) { const t = surfCache[key].clone(); t.userData = surfCache[key].userData; t.needsUpdate = true; return t; }
   const { color, height, rough, bump = 2 } = build(size);
   const mk = (fill, srgb) => {
@@ -217,15 +220,14 @@ export function leafTex(hue) {
   });
 }
 export function grassTex() {
-  const r = rng(77);
-  return canvasTex(128, 128, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    for (let i = 0; i < 70; i++) {
-      const x = 8 + r() * (w - 16), bh = 50 + r() * 70, lean = (r() - 0.5) * 30;
-      const grd = g.createLinearGradient(0, h, 0, h - bh); grd.addColorStop(0, '#4a6a2e'); grd.addColorStop(1, `hsl(${80 + r() * 25},${40 + r() * 20}%,${42 + r() * 18}%)`);
-      g.fillStyle = grd; g.beginPath(); g.moveTo(x - 2.5, h); g.quadraticCurveTo(x + lean * 0.4, h - bh * 0.6, x + lean, h - bh); g.quadraticCurveTo(x + lean * 0.4 + 1, h - bh * 0.6, x + 2.5, h); g.fill();
-    }
+  if (grassTex.t) return grassTex.t;
+  const r = rng(9);
+  // blades drawn over a green base, so that the soft edges never turn black at a distance
+  grassTex.t = canvasTex(256, 128, (g, w, h) => {
+    g.fillStyle = 'rgba(104,132,58,.012)'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 150; i++) { const x = 14 + r() * (w - 28), H = h * (0.4 + r() * 0.55), b = (r() - 0.5) * 34, W = 2.2 + r() * 2.6, l = 34 + r() * 24; const gr = g.createLinearGradient(0, h, 0, h - H); gr.addColorStop(0, `hsl(82,38%,${l * 0.62}%)`); gr.addColorStop(1, `hsl(${70 + r() * 18},46%,${l + 12}%)`); g.fillStyle = gr; g.beginPath(); g.moveTo(x - W, h); g.quadraticCurveTo(x - W * 0.4 + b * 0.3, h - H * 0.6, x + b, h - H); g.quadraticCurveTo(x + W * 0.6 + b * 0.3, h - H * 0.55, x + W, h); g.fill(); }
   });
+  grassTex.t.userData.keep = true; return grassTex.t;
 }
 
 export const tex = {
@@ -235,21 +237,26 @@ export const tex = {
   stone: () => surface('stone', 256, SURF.stone),
   plaster: () => surface('plaster', 256, SURF.plaster),
   tiles: () => surface('tiles', 256, SURF.tiles),
+  // a town facade: worn plaster, framed windows with louvred shutters, a door
   wall: (seed = 3) => {
     const r = rng(seed);
-    return canvasTex(128, 256, (g, w, h) => {
-      g.fillStyle = '#ece7dd'; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 800; i++) { g.fillStyle = r() < 0.5 ? '#d8d2c6' : '#f6f2ea'; g.globalAlpha = 0.35; g.fillRect(r() * w, r() * h, 2, 2); }
-      g.globalAlpha = 1;
+    return canvasTex(512, 1024, (g, w, h) => {
+      g.fillStyle = '#ebe5da'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 260; i++) { const x = r() * w, y = r() * h, q = 20 + r() * 90, gr = g.createRadialGradient(x, y, 0, x, y, q), c = r() < 0.55 ? '150,130,105' : '255,252,244'; gr.addColorStop(0, `rgba(${c},.13)`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(x - q, y - q, q * 2, q * 2); }
+      for (let i = 0; i < 9000; i++) { g.fillStyle = r() < 0.5 ? 'rgba(110,95,75,.12)' : 'rgba(255,255,255,.14)'; g.fillRect(r() * w, r() * h, 2, 2); }
+      const damp = g.createLinearGradient(0, h - 190, 0, h); damp.addColorStop(0, 'rgba(110,60,35,0)'); damp.addColorStop(1, 'rgba(110,60,35,.42)'); g.fillStyle = damp; g.fillRect(0, h - 190, w, 190);
+      for (const y of [330, 645]) { g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(0, y, w, 12); g.fillStyle = 'rgba(60,45,30,.4)'; g.fillRect(0, y + 12, w, 7); }
+      const wood = ['#5d3d28', '#6e4a30', '#4f5f58'][Math.floor(r() * 3)];
       for (let j = 0; j < 3; j++) for (let i = 0; i < 2; i++) {
-        if (j === 2 && i === 0) continue;
-        const x = 18 + i * 60, y = 22 + j * 76;
-        g.fillStyle = '#f7f4ed'; g.fillRect(x - 3, y - 3, 38, 50);
-        g.fillStyle = '#2f3d47'; g.fillRect(x, y, 32, 44);
-        g.fillStyle = '#4b5d69'; g.fillRect(x, y, 14, 18);
-        g.fillStyle = '#6b4a33'; g.fillRect(x - 13, y, 11, 44); g.fillRect(x + 34, y, 11, 44);
+        const door = j === 2 && i === 0, x = 84 + i * 240, y = door ? 742 : 92 + j * 315, W = 104, H = door ? 282 : 172;
+        g.fillStyle = 'rgba(45,32,20,.32)'; g.fillRect(x - 14, y - 6, W + 34, H + 26);
+        g.fillStyle = '#f6f2e9'; g.fillRect(x - 13, y - 14, W + 26, H + (door ? 14 : 30));
+        if (door) { g.fillStyle = wood; g.fillRect(x, y, W, H); g.fillStyle = 'rgba(0,0,0,.32)'; for (const [dx, dy] of [[10, 16], [57, 16], [10, 150], [57, 150]]) g.fillRect(x + dx, y + dy, 37, 112); g.fillStyle = '#c9a24a'; g.fillRect(x + W - 16, y + 142, 6, 14); continue; }
+        const gl = g.createLinearGradient(x, y, x + W, y + H); gl.addColorStop(0, '#5f7c8c'); gl.addColorStop(0.45, '#27343c'); gl.addColorStop(0.55, '#3d525e'); gl.addColorStop(1, '#1b252b'); g.fillStyle = gl; g.fillRect(x, y, W, H);
+        g.fillStyle = '#efe9dd'; g.fillRect(x + W / 2 - 4, y, 8, H); g.fillRect(x, y + H * 0.42, W, 7);
+        for (const sx of [x - 54, x + W + 14]) { g.fillStyle = wood; g.fillRect(sx, y - 6, 40, H + 12); g.fillStyle = 'rgba(0,0,0,.34)'; for (let q = y + 4; q < y + H - 4; q += 10) g.fillRect(sx + 5, q, 30, 4); }
+        const st = g.createLinearGradient(0, y + H + 16, 0, y + H + 90); st.addColorStop(0, 'rgba(80,65,45,.3)'); st.addColorStop(1, 'rgba(80,65,45,0)'); g.fillStyle = st; g.fillRect(x - 8, y + H + 16, 14, 74); g.fillRect(x + W - 8, y + H + 16, 12, 60);
       }
-      g.fillStyle = '#5a3d2b'; g.fillRect(20, 190, 34, 66);
     });
   },
   stripe: (a, b) => canvasTex(64, 16, (g, w, h) => { g.fillStyle = a; g.fillRect(0, 0, w, h); g.fillStyle = b; g.fillRect(0, 0, w / 2, h); }, true),
@@ -314,6 +321,7 @@ export const glow = (color, intensity = 1.6) => new THREE.MeshStandardMaterial({
 
 // Smooth character: forward is +X. Pivots: legL/legR/armL/armR rotate around Z.
 export function makeCharacter(color = PLAYER_COLORS[0], opts = {}) {
+  if (humansReady() && !opts.simple) return makeHuman(color, { trousers: true, shorts: 0x26344d, trim: 0xffffff, ...opts });
   const P = new THREE.Group();
   const hood = std({ color, roughness: 0.55 });
   const pants = std({ color: 0x26303a, roughness: 0.8 });
@@ -354,7 +362,7 @@ export function makeCharacter(color = PLAYER_COLORS[0], opts = {}) {
 // The same character with each limb merged into a single mesh (colours kept per vertex): six draw
 // calls instead of about thirty, for crowds such as a football match. Returns a factory.
 export function bakeCharacter(color) {
-  const P = makeCharacter(color); P.scale.setScalar(1); P.updateMatrixWorld(true);
+  const P = makeCharacter(color, { simple: true }); P.scale.setScalar(1); P.updateMatrixWorld(true);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, userData: { bright: true } });
   const merge = (group) => {
     const pos = [], nor = [], col = [], v = new THREE.Vector3();
@@ -374,6 +382,11 @@ export function bakeCharacter(color) {
 }
 export function animateCharacter(P, speed, onGround, t) {
   const u = P.userData;
+  if (u.human) {
+    const now = performance.now(), dt = Math.min(0.05, (now - (u.last || now)) / 1000); u.last = now;
+    if (onGround) u.human.move(speed, dt, P.scale.x * 1.4 / 1.88); else u.human.pose('Jump_Loop', 0.4, dt, 14);
+    u.human.update(dt); return;
+  }
   if (!onGround) { u.legL.rotation.z = 0.5; u.legR.rotation.z = -0.3; u.armL.rotation.z = -2.4; u.armR.rotation.z = -2.2; return; }
   const sw = Math.sin(t * Math.min(16, 4 + speed * 1.4)) * Math.min(1, speed / 5) * 0.9;
   u.legL.rotation.z = sw; u.legR.rotation.z = -sw; u.armL.rotation.z = -sw * 0.8; u.armR.rotation.z = sw * 0.8;
@@ -389,10 +402,23 @@ function treadTex() {
   tyreTex.colorSpace = THREE.NoColorSpace;
   return tyreTex;
 }
+// car paint: a tinted metallic layer under a glossy clear coat
+export const paintMat = (color, rough = 0.38) => new THREE.MeshPhysicalMaterial({ color, metalness: 0.55, roughness: rough, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.25 });
+// a seated driver: racing suit, gloves, and a helmet unless a face photo is used
+export function helmeted(color, opts, x, y, z, s = 1) {
+  const G = new THREE.Group(), P = makeHuman(color, { sex: opts.sex, skin: opts.skin, tone: opts.tone, face: opts.face, longSleeves: true, trousers: true, shorts: color, trim: 0x17191d, gloves: true });
+  P.scale.setScalar(1.18 * s); G.add(P); seatDriver(P, x, y, z);
+  if (!opts.face) {
+    const hel = new THREE.Mesh(new THREE.SphereGeometry(0.185 * s, 40, 28), paintMat(0xf2f2ee, 0.3)); hel.scale.set(1.12, 1.08, 1); hel.position.set(x + 0.02, y + 0.03, z); G.add(hel);
+    const vis = new THREE.Mesh(new THREE.SphereGeometry(0.19 * s, 40, 18, -0.95, 1.9, 1.15, 0.72), new THREE.MeshPhysicalMaterial({ color: 0x0b1014, metalness: 0.9, roughness: 0.06 })); vis.scale.copy(hel.scale); vis.position.copy(hel.position); G.add(vis);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.186 * s, 0.014, 8, 40).rotateX(Math.PI / 2), paintMat(color)); band.scale.set(1.12, 1, 1); band.position.set(x + 0.02, y + 0.1, z); band.scale.multiplyScalar(0.94); G.add(band);
+  }
+  return G;
+}
 export function makeKart(color = PLAYER_COLORS[0], opts = {}) {
   if (opts.car && opts.carTone != null) color = opts.carTone;
   const G = new THREE.Group(), body = new THREE.Group(); G.add(body);
-  const paint = std({ color, metalness: 0.35, roughness: 0.22 });
+  const paint = paintMat(color);
   const dark = std({ color: 0x1c1f22, roughness: 0.55 });
   const carbon = std({ color: 0x24272b, metalness: 0.4, roughness: 0.35 });
   const chrome = std({ color: 0xd9dcd6, metalness: 1, roughness: 0.18 });
@@ -431,6 +457,8 @@ export function makeKart(color = PLAYER_COLORS[0], opts = {}) {
   for (const sd of [-0.55, 0.55]) add(new RoundedBoxGeometry(0.08, 0.42, 0.04, 2, 0.02), carbon, -1.15, 0.9, sd);
   // driver: helmet, visor, torso, arms reaching the wheel
   const firstDriverPart = body.children.length;
+  if (humansReady()) body.add(helmeted(color, opts, -0.28, 1.48, 0));
+  else {
   const helmet = std({ color: 0xf4f4f4, metalness: 0.3, roughness: 0.25 });
   const head = add(new THREE.SphereGeometry(0.3, 40, 28), helmet, -0.28, 1.5, 0);
   const visor = add(new THREE.SphereGeometry(0.305, 40, 18, -0.9, 1.8, 1.1, 0.8), std({ color: 0x10161a, metalness: 0.9, roughness: 0.08 }), -0.28, 1.5, 0);
@@ -441,6 +469,7 @@ export function makeKart(color = PLAYER_COLORS[0], opts = {}) {
   for (const sd of [-1, 1]) {
     const arm = add(new THREE.CapsuleGeometry(0.07, 0.5, 6, 12), suit, -0.03, 1.12, sd * 0.2); arm.rotation.z = Math.PI / 2 + 0.35; arm.rotation.x = -sd * 0.25;
     add(new THREE.SphereGeometry(0.075, 14, 10), dark, 0.22, 1.08, sd * 0.15);
+  }
   }
   const driverParts = body.children.slice(firstDriverPart);
   if (opts.car) photoTexture(opts.car).then((t) => {

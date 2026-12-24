@@ -1,7 +1,9 @@
 // Football, 5, 7 or 11 a side, seen from the side line. Local players share one screen; every
 // other footballer is driven by the computer. Simplified rules: no offside and no fouls.
-import { THREE, makeTag, sceneWithSky, followSun, enableShadows, canvasTex, tex, makeCharacter, bakeCharacter, animateCharacter, makeHouse, makeLabel, rng, glow, RoundedBoxGeometry } from '../gfx.js';
+import { THREE, MOBILE, makeTag, sceneWithSky, followSun, enableShadows, canvasTex, tex, makeCharacter, bakeCharacter, animateCharacter, makeHouse, makeLabel, rng, glow, RoundedBoxGeometry } from '../gfx.js';
 
+import { humansReady, makeCrowd, SKINS } from '../human.js';
+import { photo } from '../nature.js';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const hyp = Math.hypot;
@@ -40,7 +42,7 @@ export default class Foot {
   /* ---------- stadium ---------- */
   build() {
     const { L, W, goal, box } = this.F, sc = this.scene, r = this.r;
-    const grass = tex.grass(); grass.repeat.set(40, 40);
+    const grass = tex.grass(), lawn = grass.userData.photo; grass.repeat.set(lawn ? 150 : 40, lawn ? 150 : 40);
     const around = new THREE.Mesh(new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95 })); around.position.y = -0.06; around.userData.noCast = true; sc.add(around);
     // the pitch: mown stripes and white lines, drawn to scale
     const M = 3, pw = 2 * (L + M), ph = 2 * (W + M), S = Math.min(2048 / pw, 40);
@@ -62,7 +64,7 @@ export default class Foot {
         for (const z of [-1, 1]) { g.beginPath(); g.arc(X(sd * L), Z(z * W), 0.9 * S, sd > 0 ? (z > 0 ? Math.PI : Math.PI / 2) : (z > 0 ? -Math.PI / 2 : 0), (sd > 0 ? (z > 0 ? Math.PI : Math.PI / 2) : (z > 0 ? -Math.PI / 2 : 0)) + Math.PI / 2); g.stroke(); }
       }
     });
-    const pitch = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, color: 0xb9c2ad, roughness: 0.95, userData: { bright: true } })); pitch.userData.noCast = true; sc.add(pitch);
+    const pitch = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, color: 0xb9c2ad, roughness: 0.95, userData: { bright: true } })); if (lawn) mown(pitch.material, grass.image, pw, ph); pitch.userData.noCast = true; sc.add(pitch);
     // goals: posts, bar and a net
     const white = new THREE.MeshStandardMaterial({ color: 0xf6f6f2, roughness: 0.3, metalness: 0.2 });
     const net = canvasTex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.strokeStyle = '#fff'; g.lineWidth = 4; g.strokeRect(0, 0, 64, 64); }, true);
@@ -86,13 +88,16 @@ export default class Foot {
     const seats = [];
     for (let k = 0; k < steps; k++) {
       const s = new THREE.Mesh(new THREE.BoxGeometry(2 * L + 6, 0.7 * (k + 1), 1.1), conc); s.position.set(0, 0.35 * (k + 1), -W - M - 1.6 - k * 1.1); sc.add(s);
-      for (let x = -L - 2; x < L + 2; x += 0.95) if (r() < 0.8) seats.push([x + (r() - 0.5) * 0.25, 0.7 * (k + 1), -W - M - 1.6 - k * 1.1]);
+      for (let x = -L - 2; x < L + 2; x += 0.72) if (r() < 0.86) seats.push([x + (r() - 0.5) * 0.25, 0.7 * (k + 1), -W - M - 1.6 - k * 1.1]);
     }
+    if (humansReady()) { this.fans = makeCrowd(this.ctx.renderer, seats, r); sc.add(this.fans); this.crowd = []; }
+    else {
     const body = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.24, 0.42, 4, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), seats.length);
     const head = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), seats.length);
     const m = new THREE.Matrix4(), c = new THREE.Color(), CL = [0xe0483a, 0xffc93c, 0x2f7df6, 0xf2f0ea, 0x2e9e6a, 0xf28c28, 0x26303a], SK = [0x8a5a3c, 0x6f452c, 0xa87148, 0xc08a5c];
     seats.forEach(([x, y, z], i) => { body.setMatrixAt(i, m.makeTranslation(x, y + 0.45, z)); body.setColorAt(i, c.setHex(CL[Math.floor(r() * 7)])); head.setMatrixAt(i, m.makeTranslation(x, y + 1.02, z)); head.setColorAt(i, c.setHex(SK[Math.floor(r() * 4)])); });
     body.userData.noCast = head.userData.noCast = true; sc.add(body, head); this.crowd = [body, head];
+    }
     // the town behind the stand, climbing its hill
     const wall = tex.wall(9), WC = [0xa05c3d, 0xc9b48f, 0xd8cdb5, 0x8e4f37, 0xb9875c], RC = [0x6b2f25, 0x7a3a2c, 0x5d6366];
     for (let i = 0; i < 46; i++) { const row = i % 3, h = makeHouse(5 + r() * 4, 5 + r() * 6, 5 + r() * 4, WC[i % 5], RC[i % 3], wall); h.position.set((i / 46 - 0.5) * (2 * L + 130) + r() * 4, row * 5, -W - M - steps * 1.1 - 22 - row * 11); sc.add(h); }
@@ -114,11 +119,13 @@ export default class Foot {
 
   // all the footballers, once every local player has joined
   begin() {
-    const baked = this.colors.map((c) => [bakeCharacter(c), bakeCharacter(new THREE.Color(c).lerp(new THREE.Color(0x101418), 0.55).getHex())]);
+    const real = humansReady(), light = this.n === 11 || MOBILE, trims = [0xffffff, 0x14213d], shorts = [0xf4f4f0, 0x14213d];
+    const baked = real ? null : this.colors.map((c) => [bakeCharacter(c), bakeCharacter(new THREE.Color(c).lerp(new THREE.Color(0x101418), 0.55).getHex())]);
     for (let team = 0; team < 2; team++) SHAPE[this.n].forEach((s, i) => {
       const face = i > 0 && this.humans.find((h) => h.team === team && h.face && !h.f.faceUsed);
       if (face) face.f.faceUsed = true;
-      const mesh = face ? makeCharacter(this.colors[team], { face: face.face, tone: face.tone }) : baked[team][i ? 0 : 1]();
+      const mesh = real ? makeCharacter(i ? this.colors[team] : [0x2a2f36, 0x3f9b57][team], { trousers: false, lod: light && !face, number: [1, 4, 8, 10, 9, 7, 11, 5, 6, 3, 2][i], gloves: !i, longSleeves: !i, shorts: i ? shorts[team] : 0x1b1e23, trim: i ? trims[team] : 0xffffff, sex: (i * 5 + team * 3) % 4 === 1 ? 'woman' : 'man', skin: SKINS[(i * 7 + team * 3) % 6], face: face && face.face, tone: face ? face.tone : undefined })
+        : face ? makeCharacter(this.colors[team], { face: face.face, tone: face.tone }) : baked[team][i ? 0 : 1]();
       mesh.scale.setScalar(1.3); this.scene.add(mesh); enableShadows(mesh);
       this.men.push({ team, i, dir: team ? -1 : 1, base: s, keeper: i === 0, mesh, x: 0, z: 0, vx: 0, vz: 0, yaw: team ? Math.PI : 0, cool: 0, down: 0, lunge: 0, kick: 0, hold: 0, plan: 0, dive: 0, human: null, act: null });
     });
@@ -394,6 +401,7 @@ export default class Foot {
     for (const m of this.men) {
       const g = m.mesh, u = g.userData, sp = hyp(m.vx, m.vz), slide = m.lunge > 0 || (m.down > 0 && !m.keeper), dive = m.dive > 0;
       g.position.set(m.x, 0, m.z); g.rotation.set(0, m.yaw, 0); g.rotation.order = 'YXZ';
+      if (u.human) { this.person(m, g, u.human, sp, dt, t, slide, dive, party); continue; }
       animateCharacter(g, sp, true, t + m.i * 0.7);
       if (slide) { g.rotation.z = 1.05; g.position.y = 0.1; u.legR.rotation.z = 0.7; u.legL.rotation.z = 0.2; }
       else if (dive) { g.rotation.y = m.team ? Math.PI : 0; g.rotation.x = m.diveSide * (m.team ? -1 : 1) * 1.25; g.position.y = 0.35; u.armL.rotation.z = u.armR.rotation.z = 3; }
@@ -403,14 +411,32 @@ export default class Foot {
     }
     this.ballMesh.position.set(b.x, b.y, b.z); this.ballMesh.rotation.z -= b.vx * dt * 3; this.ballMesh.rotation.x += b.vz * dt * 3;
     for (const h of this.humans) if (h.man) { h.ring.position.set(h.man.x, 0.05, h.man.z); h.tag.position.set(h.man.x, 2.55, h.man.z); }
+    if (this.fans) { const u = this.fans.userData.u; u.uT.value = t; u.uJoy.value += ((party ? 0.5 : 0.05) - u.uJoy.value) * Math.min(1, dt * 4); }
     if (party) for (const c of this.crowd) c.position.y = Math.abs(Math.sin(t * 8)) * 0.25; else for (const c of this.crowd) c.position.y *= 0.9;
+  }
+  // recorded running, with the football gestures added on top of it
+  person(m, g, h, sp, dt, t, slide, dive, party) {
+    const b = this.ball, happy = party && m.team !== this.conceded && !this.over; g.rotation.order = 'YXZ';
+    const lean = g.userData.tilt || (g.userData.tilt = { z: 0, x: 0, y: 0 }), k = Math.min(1, dt * 14), side = dive ? m.diveSide * (m.team ? -1 : 1) * 1.3 : 0;
+    lean.z += ((slide ? 1.12 : 0) - lean.z) * k; lean.x += (side - lean.x) * k; lean.y += ((slide ? 0.16 : dive ? 0.45 + Math.sin(Math.min(1, m.dive / 0.7) * Math.PI) * 0.5 : 0) - lean.y) * k;
+    g.rotation.set(lean.x, dive ? (m.team ? Math.PI : 0) : m.yaw, lean.z); g.position.y = lean.y;
+    h.move(slide || dive ? 0 : sp, dt, 0.97); h.update(dt);
+    if (slide) { h.point('thigh_r', -0.1, -1, 0.25); h.point('calf_r', -0.1, -1, 0.1); h.point('thigh_l', 0.35, -0.55, 0.8); h.point('calf_l', 0.1, -0.8, -0.6); h.point('upperarm_l', 0.8, -0.2, -0.6); h.point('upperarm_r', -0.8, -0.4, -0.4); return; }
+    if (dive) { h.point('upperarm_l', 0.25, 1, 0.25); h.point('lowerarm_l', -0.05, 1, 0.2); h.point('upperarm_r', -0.25, 1, 0.25); h.point('lowerarm_r', 0.05, 1, 0.2); h.point('thigh_l', 0.2, -1, 0.1); h.point('calf_l', 0.1, -1, -0.5); return; }
+    if (m.kick > 0) { // the striking leg swings from behind to high in front
+      const q = 1 - m.kick / 0.3, e = 1 - (1 - q) * (1 - q), a = -0.75 + e * 2, w = Math.min(1, m.kick / 0.08), bend = 1.5 * (1 - e) * (1 - e);
+      h.lean(-0.18 * w); h.point('thigh_r', 0.02, -Math.cos(a), Math.sin(a), w); h.point('calf_r', 0, -Math.cos(a - bend), Math.sin(a - bend), w); h.point('upperarm_l', 0.55, -0.35, 0.8, w); h.point('upperarm_r', -0.7, -0.4, -0.6, w); return;
+    }
+    if (m.keeper && b.owner === m) { h.point('upperarm_l', 0.3, -0.75, 0.55); h.point('lowerarm_l', -0.45, 0.25, 0.9); h.point('upperarm_r', -0.3, -0.75, 0.55); h.point('lowerarm_r', 0.45, 0.25, 0.9); }
+    else if (m.keeper && sp < 1.5) { h.lean(0.25); h.point('upperarm_l', 0.65, -0.7, 0.4, 0.8); h.point('lowerarm_l', 0.35, 0.1, 0.9, 0.8); h.point('upperarm_r', -0.65, -0.7, 0.4, 0.8); h.point('lowerarm_r', -0.35, 0.1, 0.9, 0.8); }
+    if (happy) { h.point('upperarm_l', 0.45, 1, 0.1); h.point('lowerarm_l', 0.25, 1, 0); h.point('upperarm_r', -0.45, 1, 0.1); h.point('lowerarm_r', -0.25, 1, 0); g.position.y = Math.abs(Math.sin(t * 6 + m.i)) * 0.28; }
   }
   camera(p, cam, dt) {
     const b = this.ball, { L, W } = this.F, a = cam.userData.on ? 1 - Math.exp(-dt * 3) : 1, big = this.n === 11 ? 1.18 : this.n === 7 ? 1.05 : 0.92;
-    cam.userData.on = true; cam.fov = 38;
+    cam.userData.on = true; cam.fov = 34;
     const fx = clamp(b.x + clamp(b.vx * 0.25, -3, 3), -L * 0.78, L * 0.78), fz = clamp(b.z, -W * 0.6, W * 0.7);
     const s = cam.userData.s || (cam.userData.s = { x: fx, z: fz }); s.x += (fx - s.x) * a; s.z += (fz - s.z) * a;
-    cam.position.set(s.x * 0.96, 15.5 * big, s.z * 0.75 + 24 * big); cam.lookAt(s.x, 0.4, s.z * 0.8 - 1);
+    cam.position.set(s.x * 0.97, 10.6 * big, s.z * 0.78 + 20.5 * big); cam.lookAt(s.x, 0.9, s.z * 0.82 - 0.6);
     followSun(this.scene, s.x, 0, s.z);
   }
 
@@ -438,5 +464,17 @@ export default class Foot {
   event() {}
   pack() { return []; }
   remote() {}
+}
+// the drawn stripes and lines, over a photographed lawn with its relief
+function mown(m, image, w, h) {
+  const a = photo().grass, n = photo().grass_n;
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uLawn = { value: a }; s.uniforms.uSize = { value: new THREE.Vector2(w / 2.6, h / 2.6) };
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uLawn; uniform vec2 uSize;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+{ vec3 g=texture2D(uLawn,vMapUv*uSize).rgb, g2=texture2D(uLawn,vMapUv*uSize*.137+.3).rgb; float l=dot(g,vec3(.3,.59,.11)), l2=dot(g2,vec3(.3,.59,.11)), white=smoothstep(.35,.6,min(diffuseColor.r,diffuseColor.b));
+  vec3 turf=g*vec3(.86,1.02,.8)*(diffuseColor.g/.19)*(.72+l2*2.2)*.62; diffuseColor.rgb=mix(turf,diffuseColor.rgb*(.75+l*1.6),white); }`);
+  };
+  m.customProgramCacheKey = () => 'mown'; m.color.set(0xffffff); m.normalMap = n.clone(); m.normalMap.repeat.set(w / 2.6, h / 2.6); m.normalMap.needsUpdate = true; m.normalScale = new THREE.Vector2(0.55, 0.55);
 }
 const W0 = (f) => f.F.W * 0.9;

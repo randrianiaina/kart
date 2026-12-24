@@ -3,6 +3,8 @@ import { TRACKS } from '../tracks.js';
 import { realData, heightAt } from '../real.js';
 import { leafTex, grassTex, MOBILE, addMacro } from '../gfx.js';
 import { VEHICLES, vehicleId, makeVehicle } from '../vehicles.js';
+import { natureReady, roadMaterial, plantTrees, guardRail, Fx, wind } from '../nature.js';
+import { humansReady, makeCrowd } from '../human.js';
 import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeHouse, blobGeo, makeLabel, rng, glow, COLORS, RoundedBoxGeometry } from '../gfx.js';
 
 const N = 900, HALF = 8, WALL = 15;
@@ -84,7 +86,7 @@ export default class Kart {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
     const asph = tex.asphalt(); asph.repeat.set(1, 1);
-    const road = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: asph, roughness: 0.85 })); road.userData.noCast = true; this.scene.add(road);
+    const road = new THREE.Mesh(g, natureReady() ? roadMaterial() : new THREE.MeshStandardMaterial({ map: asph, roughness: 0.85 })); road.userData.noCast = true; this.scene.add(road);
     // centre dashes and curbs (red / white)
     const dash = new THREE.InstancedMesh(new THREE.PlaneGeometry(3, 0.3).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.6 }), Math.floor(N / 6));
     const curb = new THREE.InstancedMesh(new RoundedBoxGeometry(1, 0.22, 1.3, 2, 0.06), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), Math.floor(N / 2) * 2);
@@ -101,6 +103,15 @@ export default class Kart {
       }
     }
     dash.userData.noCast = true; this.scene.add(dash, curb);
+    if (natureReady()) {
+      // steel rails, painted red and white where the road bends, and tyre stacks outside the tight corners
+      const bend = (i) => { const a = this.T[(i + N - 9) % N], b = this.T[(i + 9) % N]; return a.x * b.x + a.z * b.z < 0.93; };
+      this.scene.add(guardRail(this.P, this.Nn, this.Y, WALL + 0.75, bend));
+      const spots = []; for (let i = 0; i < N; i += 2) { const a = this.T[(i + N - 9) % N], b = this.T[(i + 9) % N], turn = a.x * b.z - a.z * b.x; if (Math.abs(turn) > 0.55) spots.push([i, turn > 0 ? -1 : 1]); }
+      const tg = new THREE.TorusGeometry(0.42, 0.2, 8, 16).rotateX(Math.PI / 2), ty = new THREE.InstancedMesh(tg, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), Math.max(1, spots.length * 3)); let ti = 0; ty.count = spots.length * 3;
+      for (const [i, sd] of spots) for (let h = 0; h < 3; h++) { const p = this.P[i], n = this.Nn[i]; m.makeTranslation(p.x + n.x * (WALL + 0.35) * sd, 0.2 + h * 0.38 + this.Y[i], p.z + n.z * (WALL + 0.35) * sd); ty.setMatrixAt(ti, m); ty.setColorAt(ti++, c.setHex(h === 1 && i % 4 ? 0xd9d6cf : 0x17181a)); }
+      this.scene.add(ty);
+    } else {
     // tyre walls along the outside of the run-off area
     const wall = new THREE.InstancedMesh(new THREE.TorusGeometry(0.5, 0.25, 10, 20).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.8 }), Math.floor(N / 3) * 4);
     let wi = 0;
@@ -110,6 +121,7 @@ export default class Kart {
       wall.setMatrixAt(wi++, m);
     }
     this.scene.add(wall);
+    }
     // start line (checkered) + gantry
     const sl = new THREE.Mesh(new THREE.PlaneGeometry(2.2, HALF * 2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: (() => { const t = tex.checker(); t.repeat.set(1, 4); return t; })(), roughness: 0.6 }));
     sl.position.set(this.P[0].x, 0.05 + this.Y[0], this.P[0].z); sl.rotation.y = Math.atan2(-this.T[0].z, this.T[0].x); sl.userData.noCast = true; this.scene.add(sl);
@@ -148,13 +160,13 @@ export default class Kart {
     const cz = T0.lake ? T0.lake.z : T0.ctrl.reduce((a, p) => a + p[1], 0) / T0.ctrl.length;
     this.centre = { x: cx, z: cz };
     const keep = (x, z, rad) => Math.hypot(x - cx, z - cz) < rad;
-    const gtex = tex[T0.ground](); gtex.repeat.set(70, 70);
+    const gtex = tex[T0.ground](); gtex.repeat.set(natureReady() ? 200 : 70, natureReady() ? 200 : 70);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000).rotateX(-Math.PI / 2), addMacro(new THREE.MeshStandardMaterial({ map: gtex, roughness: 0.95, color: T0.ground === 'asphalt' ? 0x9a9590 : 0xffffff })));
     ground.position.set(cx, this.terrain ? -0.6 : 0, cz); ground.userData.noCast = true; sc.add(ground);
     if (this.terrain) {
       const d = this.terrain, geo = new THREE.PlaneGeometry(d.gsize, d.gsize, d.G - 1, d.G - 1).rotateX(-Math.PI / 2), pa = geo.attributes.position;
       for (let k = 0; k < pa.count; k++) pa.setY(k, d.grid[k]);
-      geo.computeVertexNormals(); geo.attributes.uv.array.forEach((u, k, arr) => (arr[k] = u * d.gsize / 9));
+      geo.computeVertexNormals(); geo.attributes.uv.array.forEach((u, k, arr) => (arr[k] = u * d.gsize / (natureReady() ? 4.5 : 9)));
       const gt = tex.grass(); gt.repeat.set(1, 1);
       const hills = new THREE.Mesh(geo, addMacro(new THREE.MeshStandardMaterial({ map: gt, roughness: 0.95 })));
       hills.position.set(d.gx0 + d.gsize / 2, 0, d.gz0 + d.gsize / 2); hills.receiveShadow = true; hills.userData.noCast = true; sc.add(hills);
@@ -206,6 +218,8 @@ export default class Kart {
       if (T0.paddies && this.trackDist(x, z) > WALL + 14 && r() < 0.8) continue; // trees mostly along the road
       trees.push([x, z, 0.8 + r() * 0.7, r() < T0.jacaranda, r() < (T0.euca || 0)]);
     }
+    if (natureReady()) sc.add(plantTrees(trees.map(([x, z, s, jac, euca]) => [x, 0, z, s * 0.95, jac, euca && !jac]), r, MOBILE));
+    else {
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.3, 1, 12), new THREE.MeshStandardMaterial({ color: 0x4a3b30, roughness: 0.95 }), Math.max(1, trees.length));
     const crown = new THREE.InstancedMesh(blobGeo(3, 0.4, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }), Math.max(1, trees.length * 2));
     trunk.count = trees.length; crown.count = trees.length * 2;
@@ -235,6 +249,7 @@ export default class Kart {
       list.forEach((mm, k) => { im.setMatrixAt(k, mm); im.setColorAt(k, c.setScalar(0.8 + r() * 0.35)); });
       im.userData.noCast = MOBILE; sc.add(im);
     }
+    }
     // grass tufts along the run-off and the infield
     if (T0.ground !== 'asphalt' && !T0.real) {
       const tuftGeo = (() => { const a = new THREE.PlaneGeometry(1.5, 0.9).translate(0, 0.45, 0), b = a.clone().rotateY(Math.PI / 2); const g = new THREE.BufferGeometry(); const pa = [...a.attributes.position.array, ...b.attributes.position.array], ua = [...a.attributes.uv.array, ...b.attributes.uv.array]; g.setAttribute('position', new THREE.Float32BufferAttribute(pa, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(ua, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pa.length).fill(0).map((_, k) => (k % 3 === 1 ? 1 : 0)), 3)); g.setIndex([0, 2, 1, 2, 3, 1, 4, 6, 5, 6, 7, 5]); return g; })();
@@ -246,8 +261,10 @@ export default class Kart {
         if (T0.lake && Math.hypot((x - T0.lake.x) / T0.lake.sx, (z - T0.lake.z) / T0.lake.sz) < T0.lake.r + 1) continue;
         tufts.push([x, z]);
       }
-      const grass = new THREE.InstancedMesh(tuftGeo, new THREE.MeshStandardMaterial({ map: grassTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9 }), tufts.length);
-      tufts.forEach(([x, z], k) => { const sc2 = 0.6 + r() * 0.9; m.compose(new THREE.Vector3(x, 0, z), q.clone().setFromAxisAngle(up, r() * 3), new THREE.Vector3(sc2, sc2 * (0.7 + r() * 0.6), sc2)); grass.setMatrixAt(k, m); grass.setColorAt(k, c.setHSL(0.22 + r() * 0.06, 0.35, 0.62 + r() * 0.25)); });
+      const grass = new THREE.InstancedMesh(tuftGeo, new THREE.MeshStandardMaterial({ map: grassTex(), alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.9 }), tufts.length);
+      // both faces of a tuft are lit from above, like the lawn under it
+      grass.material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);'); }; grass.material.customProgramCacheKey = () => 'tuft';
+      tufts.forEach(([x, z], k) => { const sc2 = 0.6 + r() * 0.9; m.compose(new THREE.Vector3(x, 0, z), q.clone().setFromAxisAngle(up, r() * 3), new THREE.Vector3(sc2, sc2 * (0.7 + r() * 0.6), sc2)); grass.setMatrixAt(k, m); grass.setColorAt(k, c.setHSL(0.21 + r() * 0.06, 0.38, 0.46 + r() * 0.22)); });
       grass.userData.noCast = true; sc.add(grass);
     }
     // houses: far hills, a dense city along the road, or scattered villages
@@ -280,6 +297,8 @@ export default class Kart {
     const s0 = 6, p = this.P[s0], nn = this.Nn[s0], ang = Math.atan2(-this.T[s0].z, this.T[s0].x);
     const stand = new THREE.Group();
     for (let k = 0; k < 4; k++) { const st = new THREE.Mesh(new RoundedBoxGeometry(26, 0.8, 2.4, 2, 0.1), new THREE.MeshStandardMaterial({ color: 0x8f8a80, roughness: 0.9 })); st.position.set(0, 0.4 + k * 0.9, k * 2.2); stand.add(st); }
+    if (humansReady()) { const seats = []; for (let i = 0; i < 140; i++) if (r() < 0.9) seats.push([-12.4 + (i % 35) * 0.73 + (r() - 0.5) * 0.25, 0.8 + Math.floor(i / 35) * 0.9, Math.floor(i / 35) * 2.2]); this.crowd = makeCrowd(this.ctx.renderer, seats, r); stand.add(this.crowd); }
+    else {
     // spectators: a shirt (capsule) and a head each
     const crowd = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.22, 0.45, 4, 10), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), 120);
     const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 14, 10), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }), 120);
@@ -289,6 +308,7 @@ export default class Kart {
       m.compose(new THREE.Vector3(x, y + 0.62, z), q, new THREE.Vector3(1, 1.1, 1)); heads.setMatrixAt(k, m); heads.setColorAt(k, c.setHSL(0.07, 0.45, 0.22 + r() * 0.2));
     }
     stand.add(crowd, heads);
+    }
     // the stand faces the track from the outside of the loop
     const out = Math.sign((p.x - cx) * nn.x + (p.z - cz) * nn.z) || 1;
     stand.position.set(p.x + nn.x * (WALL + 4) * out, this.Y[s0], p.z + nn.z * (WALL + 4) * out); stand.rotation.y = ang + (out < 0 ? Math.PI : 0); sc.add(stand);
@@ -349,6 +369,8 @@ export default class Kart {
       water.userData.noCast = true; city.add(water);
       // trees: leaf cards around a trunk, skipped where they would stand on the circuit
       const pts = []; for (let i = 0; i < nt; i++) { const x = T[i * 3] * Q, z = T[i * 3 + 1] * Q; if (near(x, z) > WALL + 7) pts.push([x, z, Math.min(1.6, Math.max(0.8, T[i * 3 + 2] * Q / 6))]); }
+      if (natureReady()) city.add(plantTrees(pts.map(([x, z, s]) => [x, this.groundAt(x, z), z, s * 0.85, this.r() < this.T0.jacaranda, false]), this.r, MOBILE));
+      else {
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), r = this.r, cards = [], purple = [];
       const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.3, 1, 10), new THREE.MeshStandardMaterial({ color: 0x4a3b30, roughness: 0.95 }), Math.max(1, pts.length));
       pts.forEach(([x, z, s], i) => {
@@ -362,6 +384,7 @@ export default class Kart {
         if (!list.length) continue;
         const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.4, 2.4), new THREE.MeshStandardMaterial({ map: leafTex(hue), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), list.length);
         list.forEach((mm, k) => im.setMatrixAt(k, mm)); city.add(im);
+      }
       }
       enableShadows(city);
       sc.add(city);
@@ -541,10 +564,10 @@ export default class Kart {
   spawn(p, i) {
     const s = (N - 8 - Math.floor(i / 2) * 9) % N, off = (i % 2 ? -1 : 1) * 3.4, P = this.P[s], n = this.Nn[s];
     const veh = vehicleId(p.veh), V = VEHICLES[veh];
-    const mesh = makeVehicle(veh, p.color, { face: p.face, tone: p.tone, car: p.car, carTone: p.carTone }); this.scene.add(mesh);
+    const mesh = makeVehicle(veh, p.color, { face: p.face, tone: p.tone ?? undefined, sex: p.sex, skin: p.skin, car: p.car, carTone: p.carTone }); this.scene.add(mesh);
     enableShadows(mesh);
     const tag = makeTag(p.name, p.color); tag.position.y = 2.6; mesh.add(tag);
-    p.k = { st: { drift: 0, pads: 0, items: 0, walls: 0, hits: 0, dist: 0 }, maxLap: 0, splits: [], bestLap: null, V, veh, hv: null, vis: 0, gear: 1, rpm: 0, shift: 0, ax: 0, ay: 0, y: this.Y[s], pitch: 0, x: P.x + n.x * off, z: P.z + n.z * off, yaw: Math.atan2(-this.T[s].z, this.T[s].x), speed: 0, s, lap: 0, ft: null, spin: 0, boost: 0, drift: 0, dSide: 0, item: null, itemHeld: false, prog: s - N, wheel: 0, botMax: V.top * (this.diff ? this.diff.speed - 0.05 + this.r() * 0.08 : 0.91 + this.r() * 0.13), botLane: (this.r() - 0.5) * 6, botItemT: 2 + this.r() * 4 };
+    p.k = { pt: 0, pb: 0, gas: 0, brk: 0, bump: 0, st: { drift: 0, pads: 0, items: 0, walls: 0, hits: 0, dist: 0 }, maxLap: 0, splits: [], bestLap: null, V, veh, hv: null, vis: 0, gear: 1, rpm: 0, shift: 0, ax: 0, ay: 0, y: this.Y[s], pitch: 0, x: P.x + n.x * off, z: P.z + n.z * off, yaw: Math.atan2(-this.T[s].z, this.T[s].x), speed: 0, s, lap: 0, ft: null, spin: 0, boost: 0, drift: 0, dSide: 0, item: null, itemHeld: false, prog: s - N, wheel: 0, botMax: V.top * (this.diff ? this.diff.speed - 0.05 + this.r() * 0.08 : 0.91 + this.r() * 0.13), botLane: (this.r() - 0.5) * 6, botItemT: 2 + this.r() * 4 };
     p.mesh = mesh; p.tag = tag;
   }
   remove(p) { if (p.mesh) this.scene.remove(p.mesh); }
@@ -553,31 +576,39 @@ export default class Kart {
     const k = p.k, V = k.V, sim = this.ctx.drive === 'sim';
     if (k.ft != null) { k.speed *= 1 - 1.5 * dt; this.move(p, dt); return; }
     if (!this.ctx.running()) return;
-    let thr = 0, steer = 0, brake = false, drift = false, use = false;
+    let thr = 0, steer = 0, brake = 0, drift = false, use = false;
     if (p.bot) {
       const target = (k.s + (sim ? 9 + Math.round(Math.abs(k.speed) * 0.3) : 14)) % N, tp = this.P[target], n = this.Nn[target];
       // spread out on straights, back to the middle of the road in corners
       const A = this.T[k.s], B = this.T[(k.s + 22) % N], open = clamp((A.x * B.x + A.z * B.z - 0.8) / 0.19, 0.15, 1), lane = k.botLane * open;
-      const tx = tp.x + n.x * lane, tz = tp.z + n.z * lane;
+      // move over for a slower car just ahead
+      let dodge = 0; if (this.cars) for (const o of this.cars) { const j = o.k; if (o === p || !j) continue; const ds = (j.s - k.s + N) % N; if (ds > 0 && ds * this.len / N < 13 && Math.abs(j.lat - k.lat) < 2.2 && j.speed < k.speed + 2) dodge = (k.lat >= j.lat ? 1 : -1) * 2.6; }
+      k.dodge = (k.dodge || 0) + (dodge - (k.dodge || 0)) * Math.min(1, dt * 3); const ll = clamp(lane + k.dodge, -6, 6);
+      const tx = tp.x + n.x * ll, tz = tp.z + n.z * ll;
       const want = Math.atan2(-(tz - k.z), tx - k.x);
       const d = wrap(want - k.yaw);
       steer = clamp(-d * 2.2, -1, 1); thr = Math.abs(d) > 0.9 ? 0.5 : 1;
-      if (sim && k.speed > this.cornerSpeed(k)) { thr = 0; brake = true; }
+      if (k.speed > this.cornerSpeed(k, sim)) { thr = 0; brake = 1; }
       k.botItemT -= dt; if (k.item && k.botItemT < 0) { use = true; k.botItemT = 3 + Math.random() * 5; }
       if (Math.random() < 0.002) k.botLane = (Math.random() - 0.5) * (sim ? 4 : 8);
     } else {
-      thr = inp.a || inp.y < -0.4 ? 1 : 0; brake = inp.y > 0.4; steer = inp.x; drift = inp.b; use = inp.c;
+      if (inp.pad) { thr = Math.max(inp.gas || 0, inp.a0 ? 1 : 0); brake = Math.max(inp.lt || 0, inp.y > 0.85 ? 1 : 0); drift = inp.b0; steer = Math.sign(inp.x) * Math.abs(inp.x) ** 1.5; }
+      else { thr = inp.a || inp.y < -0.4 ? 1 : 0; brake = inp.y > 0.4 ? 1 : 0; drift = inp.b; steer = inp.x; }
+      use = inp.c;
     }
     const max = (p.bot ? k.botMax : V.top) * (k.boost > 0 ? 1.3 : 1) * (this.offroad(p) ? V.off : 1);
     if (k.spin > 0) { k.spin -= dt; k.yaw += dt * 12; k.speed *= 1 - 3 * dt; thr = 0; }
     // the wheels turn progressively, so that a key press is not a full lock
     k.vis += clamp(steer - k.vis, -dt * 4.5, dt * 4.5);
+    // pedals travel progressively too, which softens keyboard driving
+    if (!p.bot) { k.pt += clamp(thr - k.pt, -dt * 9, dt * 5); k.pb += clamp(brake - k.pb, -dt * 12, dt * 7); thr = k.pt; brake = k.pb > 0.04 ? k.pb : 0; }
+    k.gas = thr; k.brk = brake;
     const u0 = k.speed;
     if (sim) this.driveSim(p, k, V, dt, thr, brake, drift, max);
     else {
-      k.hv = null;
-      if (thr) k.speed += (k.speed < max ? V.accel * 1.15 : -20) * dt * thr;
-      else if (brake) k.speed -= (k.speed > 0 ? V.brake * 1.1 : 14) * dt;
+      if (k.hv == null) k.hv = k.yaw;
+      if (brake) k.speed -= (k.speed > 0 ? V.brake * 1.1 : 14) * dt * brake;
+      else if (thr) k.speed += (k.speed < max ? V.accel * 1.25 * (1 - 0.55 * clamp(k.speed / max, 0, 1) ** 2) : -20) * dt * thr;
       else k.speed *= 1 - 0.7 * dt;
     }
     if (k.speed > max) k.speed += (max - k.speed) * Math.min(1, 3 * dt);
@@ -589,7 +620,13 @@ export default class Kart {
     else { if (k.drift > 0.9) { k.boost = Math.max(k.boost, k.drift > 1.8 ? 1.2 : 0.7); this.ctx.rumble(p, 0.4, 120); } k.drift = 0; k.dSide = 0; }
     if (!sim) {
       const turn = (drifting ? 2.9 : 2.1) * V.agil * clamp(k.speed / 12, -1, 1);
-      if (k.spin <= 0) k.yaw -= steer * turn * dt;
+      if (k.spin <= 0) {
+        const w = k.vis * turn / (1 + (k.speed / 62) ** 2 * 0.4); k.yaw -= w * dt; k.ay = k.speed * w * 0.6;
+        // the car leans on its tyres: its path follows the nose with a delay, longer in a drift
+        const s = wrap(k.yaw - k.hv); k.hv += s * Math.min(1, dt * (drifting ? 3.4 : this.offroad(p) ? 6 : 10));
+        if (Math.abs(s) > 0.7) k.hv = k.yaw - Math.sign(s) * 0.7;
+        if (drifting) k.speed -= k.speed * Math.abs(s) * 0.12 * dt;
+      } else k.hv += wrap(k.yaw - k.hv) * Math.min(1, dt * 2);
     }
     this.gearbox(k, V, dt);
     k.ax += ((k.speed - u0) / dt - k.ax) * Math.min(1, dt * 8);
@@ -606,7 +643,7 @@ export default class Kart {
     const u = k.speed, au = Math.abs(u), grip = V.grip * (this.offroad(p) ? 0.55 + V.off * 0.4 : 1);
     let long = 0;
     if (thr && u < max) long = V.accel * thr * (1 - 0.75 * Math.min(1, au / V.top) ** 2) * (k.shift > 0 ? 0.25 : 1);
-    if (brake) long = u > 0.5 ? -Math.min(V.brake, grip * 1.35) : -V.accel * 0.45;
+    if (brake) long = (u > 0.5 ? -Math.min(V.brake, grip * 1.35) : -V.accel * 0.45) * brake;
     k.speed += long * dt;
     if (!thr && !brake) k.speed -= (1.6 + 0.004 * u * u) * Math.sign(u) * Math.min(1, au) * dt;
     const used = Math.min(0.75, Math.abs(long) / (grip * 1.6));
@@ -630,14 +667,14 @@ export default class Kart {
   }
 
   // highest speed from which the coming corners can still be taken
-  cornerSpeed(k) {
+  cornerSpeed(k, sim = true) {
     const V = k.V, ds = this.len / N;
     let allowed = 1e3;
     for (let j = 4; j < 120; j += 6) {
       const a = this.T[(k.s + j) % N], b = this.T[(k.s + j + 8) % N];
       const bend = Math.acos(clamp(a.x * b.x + a.z * b.z, -1, 1));
       if (bend < 0.03) continue;
-      const corner = V.grip * (this.diff ? this.diff.corner : 0.62) / (bend / (8 * ds));
+      const corner = !sim ? (1.62 * V.agil / (bend / (8 * ds))) ** 2 : V.grip * (this.diff ? this.diff.corner : 0.62) / (bend / (8 * ds));
       allowed = Math.min(allowed, Math.sqrt(corner + 2 * V.brake * 0.35 * Math.max(0, j * ds - 4)));
     }
     return allowed;
@@ -652,6 +689,22 @@ export default class Kart {
     else if (g > 1 && f < edge(g - 1) - 0.05) g--;
     k.gear = g; k.shift = Math.max(0, k.shift - dt);
     k.rpm = n === 1 ? f : clamp(0.3 + 0.7 * (f - edge(g - 1) * 0.55) / (edge(g) - edge(g - 1) * 0.55), 0.12, 1);
+  }
+
+  // cars touch: they push each other aside and share their speed
+  contacts(p) {
+    const k = p.k; if (!this.cars || this.ctx.time() < 0) return;
+    const c = Math.cos(k.yaw), s = -Math.sin(k.yaw);
+    for (const o of this.cars) {
+      const j = o.k; if (o === p || !j || j.x == null) continue;
+      const dx = j.x - k.x, dz = j.z - k.z; if (dx * dx + dz * dz > 14) continue;
+      const lon = dx * c + dz * s, lat = -dx * s + dz * c, pl = 3.1 - Math.abs(lon), pw = 1.65 - Math.abs(lat); if (pl <= 0 || pw <= 0) continue;
+      const half = o.local ? 0.5 : 1, hard = Math.abs(k.speed - j.speed);
+      if (pw < pl) { const q = Math.sign(lat || 1) * pw * half; k.x += s * q; k.z -= c * q; if (o.local) { j.x -= s * q; j.z += c * q; } k.speed *= 0.997; }
+      else { const q = Math.sign(lon || 1) * pl * half; k.x -= c * q; k.z -= s * q; if (o.local) { j.x += c * q; j.z += s * q; } const rear = lon > 0 ? k : j, front = lon > 0 ? j : k; if (rear.speed > front.speed) { const d = (rear.speed - front.speed) * 0.55; rear.speed -= d; if (o.local || front === k) front.speed += d * 0.8; } }
+      if (hard > 5 && !(k.bump > 0)) { k.bump = 0.4; if (!p.bot) { this.ctx.rumble(p, Math.min(1, hard / 16), 120); this.ctx.sfx.punch && this.ctx.sfx.punch(0.5); } }
+    }
+    if (k.bump > 0) k.bump -= 1 / 60;
   }
 
   // lap times; driving back over the line does not count a lap twice
@@ -671,6 +724,7 @@ export default class Kart {
     const head = k.hv ?? k.yaw, fx = Math.cos(head), fz = -Math.sin(head);
     k.x += fx * k.speed * dt; k.z += fz * k.speed * dt;
     k.wheel += k.speed * dt; if (k.ft == null) k.st.dist += Math.abs(k.speed) * dt;
+    this.contacts(p);
     // keep inside the tyre walls
     const prevS = k.s;
     k.s = this.nearest(k.x, k.z, k.s);
@@ -733,20 +787,33 @@ export default class Kart {
   pack(p) { const k = p.k; return [+k.x.toFixed(2), +k.z.toFixed(2), +k.yaw.toFixed(3), +k.speed.toFixed(1), k.s, k.lap, k.ft, k.spin > 0 ? 1 : 0, k.boost > 0 ? 1 : 0, k.drift > 0 ? k.dSide : 0]; }
   remote(p, d) { const k = p.k; [k.tx, k.tz, k.tyaw, k.speed, k.s, k.lap, k.ft] = d; k.spinV = d[7]; k.boostV = d[8]; k.dSide = d[9]; k.prog = k.lap * N + k.s - N; if (k.ft != null && this.firstFinish == null) this.firstFinish = k.ft; if (k.tx0 == null) { k.x = k.tx; k.z = k.tz; k.yaw = k.tyaw; k.tx0 = 1; } }
 
+  // tyre marks, smoke and dust, from what the tyres are doing
+  effects(p, dt) {
+    const k = p.k; if (k.hv == null || !p.local) return;
+    const sp = Math.abs(k.speed), slip = Math.abs(wrap(k.yaw - k.hv)), off = this.offroad(p), y = (this.Y[k.s] || 0), c = Math.cos(k.yaw), s = -Math.sin(k.yaw), wb = k.V.wb * 0.5;
+    const skid = off ? 0 : clamp((slip - 0.1) * 3, 0, 1) * clamp(sp / 10, 0, 1) + (k.brk > 0.85 && sp > 9 ? 0.4 : 0) + (k.gas > 0.9 && sp < 7 && sp > 0.5 ? 0.45 : 0) + (k.spin > 0 ? 0.8 : 0); k.skid = Math.min(1, skid);
+    for (const sd of [-1, 1]) { const x = k.x - c * wb - s * 0.72 * sd, z = k.z - s * wb + c * 0.72 * sd; this.fx.mark(p.id + sd, x, y + 0.035, z, Math.cos(k.hv), -Math.sin(k.hv), 0.13, off ? 0 : k.skid * 0.62);
+      if (k.skid > 0.35 && Math.random() < dt * 34 * k.skid) this.fx.puff(x, y + 0.25, z, c * k.speed * 0.25, s * k.speed * 0.25, 0.9 + k.skid, 0xd6d8da, 1.1, 0.34);
+      if (off && sp > 7 && Math.random() < dt * 26) this.fx.puff(x, y + 0.2, z, c * k.speed * 0.2, s * k.speed * 0.2, 1 + sp * 0.03, this.T0.ground === 'asphalt' ? 0xb0aba2 : 0xa98a63, 1.2, 0.42); }
+    if (k.boost > 0 && Math.random() < dt * 30) this.fx.puff(k.x - c * 1.9, y + 0.5, k.z - s * 1.9, -c * 3, -s * 3, 0.5, 0xffb45a, 0.4, 0.6);
+  }
   frame(dt, t, players) {
+    this.cars = players; if (!this.fx) this.fx = new Fx(this.scene); this.fx.update(dt); wind.value = t;
+    if (this.crowd) this.crowd.userData.u.uT.value = t;
+    for (const p of players) if (p.k && dt > 0) this.effects(p, dt);
     for (const p of players) {
       const k = p.k; if (!k) continue;
       if (!p.local && k.tx != null) { const a = 1 - Math.exp(-dt * 12); k.x += (k.tx - k.x) * a; k.z += (k.tz - k.z) * a; let d = k.tyaw - k.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); k.yaw += d * a; k.wheel += k.speed * dt; }
       const m = p.mesh, u = m.userData;
       const ky = this.Y[k.s] || 0; m.rotation.order = 'YZX'; m.rotation.z += ((k.pitch || 0) - m.rotation.z) * Math.min(1, dt * 8);
-      m.position.set(k.x, ky, k.z); m.rotation.y = k.yaw + (k.dSide ? k.dSide * -0.35 : 0) + ((p.local ? k.spin > 0 : k.spinV) ? t * 10 : 0);
+      m.position.set(k.x, ky, k.z); m.rotation.y = k.yaw + (k.dSide ? k.dSide * -0.1 : 0) + ((p.local ? k.spin > 0 : k.spinV) ? t * 10 : 0);
       // body roll and dive follow the forces on the car
-      const roll = k.hv != null ? clamp(k.ay * 0.0025, -0.07, 0.07) : (k.dSide || 0) * 0.08;
+      const roll = clamp((k.ay || 0) * 0.0028, -0.085, 0.085);
       u.body.rotation.x += (roll - u.body.rotation.x) * Math.min(1, dt * 8);
       u.body.rotation.z += (clamp((k.ax || 0) * 0.0009, -0.03, 0.02) - u.body.rotation.z) * Math.min(1, dt * 8);
       u.body.position.y = Math.sin(t * 30) * 0.015 * Math.min(1, Math.abs(k.speed) / 20);
       u.spin(k.wheel); u.steer((p.local ? k.vis : 0) * 0.45);
-      u.flame.visible = p.local ? k.boost > 0 : !!k.boostV; u.flame.scale.x = 0.8 + Math.random() * 0.5;
+      u.flame.visible = !this.fx && (p.local ? k.boost > 0 : !!k.boostV); u.flame.scale.x = 0.8 + Math.random() * 0.5;
     }
     if (this.trial && players[0] && players[0].k) {
       // ten positions a second, whatever the frame rate
@@ -766,12 +833,15 @@ export default class Kart {
   }
 
   camera(p, cam, dt) {
-    const k = p.k, fx = Math.cos(k.yaw), fz = -Math.sin(k.yaw), a = 1 - Math.exp(-dt * 6);
-    const tx = k.x - fx * 8.5, tz = k.z - fz * 8.5;
-    cam.position.x += (tx - cam.position.x) * a; cam.position.z += (tz - cam.position.z) * a; const ky = this.Y[k.s] || 0; cam.position.y += (3.6 + ky - cam.position.y) * a;
-    if (cam.position.y < ky + 0.5) cam.position.set(tx, 3.6 + ky, tz);
-    cam.lookAt(k.x + fx * 5, 1.2 + ky, k.z + fz * 5);
-    const fov = 64 + Math.min(18, Math.max(0, k.speed) * 0.35); if (Math.abs(cam.fov - fov) > 0.1) { cam.fov += (fov - cam.fov) * a; cam.updateProjectionMatrix(); }
+    // low and close behind, looking where the car is going; it stretches back with speed and shakes on rough ground
+    const k = p.k, dir = k.hv != null ? k.yaw - wrap(k.yaw - k.hv) * 0.55 : k.yaw, sp = Math.max(0, k.speed), g = cam.userData;
+    if (g.yaw == null || Math.hypot(cam.position.x - k.x, cam.position.z - k.z) > 30) { g.yaw = dir; g.d = 6.4; g.y = this.Y[k.s] || 0; }
+    g.yaw += wrap(dir - g.yaw) * (1 - Math.exp(-dt * 7)); g.d += (6.1 + sp * 0.028 + clamp((k.ax || 0) * 0.03, -0.7, 0.8) - g.d) * (1 - Math.exp(-dt * 4));
+    const ky = this.Y[k.s] || 0, fx = Math.cos(g.yaw), fz = -Math.sin(g.yaw), t = performance.now() / 1000, off = this.offroad(p) && k.ft == null; g.y += (ky - g.y) * (1 - Math.exp(-dt * 9));
+    const sh = (off ? 0.05 : 0.007) * Math.min(1, sp / 25) + (k.bump > 0 ? 0.08 : 0), jx = Math.sin(t * 47) * sh, jy = Math.sin(t * 61 + 1) * sh;
+    cam.position.set(k.x - fx * g.d - fz * jx, g.y + 2.35 + jy, k.z - fz * g.d + fx * jx);
+    cam.lookAt(k.x + fx * 6, ky + 1.05 + jy * 0.5, k.z + fz * 6);
+    const fov = 60 + Math.min(20, sp * 0.36) + (k.boost > 0 ? 5 : 0); if (Math.abs(cam.fov - fov) > 0.1) { cam.fov += (fov - cam.fov) * (1 - Math.exp(-dt * 4)); cam.updateProjectionMatrix(); }
     followSun(this.scene, k.x, ky, k.z);
   }
 

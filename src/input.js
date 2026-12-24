@@ -48,7 +48,7 @@ export class Input {
     if (!dev) return { x: 0, y: 0, a: false, b: false, c: false, start: false };
     if (dev === 'any') { // single-player online: merge every device
       const out = { x: 0, y: 0, a: false, b: false, c: false, start: false };
-      for (const d of this.devices()) { const s = this.read(d); out.x += s.x; out.y += s.y; out.cx = (out.cx || 0) + (s.cx || 0); out.a ||= s.a; out.b ||= s.b; out.c ||= s.c; out.start ||= s.start; out.view ||= s.view; }
+      for (const d of this.devices()) { const s = this.read(d); out.x += s.x; out.y += s.y; out.cx = (out.cx || 0) + (s.cx || 0); out.a ||= s.a; out.b ||= s.b; out.c ||= s.c; out.start ||= s.start; out.view ||= s.view; if (s.pad) { out.gas = Math.max(out.gas || 0, s.gas); out.lt = Math.max(out.lt || 0, s.lt); out.a0 ||= s.a0; out.b0 ||= s.b0; out.pad ||= s.gas > 0.03 || s.lt > 0.03 || s.a0 || s.b0 || Math.abs(s.x) > 0.2; } }
       out.x = Math.max(-1, Math.min(1, out.x)); out.y = Math.max(-1, Math.min(1, out.y));
       return out;
     }
@@ -65,7 +65,7 @@ export class Input {
     if (btn(14)) x = -1; if (btn(15)) x = 1; if (btn(12)) y = -1; if (btn(13)) y = 1;
     // A / RT = accelerate or jump, B / LT = brake or drift, X / RB = item or action
     let cx = p.axes[2] || 0; if (Math.abs(cx) < DEAD) cx = 0;
-    return { x, y, a: btn(0) || btn(7), b: btn(1) || btn(6), c: btn(2) || btn(5) || btn(3), start: btn(9), view: btn(8), cx };
+    return { x, y, a: btn(0) || btn(7), b: btn(1) || btn(6), c: btn(2) || btn(5) || btn(3), start: btn(9), view: btn(8), cx, pad: true, gas: (p.buttons[7] && p.buttons[7].value) || 0, lt: (p.buttons[6] && p.buttons[6].value) || 0, a0: btn(0), b0: btn(1) };
   }
 
   // Edge detection: returns true once per press.

@@ -77,7 +77,7 @@ export default class Platform {
     arch.position.set(this.finish.x, y, z); sc.add(arch);
     this.length = this.finish.x;
     // city far below and around
-    const grass = tex.grass(); grass.repeat.set(60, 60);
+    const grass = tex.grass(); grass.repeat.set(grass.userData.photo ? 170 : 60, grass.userData.photo ? 100 : 60);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 800).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95 })); ground.position.set(220, -40, 0); ground.userData.noCast = true; sc.add(ground);
     const wall = tex.wall(9), WALLC = [0xa05c3d, 0xc9b48f, 0xd8cdb5, 0x8e4f37, 0xb9875c, 0xe4d6a7], ROOF = [0x6b2f25, 0x7a3a2c, 0x5d6366];
     for (let i = 0; i < 160; i++) {
@@ -95,8 +95,8 @@ export default class Platform {
   spawn(p, i) {
     const [sx, sz] = this.spawnPts[i % this.spawnPts.length];
     p.b = newBody(sx, 0.05, sz); p.b.face = 0; p.cp = 0; p.ft = null; p.fell = 0;
-    p.mesh = makeCharacter(p.color, { face: p.face, tone: p.tone }); this.scene.add(p.mesh); enableShadows(p.mesh);
-    const tag = makeTag(p.name, p.color); tag.position.y = 2.3; p.mesh.add(tag); p.tag = tag;
+    p.mesh = makeCharacter(p.color, { face: p.face, tone: p.tone ?? undefined, sex: p.sex, skin: p.skin }); this.scene.add(p.mesh); enableShadows(p.mesh);
+    const tag = makeTag(p.name, p.color); tag.position.y = 1.85; p.mesh.add(tag); p.tag = tag;
   }
   remove(p) { if (p.mesh) this.scene.remove(p.mesh); }
 

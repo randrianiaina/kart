@@ -1,6 +1,7 @@
 // Co-op adventure on an island near Tana: find the 12 fragments together, then open the temple.
 // The host decides who picked what and runs the bugs; everyone else just sends requests.
-import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeCharacter, animateCharacter, makeHouse, makeLabel, makeCrystal, makeBug, blobGeo, rng, glow, COLORS, RoundedBoxGeometry } from '../gfx.js';
+import { natureReady, plantTrees, islandGround, wind } from '../nature.js';
+import { THREE, MOBILE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeCharacter, animateCharacter, makeHouse, makeLabel, makeCrystal, makeBug, blobGeo, rng, glow, COLORS, RoundedBoxGeometry } from '../gfx.js';
 import { newBody, stepBody } from '../char.js';
 
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -37,7 +38,7 @@ export default class Adventure {
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
     const st = tex.stone(); st.repeat.set(60, 60);
-    const land = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map: st, roughness: 0.95 })); land.userData.noCast = true; sc.add(land);
+    const land = new THREE.Mesh(g, natureReady() ? islandGround() : new THREE.MeshStandardMaterial({ vertexColors: true, map: st, roughness: 0.95 })); land.userData.noCast = true; sc.add(land);
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2a6f8f, metalness: 0.85, roughness: 0.12, transparent: true, opacity: 0.92 }));
     sea.position.y = 0.4; sc.add(sea);
     const solid = (x, z, w, d, h, mat, y0) => {
@@ -87,6 +88,8 @@ export default class Adventure {
       trees.push([x, h, z, 0.8 + r() * 0.7, r() < 0.3]);
       this.solids.push({ x0: x - 0.35, x1: x + 0.35, y0: h - 0.5, y1: h + 3, z0: z - 0.35, z1: z + 0.35 });
     }
+    if (natureReady()) sc.add(plantTrees(trees.map(([x, y, z, sz, jac]) => [x, y - 0.1, z, sz * 0.9, jac, !jac && r() < 0.15]), r, MOBILE));
+    else {
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.3, 1, 12), new THREE.MeshStandardMaterial({ color: 0x4a3b30, roughness: 0.95 }), trees.length);
     const crown = new THREE.InstancedMesh(blobGeo(3, 0.4, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }), trees.length * 2);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion();
@@ -95,6 +98,7 @@ export default class Adventure {
       for (let k = 0; k < 2; k++) { m.compose(new THREE.Vector3(x + (k - 0.5) * s, y + (2.8 + k * 0.5) * s, z), q, new THREE.Vector3(1.4 * s, 1.2 * s, 1.4 * s)); crown.setMatrixAt(i * 2 + k, m); crown.setColorAt(i * 2 + k, c.setHex(jac ? 0x8f7ad8 : 0x3d6b3a)); }
     });
     sc.add(trunk, crown);
+    }
     // camp fire at the spawn
     const fire = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.5, 20), glow(0xff5a1f, 2.4)); fire.position.set(CAMP[0] + 7, H(CAMP[0] + 7, CAMP[1] - 3) + 0.8, CAMP[1] - 3); sc.add(fire); this.fire = fire;
     // 12 fragments: rooftops, hilltops, the rock stairs, the beach, behind the temple…
@@ -122,8 +126,8 @@ export default class Adventure {
   spawn(p, i) {
     p.b = newBody(CAMP[0] + (i % 3 - 1) * 2.5, H(...CAMP) + 0.2, CAMP[1] + Math.floor(i / 3) * 2.5); p.b.face = Math.PI / 2;
     p.camYaw = 0; p.hearts = 3; p.found = 0; p.dragT = 0;
-    p.mesh = makeCharacter(p.color, { face: p.face, tone: p.tone }); this.scene.add(p.mesh); enableShadows(p.mesh);
-    const tag = makeTag(p.name, p.color); tag.position.y = 2.3; p.mesh.add(tag); p.tag = tag;
+    p.mesh = makeCharacter(p.color, { face: p.face, tone: p.tone ?? undefined, sex: p.sex, skin: p.skin }); this.scene.add(p.mesh); enableShadows(p.mesh);
+    const tag = makeTag(p.name, p.color); tag.position.y = 1.85; p.mesh.add(tag); p.tag = tag;
   }
   remove(p) { if (p.mesh) this.scene.remove(p.mesh); }
   groundH = (x, z) => Math.max(H(x, z), -3);
@@ -201,6 +205,7 @@ export default class Adventure {
   remote(p, d) { const b = p.b; [b.tx, b.ty, b.tz, b.tface, b.tspd, b.ton] = d; if (!b.seen) { b.x = b.tx; b.y = b.ty; b.z = b.tz; b.seen = 1; } }
 
   frame(dt, t, players) {
+    wind.value = t;
     for (const f of this.frags) if (!f.by) { f.mesh.rotation.y += dt * 1.5; f.mesh.position.y = f.y + Math.sin(t * 2 + f.x) * 0.2; }
     this.fire.scale.set(1 + Math.sin(t * 9) * 0.08, 1 + Math.sin(t * 13) * 0.12, 1);
     for (const e of this.bugs) {

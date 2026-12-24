@@ -45,18 +45,22 @@ export const sfx = {
   punch: (p = 0.4) => { noise(0.1 + p * 0.1, 0.2 + p * 0.15, 330); tone(120, 0.12, 'sine', 0.22, -60); },
   block: () => { noise(0.06, 0.12, 1200); tone(260, 0.07, 'triangle', 0.1, -60); },
   finish: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.2, 'triangle', 0.12), i * 120)),
-  // engine follows the speed of the first kart on this screen
-  engine(speed) {
+  // engine note, wind, tyre squeal and loose ground, all following the player's car
+  drive({ rpm = 0, gas = 0, speed = 0, skid = 0, off = 0, size = 1 }) {
     const c = ac(); if (!c) return;
     if (!engine) {
-      const o = c.createOscillator(), o2 = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
-      o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 700; g.gain.value = 0;
-      o.connect(f); o2.connect(f); f.connect(g); g.connect(master); o.start(); o2.start();
-      engine = { o, o2, g };
+      const G = (v) => { const g = c.createGain(); g.gain.value = v; return g; }, B = (type, f, q) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+      const out = G(0), low = B('lowpass', 600, 1.2), sh = c.createWaveShaper(), cv = new Float32Array(257); for (let i = 0; i < 257; i++) { const x = i / 128 - 1; cv[i] = Math.tanh(x * 2.6); } sh.curve = cv;
+      const osc = [['sawtooth', 1, 0.5], ['sawtooth', 0.5, 0.55], ['square', 0.25, 0.35], ['sawtooth', 1.503, 0.22]].map(([type, m, v]) => { const o = c.createOscillator(), g = G(v); o.type = type; o.connect(g); g.connect(sh); o.start(); return [o, m]; });
+      const n = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const src = c.createBufferSource(); src.buffer = n; src.loop = true; src.start();
+      const ch = (f) => { const g = G(0); src.connect(f); f.connect(g); g.connect(master); return g; };
+      sh.connect(low); low.connect(out); out.connect(master); engine = { out, low, osc, wind: ch(B('bandpass', 900, 0.5)), tyre: ch(B('bandpass', 1050, 9)), dirt: ch(B('lowpass', 260, 0.7)) };
     }
-    const t = c.currentTime, s = Math.max(0, Math.min(1, Math.abs(speed) / 45));
-    engine.o.frequency.setTargetAtTime(55 + s * 140, t, 0.08); engine.o2.frequency.setTargetAtTime(27 + s * 70, t, 0.08);
-    engine.g.gain.setTargetAtTime(speed == null ? 0 : 0.035 + s * 0.05, t, 0.15);
+    const t = c.currentTime, to = (p, v, k = 0.06) => p.setTargetAtTime(v, t, k), f = (62 + rpm * 190) / size * (1 + Math.sin(t * 37) * 0.006), v = Math.min(1, Math.abs(speed) / 50);
+    for (const [o, m] of engine.osc) to(o.frequency, f * m, 0.045);
+    to(engine.low.frequency, 260 + rpm * 900 + gas * 1500, 0.07); to(engine.out.gain, 0.028 + rpm * 0.028 + gas * 0.035);
+    to(engine.wind.gain, v * v * 0.1); to(engine.tyre.gain, off ? 0 : Math.min(1, skid) * 0.32, 0.05); to(engine.dirt.gain, off ? Math.min(1, v * 2.5) * 0.4 : 0, 0.08);
   },
-  silence() { if (engine && ctx) engine.g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); },
+  silence() { if (engine && ctx) for (const g of [engine.out, engine.wind, engine.tyre, engine.dirt]) g.gain.setTargetAtTime(0, ctx.currentTime, 0.1); },
 };
