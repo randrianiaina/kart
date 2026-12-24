@@ -43,6 +43,8 @@ export const BADGES = {
   foot: ['Buteur', 'Gagner un match de football'],
   foot11: ['Onze de Tana', 'Gagner un match à 11'],
   fight: ['Gros bras', 'Gagner une baston'],
+  tennis: ['Jeu, set et match', 'Gagner un match de tennis'],
+  rally: ['Mur de terre battue', 'Jouer un échange de 15 frappes'],
   perfect: ['Intouchable', 'Gagner une manche de baston sans un coup reçu'],
   jump: ['Pieds légers', 'Terminer la course de plateformes'],
   temple: ['Explorateur', 'Ouvrir le temple de l’aventure'],
@@ -122,10 +124,11 @@ export function record(r) {
   const add = (text, xp) => { xp = Math.round(xp); if (xp > 0) lines.push([text, xp]); P.xp += Math.max(0, xp); };
   const D = DIFFS[r.diff] || DIFFS.normal, won = r.finished && r.place === 1 && r.of > 1;
   const kart = r.mode === 'kart', S = P.stats;
-  const match = r.mode === 'foot' || r.mode === 'fight';
+  const match = ['foot', 'fight', 'tennis'].includes(r.mode);
   if (match && r.finished) {
-    add(r.mode === 'foot' ? 'Match terminé' : 'Combat terminé', 40);
+    add(r.mode !== 'fight' ? 'Match terminé' : 'Combat terminé', 40);
     if (r.draw) add('Match nul', 25); else if (r.place === 1) add('Victoire', 60 * D.xp);
+    if (r.aces) add(`${r.aces} ace${r.aces > 1 ? 's' : ''}`, Math.min(5, r.aces) * 8);
     if (r.goals) add(`${r.goals} but${r.goals > 1 ? 's' : ''}`, Math.min(5, r.goals) * 10);
   } else if (r.finished) add(r.mode === 'adventure' ? 'Temple ouvert' : 'Arrivée', kart ? 40 : 60);
   if (!match && r.finished && r.of > 1 && r.kind !== 'trial') add(`${r.place}${r.place === 1 ? 're' : 'e'} place`, ([60, 35, 15][r.place - 1] || 0) * D.xp);
@@ -157,7 +160,7 @@ export function record(r) {
   badge(out, add, {
     first: won && kart, clean, hard: won && kart && r.diff === 'hard' && r.kind !== 'free', sim: won && kart && r.drive === 'sim',
     drift: S.drift >= 300, tour: Object.keys(TRACKS).every((t) => P.tracks[t]), garage: Object.keys(P.vehs).length >= 5,
-    foot: r.mode === 'foot' && won && !r.draw, foot11: r.mode === 'foot' && won && !r.draw && r.size === 11, fight: r.mode === 'fight' && won, perfect: r.mode === 'fight' && r.perfect,
+    foot: r.mode === 'foot' && won && !r.draw, foot11: r.mode === 'foot' && won && !r.draw && r.size === 11, fight: r.mode === 'fight' && won, tennis: r.mode === 'tennis' && won, rally: r.mode === 'tennis' && r.rally >= 15, perfect: r.mode === 'fight' && r.perfect,
     gold: golds >= 5, jump: r.mode === 'platform' && r.finished, temple: r.mode === 'adventure' && r.finished,
   });
   return finish(out, before);
