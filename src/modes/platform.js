@@ -172,7 +172,7 @@ export default class Platform {
     const t = this.ctx.time();
     const allDone = players.every((p) => p.ft != null);
     if (!allDone && !(this.firstFinish != null && t > this.firstFinish + 40) && t < 600) return null;
-    return { title: 'Classement', rows: this.ranking(players).map((p) => ({ name: p.name, color: p.color, value: p.ft != null ? fmt(p.ft) : Math.round((p.b.x / this.length) * 100) + ' %' })) };
+    return { title: 'Classement', rows: this.ranking(players).map((p) => ({ id: p.id, name: p.name, color: p.color, value: p.ft != null ? fmt(p.ft) : Math.round((p.b.x / this.length) * 100) + ' %' })) };
   }
 
   event() {}

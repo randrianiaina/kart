@@ -26,12 +26,14 @@ export default class Kart {
     this.ctx = ctx; this.r = rng(ctx.seed);
     this.T0 = TRACKS[ctx.track] || TRACKS.anosy;
     this.scene = sceneWithSky(ctx.renderer, this.T0.sky, this.T0.fog);
+    this.diff = ctx.diff || null; this.trial = !!ctx.trial;
     const rd = this.T0.real ? realData(this.T0.real) : null;
     // a copy of the terrain, carved flat under the circuit
     this.real = rd; this.terrain = rd && rd.grid ? { ...rd, grid: rd.grid.slice() } : null;
     this.hazards = new Map(); this.uid = 0; this.firstFinish = null;
     this.buildTrack();
     this.buildDecor();
+    if (this.trial) { for (const b of this.boxes) this.scene.remove(b.mesh); this.boxes = []; this.laps = 3; }
     enableShadows(this.scene);
   }
 
@@ -522,13 +524,27 @@ export default class Kart {
   }
 
   /* ---------- players ---------- */
+  // time trial: no items, and the ghost of the best run
+  setGhost(g) {
+    this.ghost = g; const mesh = makeVehicle(g.veh, g.color); this.scene.add(mesh); g.mesh = mesh;
+    mesh.traverse((o) => { if (!o.isMesh) return; o.castShadow = false; o.material.transparent = true; o.material.opacity = 0.32; o.material.depthWrite = false; });
+    this.moveGhost(0);
+  }
+  moveGhost(t) {
+    const g = this.ghost, n = g.d.length / 4, f = Math.max(0, Math.min(n - 1.001, t * 10)), i = Math.floor(f), a = f - i;
+    const A = i * 4, B = Math.min(n - 1, i + 1) * 4, d = g.d, m = g.mesh;
+    m.position.set((d[A] + (d[B] - d[A]) * a) / 20, this.Y[d[A + 3]] || 0, (d[A + 1] + (d[B + 1] - d[A + 1]) * a) / 20);
+    const y0 = d[A + 2] / 100; m.rotation.y = y0 + wrap(d[B + 2] / 100 - y0) * a;
+    m.visible = t < g.t + 0.5; m.userData.spin(t * 20);
+  }
+
   spawn(p, i) {
     const s = (N - 8 - Math.floor(i / 2) * 9) % N, off = (i % 2 ? -1 : 1) * 3.4, P = this.P[s], n = this.Nn[s];
     const veh = vehicleId(p.veh), V = VEHICLES[veh];
     const mesh = makeVehicle(veh, p.color, { face: p.face, tone: p.tone, car: p.car, carTone: p.carTone }); this.scene.add(mesh);
     enableShadows(mesh);
     const tag = makeTag(p.name, p.color); tag.position.y = 2.6; mesh.add(tag);
-    p.k = { V, veh, hv: null, vis: 0, gear: 1, rpm: 0, shift: 0, ax: 0, ay: 0, y: this.Y[s], pitch: 0, x: P.x + n.x * off, z: P.z + n.z * off, yaw: Math.atan2(-this.T[s].z, this.T[s].x), speed: 0, s, lap: 0, ft: null, spin: 0, boost: 0, drift: 0, dSide: 0, item: null, itemHeld: false, prog: s - N, wheel: 0, botMax: V.top * (0.91 + this.r() * 0.13), botLane: (this.r() - 0.5) * 6, botItemT: 2 + this.r() * 4 };
+    p.k = { st: { drift: 0, pads: 0, items: 0, walls: 0, hits: 0, dist: 0 }, maxLap: 0, splits: [], bestLap: null, V, veh, hv: null, vis: 0, gear: 1, rpm: 0, shift: 0, ax: 0, ay: 0, y: this.Y[s], pitch: 0, x: P.x + n.x * off, z: P.z + n.z * off, yaw: Math.atan2(-this.T[s].z, this.T[s].x), speed: 0, s, lap: 0, ft: null, spin: 0, boost: 0, drift: 0, dSide: 0, item: null, itemHeld: false, prog: s - N, wheel: 0, botMax: V.top * (this.diff ? this.diff.speed - 0.05 + this.r() * 0.08 : 0.91 + this.r() * 0.13), botLane: (this.r() - 0.5) * 6, botItemT: 2 + this.r() * 4 };
     p.mesh = mesh; p.tag = tag;
   }
   remove(p) { if (p.mesh) this.scene.remove(p.mesh); }
@@ -540,7 +556,9 @@ export default class Kart {
     let thr = 0, steer = 0, brake = false, drift = false, use = false;
     if (p.bot) {
       const target = (k.s + (sim ? 9 + Math.round(Math.abs(k.speed) * 0.3) : 14)) % N, tp = this.P[target], n = this.Nn[target];
-      const tx = tp.x + n.x * k.botLane, tz = tp.z + n.z * k.botLane;
+      // spread out on straights, back to the middle of the road in corners
+      const A = this.T[k.s], B = this.T[(k.s + 22) % N], open = clamp((A.x * B.x + A.z * B.z - 0.8) / 0.19, 0.15, 1), lane = k.botLane * open;
+      const tx = tp.x + n.x * lane, tz = tp.z + n.z * lane;
       const want = Math.atan2(-(tz - k.z), tx - k.x);
       const d = wrap(want - k.yaw);
       steer = clamp(-d * 2.2, -1, 1); thr = Math.abs(d) > 0.9 ? 0.5 : 1;
@@ -567,7 +585,7 @@ export default class Kart {
     if (k.boost > 0) { k.boost -= dt; k.speed = Math.max(k.speed, V.top * 1.2); }
     // drifting: tighter turns, a mini-turbo when released after a while
     const drifting = drift && Math.abs(steer) > 0.3 && k.speed > 14;
-    if (drifting) { if (!k.dSide) k.dSide = Math.sign(steer); k.drift += dt; }
+    if (drifting) { k.st.drift += dt; if (!k.dSide) k.dSide = Math.sign(steer); k.drift += dt; }
     else { if (k.drift > 0.9) { k.boost = Math.max(k.boost, k.drift > 1.8 ? 1.2 : 0.7); this.ctx.rumble(p, 0.4, 120); } k.drift = 0; k.dSide = 0; }
     if (!sim) {
       const turn = (drifting ? 2.9 : 2.1) * V.agil * clamp(k.speed / 12, -1, 1);
@@ -619,7 +637,7 @@ export default class Kart {
       const a = this.T[(k.s + j) % N], b = this.T[(k.s + j + 8) % N];
       const bend = Math.acos(clamp(a.x * b.x + a.z * b.z, -1, 1));
       if (bend < 0.03) continue;
-      const corner = V.grip * 0.62 / (bend / (8 * ds));
+      const corner = V.grip * (this.diff ? this.diff.corner : 0.62) / (bend / (8 * ds));
       allowed = Math.min(allowed, Math.sqrt(corner + 2 * V.brake * 0.35 * Math.max(0, j * ds - 4)));
     }
     return allowed;
@@ -636,13 +654,23 @@ export default class Kart {
     k.rpm = n === 1 ? f : clamp(0.3 + 0.7 * (f - edge(g - 1) * 0.55) / (edge(g) - edge(g - 1) * 0.55), 0.12, 1);
   }
 
+  // lap times; driving back over the line does not count a lap twice
+  newLap(p) {
+    const k = p.k; if (k.lap <= k.maxLap) return; k.maxLap = k.lap; if (k.lap < 2) return;
+    const t = this.ctx.time(), i = k.splits.length, lap = t - (k.splits[i - 1] || 0); k.splits.push(t);
+    if (k.bestLap == null || lap < k.bestLap) k.bestLap = lap;
+    if (p.bot || !this.ctx.solo || k.lap > this.laps) return;
+    const g = this.ghost && this.ghost.laps[i], d = g != null ? t - g : null;
+    this.ctx.toast(k.lap === this.laps ? 'Dernier tour' : `Tour ${k.lap}`, `Tour précédent en ${fmt(lap)}` + (d == null ? '' : `, ${d < 0 ? 'en avance' : 'en retard'} de ${Math.abs(d).toFixed(2)} s sur votre record`), 2600);
+  }
+
   offroad(p) { return Math.abs(p.k.lat || 0) > HALF + 0.6; }
 
   move(p, dt) {
     const k = p.k;
     const head = k.hv ?? k.yaw, fx = Math.cos(head), fz = -Math.sin(head);
     k.x += fx * k.speed * dt; k.z += fz * k.speed * dt;
-    k.wheel += k.speed * dt;
+    k.wheel += k.speed * dt; if (k.ft == null) k.st.dist += Math.abs(k.speed) * dt;
     // keep inside the tyre walls
     const prevS = k.s;
     k.s = this.nearest(k.x, k.z, k.s);
@@ -656,18 +684,18 @@ export default class Kart {
     }
     if (Math.abs(k.lat) > WALL) {
       const sd = Math.sign(k.lat); k.x -= n.x * (k.lat - sd * WALL); k.z -= n.z * (k.lat - sd * WALL); k.lat = sd * WALL;
-      if (k.speed > 12) { k.speed *= 0.6; this.ctx.rumble(p, 0.7, 140); }
+      if (k.speed > 12) { k.st.walls++; k.speed *= 0.6; this.ctx.rumble(p, 0.7, 140); }
       // in simulation the wall also straightens the car, so that it does not stay stuck against it
       if (k.hv != null) { const t = this.T[k.s], along = Math.atan2(-t.z, t.x) + (Math.cos(k.hv) * t.x - Math.sin(k.hv) * t.z < 0 ? Math.PI : 0); k.hv += wrap(along - k.hv) * 0.5; k.yaw += wrap(along - k.yaw) * 0.25; }
     }
     // laps: crossing the start line forwards / backwards
-    if (prevS > N * 0.8 && k.s < N * 0.2) k.lap++;
+    if (prevS > N * 0.8 && k.s < N * 0.2) { k.lap++; this.newLap(p); }
     else if (prevS < N * 0.2 && k.s > N * 0.8) k.lap--;
     k.prog = k.lap * N + k.s - N;
     if (k.ft == null && k.lap > this.laps) { k.ft = this.ctx.time(); if (this.firstFinish == null) this.firstFinish = k.ft; this.ctx.rumble(p, 0.8, 300); if (!p.bot) { this.ctx.toast('Arrivée', `${p.name} en ${fmt(k.ft)}`, 3000); this.ctx.sfx.finish(); } }
     if (k.ft != null) return;
     // boost pads
-    for (const pd of this.pads) { const d = (k.s - pd.s + N) % N; if (d < 6 && Math.abs(k.lat - pd.off) < 2.8) { if (k.boost < 0.8) { this.ctx.rumble(p, 0.3, 80); if (!p.bot && p.dev) this.ctx.sfx.boost(); } k.boost = Math.max(k.boost, 1.1); } }
+    for (const pd of this.pads) { const d = (k.s - pd.s + N) % N; if (d < 6 && Math.abs(k.lat - pd.off) < 2.8) { if (k.boost < 0.8) { k.st.pads++; this.ctx.rumble(p, 0.3, 80); if (!p.bot && p.dev) this.ctx.sfx.boost(); } k.boost = Math.max(k.boost, 1.1); } }
     // item boxes
     for (const b of this.boxes) {
       if (b.back > 0) continue;
@@ -676,12 +704,12 @@ export default class Kart {
     // hazards (banana peels, coconuts)
     for (const [id, h] of this.hazards) {
       if (h.owner === p.id && h.age < 0.6) continue;
-      if (Math.hypot(h.x - k.x, h.z - k.z) < 1.8) { k.spin = 1.1; this.ctx.rumble(p, 1, 400); if (!p.bot && p.dev) this.ctx.sfx.hit(); this.ctx.emit({ k: 'rm', id }); this.dropHazard(id); }
+      if (Math.hypot(h.x - k.x, h.z - k.z) < 1.8) { k.spin = 1.1; k.st.hits++; this.ctx.rumble(p, 1, 400); if (!p.bot && p.dev) this.ctx.sfx.hit(); this.ctx.emit({ k: 'rm', id }); this.dropHazard(id); }
     }
   }
 
   useItem(p) {
-    const k = p.k, it = k.item; k.item = null;
+    const k = p.k, it = k.item; k.item = null; k.st.items++;
     if (it === 'turbo') { k.boost = 1.6; this.ctx.rumble(p, 0.5, 200); if (!p.bot) this.ctx.sfx.boost(); return; }
     const id = p.id + ':' + (this.uid++);
     const fx = Math.cos(k.yaw), fz = -Math.sin(k.yaw);
@@ -720,6 +748,12 @@ export default class Kart {
       u.spin(k.wheel); u.steer((p.local ? k.vis : 0) * 0.45);
       u.flame.visible = p.local ? k.boost > 0 : !!k.boostV; u.flame.scale.x = 0.8 + Math.random() * 0.5;
     }
+    if (this.trial && players[0] && players[0].k) {
+      // ten positions a second, whatever the frame rate
+      const k = players[0].k, now = this.ctx.time(), run = this.run || (this.run = []);
+      if (k.ft == null) while (run.length / 4 <= now * 10 && now >= 0) run.push(Math.round(k.x * 20), Math.round(k.z * 20), Math.round(wrap(k.yaw) * 100), k.s);
+      if (this.ghost) this.moveGhost(now);
+    }
     for (const b of this.boxes) { b.mesh.rotation.y += dt * 1.2; b.mesh.rotation.x = Math.sin(t + b.mesh.position.x) * 0.3; if (b.back > 0) { b.back -= dt; if (b.back <= 0) b.mesh.visible = true; } }
     for (const [id, h] of this.hazards) {
       h.age += dt;
@@ -757,10 +791,11 @@ export default class Kart {
     const kmh = Math.round(Math.max(0, k.speed) * 3.6), frac = k.V.gears > 1 ? k.rpm : Math.min(1, Math.max(0, k.speed) / 50);
     const gear = k.speed < -0.5 ? 'R' : k.V.gears > 1 ? String(k.gear) : '';
     const arc = 2 * Math.PI * 52 * 0.75;
-    return `<div class="tower"><div class="pos">${rank}<sup>${rank === 1 ? 'er' : 'e'}</sup></div><div class="info"><b>Tour ${lap} sur ${this.laps}</b><span>${players.length} pilotes</span></div></div>` +
+    const goal = this.ctx.goals && this.ctx.goals.find((g) => t <= g[1]);
+    return `<div class="tower">${this.trial ? '' : `<div class="pos">${rank}<sup>${rank === 1 ? 'er' : 'e'}</sup></div>`}<div class="info"><b>Tour ${lap} sur ${this.laps}</b><span>${this.trial ? (goal ? `${goal[0]} : ${fmt(goal[1])}` : 'Contre-la-montre') : `${players.length} pilotes`}</span></div></div>` +
       `<div class="clock">${fmt(k.ft ?? t)}${left != null ? `<small>Fin de course dans ${left} s</small>` : ''}</div>` +
       `<div class="dial"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="rgba(20,33,61,.84)"/><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="8" stroke-dasharray="${arc} 999" transform="rotate(135 60 60)" stroke-linecap="round"/><circle cx="60" cy="60" r="52" fill="none" stroke="${k.boost > 0 || (k.V.gears > 1 && k.rpm > 0.9) ? '#e0483a' : '#ffc93c'}" stroke-width="8" stroke-dasharray="${arc * frac} 999" transform="rotate(135 60 60)" stroke-linecap="round"/></svg><b>${kmh}<small>km/h</small></b>${gear ? `<em class="gear">${gear}</em>` : ''}</div>` +
-      `<div class="itemslot ${k.item ? 'full' : ''}"><div class="ic"><svg><use href="#${k.item ? ITEM_ICON[k.item] : 'i-box'}"/></svg></div><span>${k.item ? `<b>${ITEM_LABEL[k.item]}</b><br>X ou E pour l’utiliser` : 'Passez dans une boîte pour gagner un objet'}</span></div>` +
+      (this.trial ? '' : `<div class="itemslot ${k.item ? 'full' : ''}"><div class="ic"><svg><use href="#${k.item ? ITEM_ICON[k.item] : 'i-box'}"/></svg></div><span>${k.item ? `<b>${ITEM_LABEL[k.item]}</b><br>X ou E pour l’utiliser` : 'Passez dans une boîte pour gagner un objet'}</span></div>`) +
       (k.drift > 0.9 ? `<div class="turbo">Mini-turbo prêt</div>` : '') +
       `<div class="minimap"><svg viewBox="0 0 100 100"><path d="${this.mapPath}" class="mm-road"/>` +
       players.filter((q) => q.k).map((q) => { const [x, y] = this.map(q.k.x, q.k.z); return `<circle cx="${x}" cy="${y}" r="${q === p ? 4.2 : 3}" fill="#${q.color.toString(16).padStart(6, '0')}" stroke="#fff" stroke-width="${q === p ? 1.6 : 0.8}"/>`; }).join('') + `</svg></div>`;
@@ -771,7 +806,7 @@ export default class Kart {
     const t = this.ctx.time();
     const allDone = humans.every((p) => p.k && p.k.ft != null);
     if (!allDone && !(this.firstFinish != null && t > this.firstFinish + 25)) return null;
-    return { title: 'Classement', rows: this.ranking(players).map((p) => ({ name: p.name + (p.bot ? ' (ordi)' : ''), color: p.color, value: p.k.ft != null ? fmt(p.k.ft) : 'Tour ' + Math.max(1, Math.min(this.laps, p.k.lap)) })) };
+    return { title: 'Classement', rows: this.ranking(players).map((p) => ({ id: p.id, name: p.name + (p.bot ? ' (ordi)' : ''), color: p.color, value: p.k.ft != null ? fmt(p.k.ft) : 'Tour ' + Math.max(1, Math.min(this.laps, p.k.lap)) })) };
   }
 }
 

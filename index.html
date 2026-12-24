@@ -59,8 +59,9 @@
       <div class="stylebox garage"></div>
       <details class="help"><summary>Caméra et vue</summary><div class="cambox"></div></details>
       <div class="stylebox"><p class="slabel">Style graphique</p><div class="styles" id="styles" role="radiogroup" aria-label="Style graphique"></div><p class="shint" id="styleHint"></p></div>
-      <div class="row">
-        <button class="btn go" type="button" id="goLocal"><svg><use href="#i-play"/></svg>Jouer sur cet écran</button>
+      <div class="row sticky">
+        <button class="btn go" type="button" id="goSolo"><svg><use href="#i-play"/></svg>Jouer en solo</button>
+        <button class="btn" type="button" id="goLocal"><svg><use href="#i-pad"/></svg>À plusieurs sur cet écran</button>
         <button class="btn" type="button" id="goOnline"><svg><use href="#i-globe"/></svg>Jouer en ligne</button>
       </div>
       <p class="pads"><svg><use href="#i-pad"/></svg><span id="pads"></span></p>
@@ -80,6 +81,22 @@
         </table>
       <p class="shint">Modèle de la GT : « Car Concept » par Eric Chadwick, © 2024 Darmstadt Graphics Group, CC BY 4.0, allégé.</p>
       </details>
+    </div>
+  </section>
+
+  <!-- solo: race, championship, time trial, progress -->
+  <section class="screen" id="solo">
+    <div class="panel wide">
+      <h2>Jouer en solo</h2>
+      <div id="soloLevel"></div>
+      <div class="tabs" id="soloTabs" role="tablist" aria-label="Mode solo"></div>
+      <div class="solobody" id="soloBody"></div>
+      <div id="soloGarage"><div class="stylebox garage"></div></div>
+      <div id="soloPaint"></div>
+      <div class="row sticky">
+        <button class="btn go" type="button" id="soloGo"><svg><use href="#i-play"/></svg><span></span></button>
+        <button class="btn" type="button" data-back>Retour</button>
+      </div>
     </div>
   </section>
 
@@ -148,6 +165,7 @@
       <div class="cambox"></div>
       <div class="row">
         <button class="btn go" type="button" id="resume"><svg><use href="#i-play"/></svg>Reprendre</button>
+        <button class="btn" type="button" id="restart" hidden>Recommencer</button>
         <button class="btn" type="button" id="quit">Retour au menu</button>
       </div>
     </div>
@@ -158,7 +176,8 @@
     <div class="panel">
       <h2 id="resTitle">Classement</h2>
       <ol class="ranking" id="ranking"></ol>
-      <div class="row">
+      <div id="resExtra"></div>
+      <div class="row sticky">
         <button class="btn go" type="button" id="again">Rejouer</button>
         <button class="btn" type="button" id="toMenu">Retour au menu</button>
       </div>

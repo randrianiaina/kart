@@ -241,7 +241,7 @@ export default class Adventure {
   results(players) {
     const t = this.ctx.time();
     if (!this.won && t < TIME_LIMIT) return null;
-    const rows = players.map((p) => ({ name: p.name, color: p.color, value: ((this.counts || {})[p.id] || 0) + ' fragment(s)' })).sort((a, b) => parseInt(b.value) - parseInt(a.value));
+    const rows = players.map((p) => ({ id: p.id, name: p.name, color: p.color, value: ((this.counts || {})[p.id] || 0) + ' fragment(s)' })).sort((a, b) => parseInt(b.value) - parseInt(a.value));
     return { title: this.won ? `Temple ouvert en ${fmt(this.won.t)}` : 'Temps écoulé', rows };
   }
 }
