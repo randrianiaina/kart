@@ -73,6 +73,7 @@
     <div class="form">
       <label>Votre nom<input id="name" maxlength="14" autocomplete="nickname" placeholder="Joueur"></label>
       <div class="swatches" id="swatches" role="radiogroup" aria-label="Couleur"></div>
+      <div class="row photos"><button class="btn" type="button" id="myFace">📷 Mon visage</button><button class="btn" type="button" id="myCar">🚗 Ma voiture</button></div>
     </div>
     <div class="row">
       <button class="btn acid" type="button" id="create">＋ Créer une salle</button>
@@ -117,6 +118,21 @@
     </div>
   </section>
 </main>
+
+<div id="photo" role="dialog" aria-modal="true" aria-label="Photo">
+  <div class="pcard">
+    <h2>Photo</h2>
+    <p class="plead"></p>
+    <div class="pcam"><video playsinline muted></video><span class="pguide"></span><span class="pmsg"></span></div>
+    <div class="row">
+      <button class="btn acid" type="button" data-act="shot">📷 Prendre la photo</button>
+      <label class="btn" for="pfile">🖼 Choisir une image</label><input type="file" id="pfile" accept="image/*" hidden>
+      <button class="btn" type="button" data-act="del">Retirer la photo</button>
+      <button class="btn" type="button" data-act="close">Fermer</button>
+    </div>
+    <p class="pnote">En local, la photo reste sur cet appareil. En ligne, elle est envoyée seulement aux joueurs de la salle.</p>
+  </div>
+</div>
 
 <div id="touch" aria-hidden="true">
   <div class="stick"><i></i></div>

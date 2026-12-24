@@ -2,6 +2,7 @@
 import { THREE, makeRenderer, PLAYER_COLORS, MOBILE } from './gfx.js';
 import { Input } from './input.js';
 import { hostRoom, joinRoom, makeCode } from './net.js';
+import { askPhoto, safePhoto } from './photo.js';
 import Kart from './modes/kart.js';
 import Platform from './modes/platform.js';
 import Adventure from './modes/adventure.js';
@@ -20,8 +21,18 @@ let game = null;          // running game
 let net = null;           // { host: bool, conn, code }
 let roster = [];          // online lobby: [{ id, name, color }]
 let localSlots = [];      // local lobby: [{ dev, name, color }]
-let myName = '', myColor = PLAYER_COLORS[0];
-try { myName = localStorage.getItem('tr-name') || ''; myColor = +localStorage.getItem('tr-color') || PLAYER_COLORS[0]; } catch (e) {}
+let myName = '', myColor = PLAYER_COLORS[0], myPhotos = {};
+try { myName = localStorage.getItem('tr-name') || ''; myColor = +localStorage.getItem('tr-color') || PLAYER_COLORS[0]; myPhotos = JSON.parse(localStorage.getItem('tr-photos') || '{}'); } catch (e) {}
+const savePhotos = () => { try { localStorage.setItem('tr-photos', JSON.stringify(myPhotos)); } catch (e) {} };
+// photo fields carried by a player: face, tone (skin), car, carTone (paint)
+const photoFields = (o) => ({ face: safePhoto(o.face), tone: Number.isFinite(o.tone) ? o.tone : null, car: safePhoto(o.car), carTone: Number.isFinite(o.carTone) ? o.carTone : null });
+async function takePhoto(target, kind) {
+  const res = await askPhoto(kind, kind === 'face' ? target.face : target.car);
+  if (res === undefined) return false;
+  if (kind === 'face') { target.face = res ? res.data : null; target.tone = res ? res.tone : null; }
+  else { target.car = res ? res.data : null; target.carTone = res ? res.tone : null; }
+  return true;
+}
 
 /* ---------- screens ---------- */
 function show(id) {
@@ -57,27 +68,32 @@ $('goLocal').addEventListener('click', () => { localSlots = []; renderSlots(); $
 $('touchJoin').addEventListener('click', () => { input.touch.active = true; addLocal('touch'); });
 function addLocal(dev) {
   if (localSlots.length >= 4 || localSlots.some((s) => s.dev === dev)) return;
-  localSlots.push({ dev, name: 'J' + (localSlots.length + 1), color: PLAYER_COLORS[localSlots.length] });
+  // the first player starts with this device's saved photos
+  localSlots.push({ dev, name: 'J' + (localSlots.length + 1), color: PLAYER_COLORS[localSlots.length], ...(localSlots.length ? {} : myPhotos) });
   input.rumble(dev, 0.5, 120);
   renderSlots();
 }
 function renderSlots() {
   $('slots').innerHTML = [0, 1, 2, 3].map((i) => {
     const s = localSlots[i];
-    return s ? `<div class="slot on"><span class="sw" style="background:${hex(s.color)}"></span><b>JOUEUR ${i + 1}</b>${esc(input.label(s.dev))}</div>`
+    return s ? `<div class="slot on">${s.face ? `<img src="${s.face}" alt="">` : `<span class="sw" style="background:${hex(s.color)}"></span>`}<b>JOUEUR ${i + 1}</b>${esc(input.label(s.dev))}<div class="sbtns"><button type="button" data-ph="face" data-i="${i}" class="${s.face ? 'has' : ''}">📷 Visage</button><button type="button" data-ph="car" data-i="${i}" class="${s.car ? 'has' : ''}">🚗 Voiture</button></div></div>`
       : `<div class="slot">En attente…</div>`;
   }).join('');
   $('startLocal').disabled = !localSlots.length;
+  $('slots').querySelectorAll('[data-ph]').forEach((b) => b.addEventListener('click', async () => { if (await takePhoto(localSlots[+b.dataset.i], b.dataset.ph)) renderSlots(); }));
 }
 $('startLocal').addEventListener('click', () => startLocal());
 function startLocal() {
   if (!localSlots.length) return;
-  const players = localSlots.map((s, i) => ({ id: 'L' + i, name: s.name, color: s.color, dev: s.dev, local: true }));
+  const players = localSlots.map((s, i) => ({ id: 'L' + i, name: s.name, color: s.color, dev: s.dev, local: true, ...photoFields(s) }));
   startGame({ mode: modeId, seed: (Math.random() * 1e9) | 0, players, bots: modeId === 'kart' && $('bots').checked });
 }
 
 /* ---------- online ---------- */
-$('goOnline').addEventListener('click', () => { $('name').value = myName; renderSwatches(); $('netErr').textContent = ''; show('online'); });
+$('goOnline').addEventListener('click', () => { $('name').value = myName; renderSwatches(); renderMyPhotos(); $('netErr').textContent = ''; show('online'); });
+function renderMyPhotos() { $('myFace').classList.toggle('has', !!myPhotos.face); $('myCar').classList.toggle('has', !!myPhotos.car); $('myFace').textContent = myPhotos.face ? '📷 Visage ✓' : '📷 Mon visage'; $('myCar').textContent = myPhotos.car ? '🚗 Voiture ✓' : '🚗 Ma voiture'; }
+$('myFace').addEventListener('click', async () => { if (await takePhoto(myPhotos, 'face')) { savePhotos(); renderMyPhotos(); } });
+$('myCar').addEventListener('click', async () => { if (await takePhoto(myPhotos, 'car')) { savePhotos(); renderMyPhotos(); } });
 function renderSwatches() {
   $('swatches').innerHTML = PLAYER_COLORS.map((c) => `<button type="button" role="radio" aria-label="Couleur" aria-checked="${c === myColor}" class="${c === myColor ? 'on' : ''}" data-c="${c}" style="background:${hex(c)}"></button>`).join('');
   $('swatches').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { myColor = +b.dataset.c; renderSwatches(); }));
@@ -96,7 +112,7 @@ $('create').addEventListener('click', async () => {
       msg: (from, m) => hostMsg(from, m),
     });
     net = { host: true, conn, code };
-    roster = [{ id: 'host', name: myName, color: myColor }];
+    roster = [{ id: 'host', name: myName, color: myColor, ...photoFields(myPhotos) }];
     enterRoom();
   } catch (e) { $('netErr').textContent = e.message; }
 });
@@ -110,7 +126,7 @@ async function joinCode(raw) {
   try {
     const conn = await joinRoom(code, { msg: (m) => clientMsg(m), closed: () => { toast('DÉCONNECTÉ', 'L’hôte a quitté la salle', 3000); leaveRoom(); } });
     net = { host: false, conn, code };
-    conn.send({ t: 'hello', name: myName, color: myColor });
+    conn.send({ t: 'hello', name: myName, color: myColor, ...photoFields(myPhotos) });
     roster = [];
     enterRoom();
   } catch (e) { $('netErr').textContent = e.message; }
@@ -122,7 +138,7 @@ function enterRoom() {
   renderRoom(); show('room');
 }
 function renderRoom() {
-  $('roster').innerHTML = roster.map((p) => `<li><i style="background:${hex(p.color)}"></i>${esc(p.name)}${p.id === 'host' ? ' · hôte' : ''}</li>`).join('') || '<li>Connexion à l’hôte…</li>';
+  $('roster').innerHTML = roster.map((p) => `<li>${p.face ? `<img src="${p.face}" alt="" style="width:22px;height:22px;border-radius:50%;object-fit:cover">` : ''}<i style="background:${hex(p.carTone ?? p.color)}"></i>${esc(p.name)}${p.id === 'host' ? ' · hôte' : ''}</li>`).join('') || '<li>Connexion à l’hôte…</li>';
   $('roomModes').innerHTML = Object.entries(MODES).map(([k, M]) => `<button class="mode ${k === modeId ? 'on' : ''}" type="button" role="radio" aria-checked="${k === modeId}" data-mode="${k}" ${net && net.host ? '' : 'disabled'}><i>${M.icon}</i><b>${M.title}</b></button>`).join('');
   $('roomModes').querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => { pickMode(b.dataset.mode); broadcastLobby(); renderRoom(); }));
 }
@@ -144,7 +160,7 @@ $('startOnline').addEventListener('click', () => {
 function hostMsg(from, m) {
   if (m.t === 'hello') {
     if (roster.length >= 6) return;
-    roster = roster.filter((p) => p.id !== from).concat({ id: from, name: String(m.name || 'Joueur').slice(0, 14), color: PLAYER_COLORS.includes(m.color) ? m.color : PLAYER_COLORS[roster.length % 6] });
+    roster = roster.filter((p) => p.id !== from).concat({ id: from, name: String(m.name || 'Joueur').slice(0, 14), color: PLAYER_COLORS.includes(m.color) ? m.color : PLAYER_COLORS[roster.length % 6], ...photoFields(m) });
     broadcastLobby();
     if (game) net.conn.send(from, { t: 'start', mode: game.modeId, seed: game.seed, roster, late: true });
   } else if (m.t === 's' && game) {
@@ -165,7 +181,7 @@ function clientMsg(m) {
 }
 function startOnline(m) {
   const myId = net.host ? 'host' : net.conn.id;
-  const players = m.roster.map((p) => ({ id: p.id, name: p.name, color: p.color, local: p.id === myId, dev: p.id === myId ? 'any' : null }));
+  const players = m.roster.map((p) => ({ id: p.id, name: p.name, color: p.color, local: p.id === myId, dev: p.id === myId ? 'any' : null, ...photoFields(p) }));
   pickMode(m.mode);
   startGame({ mode: m.mode, seed: m.seed, players, bots: false, online: true });
 }

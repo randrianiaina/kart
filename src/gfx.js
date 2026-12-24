@@ -147,12 +147,23 @@ export function blobGeo(detail = 3, amp = 0.4, seed = 1) {
   return (blobCache[k] = g);
 }
 
+/* ---------- photos on models ---------- */
+const hexCss = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0').slice(-6);
+function loadImg(src) { return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; }); }
+// Wraps a face photo around the front of a sphere (u = 0.5 faces +X).
+export async function faceMaterial(mat, face, tone) {
+  const im = await loadImg(face);
+  mat.map = canvasTex(512, 256, (g, w, h) => { g.fillStyle = hexCss(tone ?? 0x8a5a3c); g.fillRect(0, 0, w, h); g.save(); g.beginPath(); g.ellipse(w / 2, h * 0.54, 71, 85, 0, 0, Math.PI * 2); g.clip(); g.drawImage(im, w / 2 - 71, h * 0.54 - 85, 142, 171); g.restore(); });
+  mat.color.set(0xffffff); mat.needsUpdate = true;
+}
+export async function photoTexture(src) { const im = await loadImg(src); const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; return t; }
+
 /* ---------- reusable models ---------- */
 const std = (o) => new THREE.MeshStandardMaterial(o);
 export const glow = (color, intensity = 1.6) => new THREE.MeshStandardMaterial({ color: 0x000000, emissive: color, emissiveIntensity: intensity, roughness: 1 });
 
 // Smooth character: forward is +X. Pivots: legL/legR/armL/armR rotate around Z.
-export function makeCharacter(color = PLAYER_COLORS[0]) {
+export function makeCharacter(color = PLAYER_COLORS[0], opts = {}) {
   const P = new THREE.Group();
   const hood = std({ color, roughness: 0.55 });
   const pants = std({ color: 0x26303a, roughness: 0.8 });
@@ -175,15 +186,18 @@ export function makeCharacter(color = PLAYER_COLORS[0]) {
     add(new THREE.SphereGeometry(0.06, 16, 12), skin, 0, -0.4, 0, A);
   }
   const head = new THREE.Group(); head.position.y = 1.2; P.add(head);
-  add(new THREE.SphereGeometry(0.16, 40, 28), skin, 0, 0, 0, head);
+  const headMat = std({ color: 0x8a5a3c, roughness: 0.6 });
+  add(new THREE.SphereGeometry(0.16, 40, 28), headMat, 0, 0, 0, head);
   const h = add(new THREE.SphereGeometry(0.168, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.42), hair, -0.012, 0.012, 0, head); h.rotation.z = 0.35;
+  const eyes = [];
   for (const sd of [-1, 1]) {
-    add(new THREE.SphereGeometry(0.03, 12, 10), std({ color: 0x111111 }), 0.145, 0.02, sd * 0.06, head);
+    eyes.push(add(new THREE.SphereGeometry(0.03, 12, 10), std({ color: 0x111111 }), 0.145, 0.02, sd * 0.06, head));
     add(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 20).rotateX(Math.PI / 2), glow(COLORS.acid, 2.2), 0, -0.01, sd * 0.17, head);
   }
   add(new THREE.TorusGeometry(0.172, 0.016, 8, 32, Math.PI).rotateY(Math.PI / 2), glow(COLORS.acid, 2.2), 0, 0, 0, head);
   P.userData = { legL, legR, armL, armR, head };
   P.scale.setScalar(1.25);
+  if (opts.face) faceMaterial(headMat, opts.face, opts.tone).then(() => { h.visible = false; eyes.forEach((e) => (e.visible = false)); if (opts.tone != null) skin.color.set(opts.tone); }).catch(() => {});
   return P;
 }
 
@@ -195,7 +209,8 @@ export function animateCharacter(P, speed, onGround, t) {
 }
 
 // Kart: forward is +X. Wheels in userData.wheels; driver inside.
-export function makeKart(color = PLAYER_COLORS[0]) {
+export function makeKart(color = PLAYER_COLORS[0], opts = {}) {
+  if (opts.car && opts.carTone != null) color = opts.carTone;
   const G = new THREE.Group(), body = new THREE.Group(); G.add(body);
   const paint = std({ color, metalness: 0.5, roughness: 0.3 });
   const dark = std({ color: 0x1c1f22, roughness: 0.6 });
@@ -207,10 +222,17 @@ export function makeKart(color = PLAYER_COLORS[0]) {
   rb(0.2, 0.12, 1.7, 0.05, paint, -1.25, 1.15, 0); // spoiler
   for (const sd of [-0.6, 0.6]) rb(0.12, 0.45, 0.08, 0.03, dark, -1.2, 0.9, sd);
   const steer = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 10, 28), dark); steer.position.set(0.45, 1.05, 0); steer.rotation.y = Math.PI / 2; steer.rotation.x = 0.4; body.add(steer);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 32, 24), std({ color: 0xf4f4f4, metalness: 0.3, roughness: 0.25 }));
+  const helmet = std({ color: 0xf4f4f4, metalness: 0.3, roughness: 0.25 });
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 32, 24), helmet);
   head.position.set(-0.2, 1.45, 0); body.add(head);
   const visor = new THREE.Mesh(new THREE.SphereGeometry(0.325, 32, 16, -0.9, 1.8, 1.1, 0.8), std({ color: 0x10161a, metalness: 0.9, roughness: 0.1 }));
   visor.position.copy(head.position); body.add(visor);
+  if (opts.face) faceMaterial(helmet, opts.face, opts.tone).then(() => { visor.visible = false; helmet.metalness = 0; helmet.roughness = 0.6; }).catch(() => {});
+  if (opts.car) photoTexture(opts.car).then((t) => {
+    const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.35, metalness: 0.1 });
+    for (const sd of [-1, 1]) { const st = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.125 * 0.6), m); st.position.set(-0.05, 0.78, sd * 0.765); if (sd < 0) st.rotation.y = Math.PI; st.scale.set(1, 1, 1); body.add(st); }
+    const nose = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.5), m); nose.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); nose.position.set(1.1, 0.875, 0); body.add(nose);
+  }).catch(() => {});
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.3, 8, 20), std({ color, roughness: 0.6 })); torso.position.set(-0.3, 1.0, 0); body.add(torso);
   const tyre = std({ color: 0x141414, roughness: 0.85 }), rim = std({ color: 0xc9ccc4, metalness: 0.85, roughness: 0.25 });
   const wheels = [];

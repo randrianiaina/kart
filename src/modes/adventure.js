@@ -122,7 +122,7 @@ export default class Adventure {
   spawn(p, i) {
     p.b = newBody(CAMP[0] + (i % 3 - 1) * 2.5, H(...CAMP) + 0.2, CAMP[1] + Math.floor(i / 3) * 2.5); p.b.face = Math.PI / 2;
     p.camYaw = 0; p.hearts = 3; p.found = 0; p.dragT = 0;
-    p.mesh = makeCharacter(p.color); this.scene.add(p.mesh); enableShadows(p.mesh);
+    p.mesh = makeCharacter(p.color, { face: p.face, tone: p.tone }); this.scene.add(p.mesh); enableShadows(p.mesh);
     const tag = makeTag(p.name, p.color); tag.position.y = 2.3; p.mesh.add(tag); p.tag = tag;
   }
   remove(p) { if (p.mesh) this.scene.remove(p.mesh); }
