@@ -4,12 +4,12 @@
 export const R = 0.38, HEIGHT = 1.9;
 
 export function newBody(x, y, z) {
-  return { x, y, z, vx: 0, vy: 0, vz: 0, face: 0, on: false, coyote: 0, jumps: 0, jumpHeld: false, walk: 0, ground: null, inv: 0 };
+  return { x, y, z, vx: 0, vy: 0, vz: 0, face: 0, on: false, coyote: 0, jumps: 0, jumpHeld: false, walk: 0, ground: null, inv: 0, buf: 0, dash: 0, dashCd: 0, dashHeld: false };
 }
 
 // cam: yaw of the camera, so stick "up" moves away from the camera.
 export function stepBody(b, input, dt, solids, groundH, opts = {}) {
-  const speed = (opts.speed || 8) * (input.b ? 1.4 : 1);
+  const speed = (opts.speed || 8) * (input.b ? 1.4 : 1) * (opts.rush || 1);
   let fx = -input.y, sx = input.x;
   const len = Math.hypot(fx, sx); if (len > 1) { fx /= len; sx /= len; }
   const yaw = opts.yaw || 0;
@@ -20,15 +20,22 @@ export function stepBody(b, input, dt, solids, groundH, opts = {}) {
   b.vz += (mz * speed - b.vz) * Math.min(1, acc * dt);
   if (mag > 0.1) b.face = Math.atan2(-mz, mx);
 
-  // jump with coyote time and a double jump
+  // a short dash forward, on the ground or in the air
+  b.dashCd = Math.max(0, b.dashCd - dt); b.dash = Math.max(0, b.dash - dt);
+  if (opts.dash && input.c && !b.dashHeld && b.dashCd <= 0) { b.dash = 0.2; b.dashCd = 1.1; b.dvx = Math.cos(b.face); b.dvz = -Math.sin(b.face); opts.onDash && opts.onDash(); }
+  b.dashHeld = input.c;
+  // jump with coyote time, a double jump, and a press remembered just before landing
+  b.buf = input.a && !b.jumpHeld ? 0.13 : Math.max(0, b.buf - dt);
   b.coyote = b.on ? 0.12 : Math.max(0, b.coyote - dt);
-  if (input.a && !b.jumpHeld) {
-    if (b.on || b.coyote > 0) { b.vy = opts.jump || 11.5; b.on = false; b.coyote = 0; b.jumps = 1; opts.onJump && opts.onJump(1); }
-    else if (b.jumps < 2 && opts.double !== false) { b.vy = (opts.jump || 11.5) * 0.85; b.jumps = 2; opts.onJump && opts.onJump(2); }
+  if (b.buf > 0) {
+    if (b.on || b.coyote > 0) { b.buf = 0; b.vy = opts.jump || 11.5; b.on = false; b.coyote = 0; b.jumps = 1; opts.onJump && opts.onJump(1); }
+    else if (b.jumps < 2 && opts.double !== false && !b.jumpHeld) { b.buf = 0; b.vy = (opts.jump || 11.5) * 0.85; b.jumps = 2; opts.onJump && opts.onJump(2); }
   }
   b.jumpHeld = input.a;
-  if (!input.a && b.vy > 3) b.vy -= 38 * dt;
+  if (b.vy <= 3 || b.on) b.spring = false; // a bounce keeps its full height without holding the button
+  if (!input.a && b.vy > 3 && !b.spring) b.vy -= 38 * dt;
   b.vy = Math.max(-34, b.vy - 30 * dt);
+  if (b.dash > 0) { const v = (opts.speed || 8) * 2.3; b.vx = b.dvx * v; b.vz = b.dvz * v; if (!b.on) b.vy = Math.max(b.vy, 0); }
 
   // ride moving platforms
   if (b.on && b.ground && (b.ground.vx || b.ground.vz || b.ground.vy)) { b.x += (b.ground.vx || 0) * dt; b.z += (b.ground.vz || 0) * dt; b.y += (b.ground.vy || 0) * dt; }

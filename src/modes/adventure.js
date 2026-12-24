@@ -18,7 +18,7 @@ const TIME_LIMIT = 15 * 60;
 
 export default class Adventure {
   static title = 'Aventure en coopération'; static icon = '🗺';
-  static goal = 'Trouvez ensemble les 12 fragments, puis entrez dans le temple. Stick droit ou J et L pour tourner la caméra.';
+  static goal = 'Suivez la boussole vers les 12 fragments. X donne un élan qui assomme les bestioles.';
 
   constructor(ctx) {
     this.ctx = ctx; this.r = rng(ctx.seed);
@@ -120,6 +120,8 @@ export default class Adventure {
       const mesh = makeBug(); sc.add(mesh);
       this.bugs.push({ x, z, hx: x, hz: z, dx: 1, dz: 0, t: 0, face: 0, alive: true, mesh, sq: 0 });
     }
+    // mangoes, out of the way
+    this.mangoes = []; { const skin = new THREE.MeshStandardMaterial({ color: 0xf0962e, roughness: 0.45, emissive: 0x7a2f08, emissiveIntensity: 0.35 }), leaf = new THREE.MeshStandardMaterial({ color: 0x4f8a3a, roughness: 0.7, side: THREE.DoubleSide }); for (let i = 0; i < 400 && this.mangoes.length < 7; i++) { const x = (r() - 0.5) * 210, z = (r() - 0.5) * 210, y = H(x, z); if (y < 2 || Math.hypot(x - CAMP[0], z - CAMP[1]) < 18 || this.mangoes.some((g) => Math.hypot(g.x - x, g.z - z) < 28) || this.solids.some((s) => x > s.x0 - 1 && x < s.x1 + 1 && z > s.z0 - 1 && z < s.z1 + 1)) continue; const mesh = new THREE.Group(), f = new THREE.Mesh(new THREE.SphereGeometry(0.36, 20, 16).scale(0.85, 1.15, 0.85), skin), l = new THREE.Mesh(new THREE.CircleGeometry(0.22, 10).scale(1, 0.4, 1), leaf); l.position.set(0.16, 0.44, 0); l.rotation.set(0.4, 0, 0.5); mesh.add(f, l); mesh.position.set(x, y + 0.75, z); sc.add(mesh); this.mangoes.push({ x, y, z, mesh, back: 0 }); } }
   }
 
   spawn(p, i) {
@@ -137,7 +139,7 @@ export default class Adventure {
     // camera: right stick / J-L turns it, otherwise it drifts behind the player when walking forward
     if (inp.cx) p.camYaw -= inp.cx * 2.4 * dt;
     else if (Math.hypot(inp.x, inp.y) > 0.2 && inp.y < 0.3) p.camYaw = lerpA(p.camYaw, Math.atan2(-Math.cos(b.face), Math.sin(b.face)), dt * 1.2);
-    stepBody(b, inp, dt, this.solids, this.groundH, { yaw: p.camYaw, speed: 8, jump: 11.5, onJump: () => { this.ctx.rumble(p, 0.2, 50); this.ctx.sfx.jump(); } });
+    stepBody(b, inp, dt, this.solids, this.groundH, { yaw: p.camYaw, speed: 8, jump: 11.5, dash: true, onDash: () => { this.ctx.rumble(p, 0.35, 80); this.ctx.sfx.swing(); }, onJump: () => { this.ctx.rumble(p, 0.2, 50); this.ctx.sfx.jump(); } });
     // sea: swim back to camp
     if (b.y < -0.8) this.respawn(p, 'Tombé à l’eau, retour au camp');
     // fragments
@@ -151,13 +153,16 @@ export default class Adventure {
       const e = this.bugs[i]; if (!e.alive) continue;
       const ey = H(e.x, e.z), d = Math.hypot(b.x - e.x, b.z - e.z);
       if (d < 1.3) {
-        if (b.vy < 0 && b.y > ey + 0.5) { b.vy = 9; this.ctx.emit({ k: 'stomp', i, req: true }); this.ctx.rumble(p, 0.4, 100); this.ctx.sfx.stomp(); }
+        if (b.dash > 0 && Math.abs(b.y - ey) < 1.6) { if (!e.hitReq) { e.hitReq = true; b.inv = Math.max(b.inv, 0.35); this.ctx.emit({ k: 'stomp', i, req: true }); this.ctx.rumble(p, 0.5, 120); this.ctx.sfx.punch(0.5); } }
+        else if (b.vy < 0 && b.y > ey + 0.5) { b.vy = 9; b.spring = true; this.ctx.emit({ k: 'stomp', i, req: true }); this.ctx.rumble(p, 0.4, 100); this.ctx.sfx.stomp(); }
         else if (b.inv <= 0 && Math.abs(b.y - ey) < 1.2) {
           p.hearts--; b.inv = 1.5; this.ctx.sfx.hit(); b.vx = (b.x - e.x) / (d || 1) * 10; b.vz = (b.z - e.z) / (d || 1) * 10; b.vy = 6; b.on = false; this.ctx.rumble(p, 0.9, 300);
           if (p.hearts <= 0) this.respawn(p, 'Plus de cœurs, retour au camp');
         }
       }
     }
+    // mangoes give a heart back
+    for (const g of this.mangoes) if (g.back <= 0 && p.hearts < 3 && Math.hypot(b.x - g.x, b.z - g.z) < 1.3 && Math.abs(b.y - g.y) < 2) { g.back = 45; p.hearts++; this.ctx.toast('Mangue', 'Un cœur de plus', 1400); this.ctx.sfx.pick(); this.ctx.rumble(p, 0.3, 90); }
     // the temple door
     if (this.allFound() && Math.hypot(b.x - TEMPLE.x, b.z - (TEMPLE.z - 1)) < 3.5 && !this.winReq) { this.winReq = true; this.ctx.emit({ k: 'win', req: true, by: p.name }); }
   }
@@ -206,6 +211,7 @@ export default class Adventure {
   frame(dt, t, players) {
     wind.value = t;
     for (const f of this.frags) if (!f.by) { f.mesh.rotation.y += dt * 1.5; f.mesh.position.y = f.y + Math.sin(t * 2 + f.x) * 0.2; }
+    for (const g of this.mangoes) { g.back -= dt; g.mesh.visible = g.back <= 0; g.mesh.rotation.y = t; g.mesh.position.y = g.y + 0.75 + Math.sin(t * 2 + g.x) * 0.1; }
     this.fire.scale.set(1 + Math.sin(t * 9) * 0.08, 1 + Math.sin(t * 13) * 0.12, 1);
     for (const e of this.bugs) {
       if (!e.alive) { e.sq += dt; e.mesh.scale.y = Math.max(0.05, 1.3 - e.sq * 4); e.mesh.visible = e.sq < 0.6; continue; }
@@ -216,7 +222,7 @@ export default class Adventure {
       const b = p.b; if (!b) continue;
       let spd = Math.hypot(b.vx, b.vz), on = b.on;
       if (!p.local && b.tx != null) { const a = 1 - Math.exp(-dt * 14); b.x += (b.tx - b.x) * a; b.y += (b.ty - b.y) * a; b.z += (b.tz - b.z) * a; let d = b.tface - b.face; d = Math.atan2(Math.sin(d), Math.cos(d)); b.face += d * a; spd = b.tspd; on = !!b.ton; b.walk += spd * dt; }
-      p.mesh.position.set(b.x, b.y, b.z); p.mesh.rotation.y = b.face;
+      p.mesh.position.set(b.x, b.y, b.z); p.mesh.rotation.order = 'YXZ'; p.mesh.rotation.y = b.face; p.mesh.rotation.z += ((b.dash > 0 ? -0.5 : 0) - p.mesh.rotation.z) * Math.min(1, dt * 16);
       p.mesh.visible = !(p.local && b.inv > 0 && Math.floor(t * 12) % 2);
       animateCharacter(p.mesh, spd, on, b.walk * 1.6);
     }
@@ -233,13 +239,21 @@ export default class Adventure {
     followSun(this.scene, b.x, b.y, b.z);
   }
 
+  // the closest fragment, or the temple: angle on screen and distance
+  compass(p) {
+    const b = p.b; let best = null, bd = 1e9; for (const f of this.frags) if (!f.by) { const d = Math.hypot(f.x - b.x, f.z - b.z); if (d < bd) { bd = d; best = f; } }
+    const g = best || { x: TEMPLE.x, z: TEMPLE.z }, dx = g.x - b.x, dz = g.z - b.z, s = Math.sin(p.camYaw), c = Math.cos(p.camYaw);
+    return { deg: Math.round((Math.atan2(dx * c - dz * s, -(dx * s + dz * c)) * 180) / Math.PI / 5) * 5, dist: Math.round(Math.hypot(dx, dz)), temple: !best };
+  }
+
   hud(p) {
+    const cp = this.compass(p);
     const n = this.frags.filter((f) => f.by).length, t = Math.max(0, this.ctx.time());
-    const goal = n === 12 ? 'Entrez dans le temple sur la colline' : 'Suivez les faisceaux de lumière';
+    const goal = n === 12 ? 'Entrez dans le temple sur la colline' : 'Fragment le plus proche';
     const gems = this.frags.map((f) => `<i class="${f.by ? 'on' : ''}"></i>`).join('');
     const hearts = [0, 1, 2].map((i) => `<svg fill="${i < p.hearts ? '#e0483a' : 'rgba(255,255,255,.25)'}"><use href="#i-heart"/></svg>`).join('');
     return `<div class="tower"><div class="pos">${n}</div><div class="info"><b>Fragments sur 12</b><div class="gems">${gems}</div></div></div>` +
-      `<div class="hearts">${hearts}</div><div class="clock" style="top:66px">${fmt(this.won ? this.won.t : t)}</div><div class="goal">${goal}</div>`;
+      `<div class="hearts">${hearts}</div><div class="clock" style="top:66px">${fmt(this.won ? this.won.t : t)}</div><div class="goal"><i class="needle" style="transform:rotate(${cp.deg}deg)"></i>${goal} : ${cp.dist} m</div>`;
   }
 
   results(players) {

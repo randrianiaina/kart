@@ -165,7 +165,7 @@ export class Fx {
     if (l) { const d = Math.hypot(x - l.x, z - l.z); if (d < 0.35) return; if (d < 4) { const k = this.i; this.i = (k + 1) % this.max; this.pos.set([...l.p, ...p], k * 12); this.al.set([l.a, l.a, a, a], k * 4); const P = this.marks.geometry.attributes; P.position.needsUpdate = P.aA.needsUpdate = true; } }
     this.last.set(id, { x, z, p, a });
   }
-  puff(x, y, z, vx, vz, size, color, life = 0.9, alpha = 0.5) { if (this.tint) { color = this.tint; alpha *= 0.55; } const p = this.ps[this.j]; this.j = (this.j + 1) % this.n; Object.assign(p, { t: 0, l: life * (0.7 + Math.random() * 0.6), x, y, z, vx: vx + (Math.random() - 0.5) * 1.5, vy: 0.7 + Math.random(), vz: vz + (Math.random() - 0.5) * 1.5, s: size, c: color, a: alpha }); }
+  puff(x, y, z, vx, vz, size, color, life = 0.9, alpha = 0.5, pure = false) { if (this.tint && !pure) { color = this.tint; alpha *= 0.55; } const p = this.ps[this.j]; this.j = (this.j + 1) % this.n; Object.assign(p, { t: 0, l: life * (0.7 + Math.random() * 0.6), x, y, z, vx: vx + (Math.random() - 0.5) * 1.5, vy: 0.7 + Math.random(), vz: vz + (Math.random() - 0.5) * 1.5, s: size, c: color, a: alpha }); }
   update(dt) {
     const a = this.pa.array, c = this.pc.array;
     this.ps.forEach((p, i) => { p.t += dt; const k = p.t / p.l; if (k < 1) { p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vx *= 1 - dt * 1.5; p.vz *= 1 - dt * 1.5; a.set([p.x, p.y, p.z, p.s * (0.5 + k * 2.2)], i * 4); c.set([(p.c >> 16 & 255) / 255, (p.c >> 8 & 255) / 255, (p.c & 255) / 255, p.a * (1 - k) * Math.min(1, k * 8)], i * 4); } else { a[i * 4 + 3] = 0; c[i * 4 + 3] = 0; } });

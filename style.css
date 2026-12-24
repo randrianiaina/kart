@@ -288,3 +288,10 @@ body.shared #touch .tpause{left:auto;right:14px;margin:0;top:74px}
 .fbp{height:8px;width:60%;border-radius:4px;background:var(--ink-glass);overflow:hidden;display:flex}.fb.r .fbp{align-self:flex-end}.fbp i{background:var(--mist)}.fbp.full i{background:var(--gold)}
 .ftime{position:absolute;left:50%;top:14px;transform:translateX(-50%);width:84px;padding:9px 0;text-align:center;border-radius:14px;background:var(--paper);color:var(--ink);font:800 34px/1 var(--display)}
 @media (max-width:640px){.fscore{font-size:13px}.fscore span{padding:0 9px}.fscore b{font-size:22px;padding:6px 10px}.fradar{width:130px}.fbars{gap:6px 76px}.ftime{width:62px;font-size:26px}.fbn{font-size:15px}}
+
+/* ---------- gameplay notices ---------- */
+.turbo small{display:block;font:600 13px var(--sans);text-align:center}
+.needle{display:inline-block;width:0;height:0;margin:0 10px 0 2px;border:8px solid transparent;border-top:0;border-bottom:20px solid var(--gold);transform-origin:50% 60%}
+[data-note]:not([data-note=""])::after{content:attr(data-note);justify-self:start;align-self:flex-start;margin-top:4px;padding:4px 12px;border-radius:10px;background:var(--gold);color:#241614;font:800 17px var(--display)}
+.r[data-note]::after{justify-self:end!important;align-self:flex-end!important}
+@media (max-height:480px){body.playing[data-mode=adventure] .view .goal{top:88px;bottom:auto}}

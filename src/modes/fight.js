@@ -9,20 +9,22 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const EDGE = 10, NEED = 2, ROUND = 60;
 // t0: wind-up, t1: the blow lands until, t2: recovery until (seconds)
 const MOVES = {
-  jab: { t0: 0.07, t1: 0.15, t2: 0.27, reach: 1.45, dmg: 5, push: 2.4, stun: 0.24 },
-  cross: { t0: 0.09, t1: 0.17, t2: 0.32, reach: 1.55, dmg: 6, push: 3, stun: 0.27 },
+  jab: { t0: 0.07, t1: 0.15, t2: 0.27, reach: 1.45, dmg: 5, push: 2.4, stun: 0.37 },
+  cross: { t0: 0.09, t1: 0.17, t2: 0.32, reach: 1.55, dmg: 6, push: 2.6, stun: 0.42 },
   hook: { t0: 0.13, t1: 0.23, t2: 0.5, reach: 1.6, dmg: 10, push: 7.5, stun: 0.42, up: 3 },
   kick: { t0: 0.17, t1: 0.29, t2: 0.56, reach: 1.95, dmg: 11, push: 6.5, stun: 0.38 },
   sweep: { t0: 0.15, t1: 0.27, t2: 0.6, reach: 1.85, dmg: 7, push: 3, stun: 0.5, fall: true, low: true },
   air: { t0: 0.05, t1: 0.42, t2: 0.5, reach: 1.6, dmg: 9, push: 5, stun: 0.36 },
   special: { t0: 0.3, t1: 0.62, t2: 0.95, reach: 1.9, dmg: 24, push: 11, stun: 0.7, up: 6.5, fall: true, dash: 15 },
+  // answers a guard at close range
+  throw: { t0: 0.13, t1: 0.24, t2: 0.6, reach: 1.25, dmg: 12, push: 8.5, stun: 0.6, up: 4.5, fall: true, grab: true },
 };
 const LEVEL = { easy: { wait: 0.5, block: 0.12, hit: 0.45, dmg: 0.75 }, normal: { wait: 0.3, block: 0.34, hit: 0.65, dmg: 1 }, hard: { wait: 0.17, block: 0.6, hit: 0.85, dmg: 1.1 } };
 const BOTS = ['Rado', 'Fara', 'Hery'];
 
 export default class Fight {
   static title = 'Baston'; static shared = true;
-  static goal = 'X frappe, B pare, A saute. X avec une direction : coup de pied ou balayage.';
+  static goal = 'X frappe, B pare. B et une direction : esquive. Parez au dernier moment pour contrer.';
 
   constructor(ctx) {
     this.ctx = ctx; this.r = rng(ctx.seed); this.count = clamp((ctx.opt && ctx.opt.fighters) || 2, 2, 4); this.level = LEVEL[ctx.diffId] || LEVEL.normal;
@@ -75,7 +77,7 @@ export default class Fight {
   }
   reset() {
     const n = this.all.length;
-    this.all.forEach((f, i) => Object.assign(f, { x: n === 2 ? (i ? 3 : -3) : -6 + (12 * i) / (n - 1), y: 0, vx: 0, vy: 0, dir: i < n / 2 ? 1 : -1, hp: 100, power: f.power || 0, guard: 100, move: null, t: 0, stun: 0, down: 0, chain: 0, chainT: 0, block: false, ko: false, hits: null, clean: true, walk: 0, inv: 0 }));
+    this.all.forEach((f, i) => Object.assign(f, { x: n === 2 ? (i ? 3 : -3) : -6 + (12 * i) / (n - 1), y: 0, vx: 0, vy: 0, dir: i < n / 2 ? 1 : -1, hp: 100, power: f.power || 0, guard: 100, move: null, t: 0, stun: 0, down: 0, chain: 0, chainT: 0, block: false, ko: false, hits: null, dodge: 0, dodgeCd: 0, combo: 0, comboT: 0, fresh: 0, evade: 0, ghost: false, clean: true, walk: 0, inv: 0 }));
     this.left = ROUND;
   }
 
@@ -83,6 +85,7 @@ export default class Fight {
 
   hostTick(dt) {
     if (!this.ctx.running() || this.over) return;
+    if (this.slow > 0) { this.slow -= dt; dt *= 0.32; } // the last blow is seen in slow motion
     if (this.stop > 0) { this.stop -= dt; return; } // a short freeze makes each blow felt
     if (this.pause > 0) { this.pause -= dt; for (const f of this.all) this.body(f, dt); if (this.pause <= 0) { if (this.all.some((f) => f.wins >= NEED)) this.over = true; else { this.round++; this.reset(); this.ctx.toast(`Manche ${this.round}`, '', 1200); this.ctx.sfx.go(); } } return; }
     this.left -= dt;
@@ -94,7 +97,7 @@ export default class Fight {
     for (const f of this.all) this.body(f, dt);
     for (const f of up) this.strike(f);
     // fighters do not walk through each other
-    for (let i = 0; i < up.length; i++) for (let j = i + 1; j < up.length; j++) { const a = up[i], b = up[j], d = b.x - a.x; if (Math.abs(d) < 0.8 && Math.abs(a.y - b.y) < 1.4 && !a.down && !b.down) { const s = (d >= 0 ? 1 : -1) * (0.8 - Math.abs(d)) / 2; a.x -= s; b.x += s; } }
+    for (let i = 0; i < up.length; i++) for (let j = i + 1; j < up.length; j++) { const a = up[i], b = up[j], d = b.x - a.x; if (Math.abs(d) < 0.8 && Math.abs(a.y - b.y) < 1.4 && !(a.dodge > 0) && !(b.dodge > 0) && !a.down && !b.down) { const s = (d >= 0 ? 1 : -1) * (0.8 - Math.abs(d)) / 2; a.x -= s; b.x += s; } }
     const alive = this.all.filter((f) => !f.ko);
     if (alive.length <= 1 || this.left <= 0) {
       const best = alive.slice().sort((a, b) => b.hp - a.hp), win = best.length && !(best[1] && best[1].hp === best[0].hp) ? best[0] : null;
@@ -106,22 +109,29 @@ export default class Fight {
 
   act(f, inp, foe, dt) {
     const press = (k) => inp[k] && !f.prev[k];
-    f.chainT -= dt; f.block = false;
+    f.want = press('c') ? 0.17 : Math.max(0, (f.want || 0) - dt); // a blow asked for a little early still comes out
+    f.chainT -= dt; f.block = false; f.dodge = Math.max(0, (f.dodge || 0) - dt); f.dodgeCd = Math.max(0, (f.dodgeCd || 0) - dt); if (f.comboT > 0) f.comboT -= dt;
+    const side = Math.abs(inp.x || 0) > 0.5 ? Math.sign(inp.x) : 0, flick = side && side !== f.prevSide; f.prevSide = side; if (!inp.b) f.rest = (f.rest || 0) + dt;
     if (f.guard < 100) f.guard = Math.min(100, f.guard + dt * 14);
+    if (f.dodge > 0) { f.prev = { a: inp.a, b: inp.b, c: inp.c, y: inp.y || 0 }; return; }
     if (f.stun <= 0 && f.down <= 0 && !f.move) {
       const x = inp.x || 0, ground = f.y <= 0;
       if (foe && ground) f.dir = foe.x >= f.x ? 1 : -1;
-      if (ground && inp.b && !(press('c') && f.power >= 100)) { f.block = true; f.vx *= 1 - Math.min(1, dt * 14); }
+      // guard and a direction: a quick step that blows go through
+      if (ground && inp.b && flick && f.dodgeCd <= 0 && f.guard > 15) { f.dodge = 0.27; f.dodgeCd = 0.55; f.guard -= 15; f.vx = side * 12.5; f.inv = Math.max(f.inv, 0.25); f.ghost = true; f.rest = 0; this.ctx.sfx.swing(); f.prev = { a: inp.a, b: inp.b, c: inp.c, y: inp.y || 0 }; return; }
+      if (ground && inp.b && !(f.want > 0 && f.power >= 100)) { if (press('b')) { f.fresh = (f.rest || 0) > 0.22 && (!f.bot || Math.random() < this.level.block * 0.45) ? 0.17 : 0; f.rest = 0; } else f.fresh = Math.max(0, (f.fresh || 0) - dt); f.block = true; f.vx *= 1 - Math.min(1, dt * 14); }
       else { const sp = x * f.dir >= 0 ? 5 : 4; if (ground) f.vx += (x * sp - f.vx) * Math.min(1, dt * 14); else f.vx += (x * 4.6 - f.vx) * Math.min(1, dt * 3); }
       if (ground && (press('a') || ((inp.y || 0) < -0.7 && !(f.prev.y < -0.7)))) { f.vy = 9.6; f.y = 0.01; this.ctx.sfx.jump(); }
-      if (press('c')) {
-        let k;
+      if (f.want > 0) {
+        f.want = 0; let k;
         if (inp.b && f.power >= 100 && ground) { k = 'special'; f.power = 0; }
         else if (!ground) k = 'air';
         else if ((inp.y || 0) > 0.5) k = 'sweep';
+        else if (foe && x * f.dir > 0.4 && foe.block && foe.y <= 0 && Math.abs(foe.x - f.x) < 1.15) k = 'throw';
         else if (Math.abs(x) > 0.4) k = 'kick';
         else { k = ['jab', 'cross', 'hook'][f.chainT > 0 ? f.chain : 0]; f.chain = f.chainT > 0 ? (f.chain + 1) % 3 : 1; f.chainT = 0.62; }
-        f.move = k; f.t = 0; f.hits = new Set(); this.ctx.sfx.swing();
+        f.move = k; f.t = 0; if (foe && (k === 'jab' || k === 'cross' || k === 'hook')) { const d = Math.abs(foe.x - f.x); if (d < 2.3) f.vx = f.dir * clamp((d - 0.95) * 10, 0, 6.5); } // the fighter steps in, so blows can follow each other
+        f.hits = new Set(); this.ctx.sfx.swing();
       }
     }
     f.prev = { a: inp.a, b: inp.b, c: inp.c, y: inp.y || 0 };
@@ -129,6 +139,7 @@ export default class Fight {
 
   body(f, dt) {
     f.stun = Math.max(0, f.stun - dt); f.inv = Math.max(0, f.inv - dt);
+    if (f.inv <= 0) f.ghost = false;
     if (f.down > 0 && f.y <= 0) { f.down -= dt; if (f.down <= 0) f.inv = 0.45; }
     if (f.move) { const m = MOVES[f.move]; f.t += dt; if (m.dash && f.t > m.t0 && f.t < m.t1) f.vx = f.dir * m.dash; else if (f.y <= 0) f.vx *= 1 - Math.min(1, dt * 9); if (f.t >= m.t2 || (f.move === 'air' && f.y <= 0 && f.t > 0.12)) f.move = null; }
     else if ((f.stun > 0 || f.down > 0 || f.ko) && f.y <= 0) f.vx *= 1 - Math.min(1, dt * 6);
@@ -143,31 +154,41 @@ export default class Fight {
       if (o === f || o.ko || o.inv > 0 || f.hits.has(o) || o.down > 0) continue;
       const d = (o.x - f.x) * f.dir; if (d < -0.3 || d > m.reach || Math.abs(o.y - f.y) > (m.low ? 0.5 : 1.5)) continue;
       f.hits.add(o);
-      const guard = o.block && o.dir !== f.dir, k = f.bot && !o.bot ? this.level.dmg : 1;
+      const guard = o.block && o.dir !== f.dir && !m.grab, k = f.bot && !o.bot ? this.level.dmg : 1;
       let dmg = m.dmg * k * (guard ? 0.12 : 1);
+      if (guard && o.fresh > 0 && f.move !== 'special') { // parried at the last moment: the attacker is wide open
+        o.fresh = 0; o.guard = Math.min(100, o.guard + 20); o.power = Math.min(100, (o.power || 0) + 18); f.move = null; f.stun = 0.62; f.vx = -f.dir * 3; this.stop = 0.1; this.ctx.sfx.post(); this.burst((o.x + f.x) / 2, 1.5, 14); this.say(o, 'Parade parfaite'); if (o.p.inp) this.ctx.rumble(o.p, 0.6, 120); continue;
+      }
       if (guard) { o.guard -= m.dmg * 2.6; o.vx = f.dir * m.push * 0.6; if (o.guard <= 0) { o.guard = 60; o.stun = 1; o.block = false; this.ctx.toast('Garde brisée', o.name, 900); } this.ctx.sfx.block(); }
       else {
+        // blows that follow one another count together, each a little weaker
+        const chain = f.comboT > 0 && f.comboOn === o && (o.stun > 0 || o.y > 0); f.combo = chain ? f.combo + 1 : 1; f.comboOn = o; f.comboT = 1.25; dmg *= 0.9 ** (f.combo - 1); f.comboDmg = (chain ? f.comboDmg : 0) + dmg; f.best = Math.max(f.best || 0, f.combo); if (m.grab) this.say(f, 'Projection');
         o.stun = m.stun; o.move = null; o.vx = f.dir * m.push; if (m.up) { o.vy = m.up; o.y = Math.max(o.y, 0.01); } if (m.fall) o.down = 0.55; o.clean = false;
         this.stop = m.dmg > 9 ? 0.09 : 0.045; this.shake = Math.min(0.35, m.dmg * 0.013); this.ctx.sfx.punch(m.dmg / 24); if (o.p.inp) this.ctx.rumble(o.p, clamp(m.dmg / 14, 0.3, 1), 130);
         this.burst(o.x - f.dir * 0.25, o.y + (m.low ? 0.4 : 1.55), m.dmg);
       }
       o.hp -= dmg; f.dealt += dmg; f.power = Math.min(100, (f.power || 0) + (guard ? 5 : m.dmg * 1.7)); o.power = Math.min(100, (o.power || 0) + dmg * 1.1);
-      if (o.hp <= 0) { o.hp = 0; o.ko = true; o.move = null; o.vx = f.dir * 7; o.vy = 5; o.y = Math.max(o.y, 0.01); this.stop = 0.22; }
+      if (o.hp <= 0) { o.hp = 0; o.ko = true; o.move = null; o.vx = f.dir * 7; o.vy = 5; o.y = Math.max(o.y, 0.01); this.stop = 0.22; if (this.all.filter((q) => !q.ko).length <= 1) this.slow = 0.95; }
     }
   }
+  say(f, text) { f.note = { text, until: this.ctx.time() + 1.1 }; }
+  // text above a fighter's bar: a combo or a special action
+  noteOf(f) { const t = this.ctx.time(); return f.combo > 1 && f.comboT > 0 ? `${f.combo} coups, ${Math.round(f.comboDmg)} dégâts` : f.note && t < f.note.until ? f.note.text : ''; }
   burst(x, y, n) { let c = 4 + Math.round(n / 3); for (const s of this.sparks) { if (s.visible || c-- <= 0) continue; const a = Math.random() * 6.3; s.visible = true; s.position.set(x, y, 0.45); s.userData.t = 0.32; s.userData.v = [Math.cos(a) * 5, Math.sin(a) * 5, Math.random() * 3]; } }
 
   // the computer: approach, strike in range, parry some blows it sees coming
   brain(f, foe, dt) {
     const L = this.level, o = {}; if (!foe) return o;
     f.wait -= dt; const d = Math.abs(foe.x - f.x), to = foe.x >= f.x ? 1 : -1, threat = foe.move && d < MOVES[foe.move].reach + 0.5 && foe.dir === -to;
-    if (threat && f.saw !== foe.hits) { f.saw = foe.hits; f.parry = Math.random() < L.block ? 0.35 : 0; }
+    if (threat && f.saw !== foe.hits) { f.saw = foe.hits; const q = Math.random(); f.parry = q < L.block ? 0.35 : 0; if (q > 1 - L.block * 0.35 && f.dodgeCd <= 0 && f.y <= 0 && !f.move) { f.evade = 0.1; f.evadeTo = Math.abs(f.x + -to * 3) < EDGE - 1 ? -to : to; } }
+    if (f.evade > 0) { f.evade -= dt; o.b = true; o.x = f.evadeTo; return o; }
     f.parry = Math.max(0, (f.parry || 0) - dt);
     if (f.parry > 0) { o.b = true; return o; }
     if (f.wait <= 0) {
       f.wait = L.wait * (0.6 + Math.random() * 0.9); const q = Math.random(); f.plan = {};
       if (foe.down > 0 || foe.inv > 0.2) f.plan = { x: d < 2.6 ? -to : 0 };
       else if (f.power >= 100 && d < 4.5 && q < 0.6) f.plan = { b: true, c: true };
+      else if (d < 1.15 && foe.block && q < L.hit * 0.75) f.plan = { c: true, x: to };
       else if (d < 1.55) { if (q < L.hit) f.plan = q < L.hit * 0.6 ? { c: true } : q < L.hit * 0.8 ? { c: true, x: to } : { c: true, y: 1 }; else f.plan = q > 0.93 ? { a: true, x: -to } : { x: -to * 0.8 }; }
       else if (d < 2.1 && q < L.hit * 0.7) f.plan = { c: true, x: to };
       else if (d < 4 && q > 0.93) f.plan = { a: true, x: to, air: true };
@@ -204,7 +225,9 @@ export default class Fight {
       const q = f.pose || (f.pose = { ...P }); for (const k in P) q[k] += (P[k] - q[k]) * a;
       u.legL.rotation.z = q.ll; u.legR.rotation.z = q.lr; u.armL.rotation.z = q.al; u.armR.rotation.z = q.ar; u.elbowL.rotation.z = q.bl; u.elbowR.rotation.z = q.br;
       g.rotation.order = 'YXZ'; g.rotation.set(0, f.dir > 0 ? -0.22 : Math.PI + 0.22, q.lean); g.position.set(f.x, f.y + q.y, (this.all.indexOf(f) - (this.all.length - 1) / 2) * (this.all.length > 2 ? 0.45 : 0.1));
-      g.visible = !(f.inv > 0 && Math.floor(t * 18) % 2);
+      if (f.dodge > 0) h.lean(f.vx * f.dir > 0 ? 0.5 : -0.35);
+    if (m && f.move === 'throw') { h.lean(at(0, 0.35, 0.5, 0)); h.point('upperarm_l', 0.2, 0.15, 1); h.point('lowerarm_l', 0, 0.1, 1); h.point('upperarm_r', -0.2, 0.15, 1); h.point('lowerarm_r', 0, 0.1, 1); }
+    g.visible = !(f.inv > 0 && !f.ghost && Math.floor(t * 18) % 2);
     }
     for (const s of this.sparks) if (s.visible) { const u = s.userData; u.t -= dt; s.position.x += u.v[0] * dt; s.position.y += u.v[1] * dt; s.position.z += u.v[2] * dt; s.scale.setScalar(Math.max(0.01, u.t * 3.4)); s.rotation.z = Math.atan2(u.v[1], u.v[0]); if (u.t <= 0) s.visible = false; }
     this.shake = Math.max(0, this.shake - dt * 1.2);
@@ -219,6 +242,7 @@ export default class Fight {
     else if (win) h.pose('Dance_Loop', (t * 0.9) % 0.98, dt, 9);
     else if (m && (f.move === 'jab')) h.pose('Punch_Jab', at(0.05, 0.25, 0.4, 0.8), dt, 40);
     else if (m && (f.move === 'cross' || f.move === 'hook' || f.move === 'special')) h.pose('Punch_Cross', at(0.05, 0.36, 0.52, 0.95), dt, 40);
+    else if (m && f.move === 'throw') h.pose('Punch_Cross', at(0.05, 0.3, 0.5, 0.95), dt, 40);
     else if (m && f.move === 'sweep') { h.pose('Crouch_Idle_Loop', 0.4, dt, 26); leg = 2; }
     else if (f.y > 0.02) { h.pose('Jump_Loop', 0.4, dt, 14); if (f.move === 'air') leg = 3; }
     else if (f.hurt > 0) h.pose(f.name.length % 2 ? 'Hit_Head' : 'Hit_Chest', Math.min(0.32, f.hurt * 1.1), dt, 34);
@@ -245,7 +269,7 @@ export default class Fight {
     followSun(this.scene, 0, 0, 0);
   }
   hud() {
-    const hx = (c) => '#' + c.toString(16).padStart(6, '0'), bar = (f, i) => `<div class="fb ${i % 2 ? 'r' : ''} ${f.ko ? 'ko' : ''}" style="--c:${hx(f.color)}"><div class="fbn"><b>${esc(f.name)}</b><span>${'●'.repeat(f.wins)}${'○'.repeat(Math.max(0, NEED - f.wins))}</span></div><div class="fbh"><i style="width:${Math.round(f.hp ?? 100)}%"></i></div><div class="fbp ${f.power >= 100 ? 'full' : ''}"><i style="width:${Math.round(f.power || 0)}%"></i></div></div>`;
+    const hx = (c) => '#' + c.toString(16).padStart(6, '0'), bar = (f, i) => `<div class="fb ${i % 2 ? 'r' : ''} ${f.ko ? 'ko' : ''}" style="--c:${hx(f.color)}" data-note="${this.noteOf(f)}"><div class="fbn"><b>${esc(f.name)}</b><span>${'●'.repeat(f.wins)}${'○'.repeat(Math.max(0, NEED - f.wins))}</span></div><div class="fbh"><i style="width:${Math.round(f.hp ?? 100)}%"></i></div><div class="fbp ${f.power >= 100 ? 'full' : ''}"><i style="width:${Math.round(f.power || 0)}%"></i></div></div>`;
     const ready = this.all.find((f) => !f.bot && f.power >= 100 && !f.ko);
     return `<div class="fbars n${this.all.length}">${this.all.map(bar).join('')}</div><div class="ftime">${Math.max(0, Math.ceil(this.left))}</div>` + (ready ? `<div class="turbo">Attaque spéciale : B puis X</div>` : '');
   }

@@ -41,6 +41,7 @@ export const sfx = {
   post: () => tone(520, 0.4, 'triangle', 0.16, -60),
   whistle: (n = 1) => { for (let i = 0; i < n; i++) setTimeout(() => { tone(2350, i === n - 1 && n > 1 ? 0.7 : 0.28, 'square', 0.035); tone(2420, i === n - 1 && n > 1 ? 0.7 : 0.28, 'square', 0.03); }, i * 420); },
   crowd: (p = 1) => { noise(1.6 * p + 0.4, 0.2 * p, 900); noise(1.1 * p + 0.3, 0.14 * p, 1700); },
+  spark: (l) => tone(520 + l * 190, 0.12, 'triangle', 0.09, 160),
   swing: () => noise(0.09, 0.05, 1500),
   punch: (p = 0.4) => { noise(0.1 + p * 0.1, 0.2 + p * 0.15, 330); tone(120, 0.12, 'sine', 0.22, -60); },
   block: () => { noise(0.06, 0.12, 1200); tone(260, 0.07, 'triangle', 0.1, -60); },
