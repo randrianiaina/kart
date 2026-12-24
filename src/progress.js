@@ -131,6 +131,7 @@ export function record(r) {
   if (!match && r.finished && r.of > 1 && r.kind !== 'trial') add(`${r.place}${r.place === 1 ? 're' : 'e'} place`, ([60, 35, 15][r.place - 1] || 0) * D.xp);
   const clean = kart && r.finished && !r.st.walls && !r.st.hits;
   if (clean) add('Course propre', 20);
+  if (kart && r.finished && r.st.style) add(`${r.st.style} points de style`, Math.min(60, r.st.style / 60));
   // stars: winning against the computer, more for a higher difficulty
   if (won && kart && (r.kind === 'race' || r.kind === 'cup')) {
     const had = P.stars[r.track] || 0;

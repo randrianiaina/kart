@@ -147,7 +147,7 @@ function pickMode(m) {
   modeId = m; renderMatch(); modeHint();
   document.querySelectorAll('.mode').forEach((b) => { const on = b.dataset.mode === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
   const mc = document.querySelector('.ultra #menu .modes .mode.on'); if (mc && innerWidth <= 860) mc.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  $('botsWrap').hidden = m !== 'kart';
+  $('botsWrap').hidden = !['kart', 'platform'].includes(m);
   if ($('trackBox')) $('trackBox').hidden = m !== 'kart';
 }
 $('helpBtn').addEventListener('click', (e) => { const o = $('menuFoot').classList.toggle('open'); $('helpBox').open = o; e.currentTarget.setAttribute('aria-expanded', o); });
@@ -169,10 +169,10 @@ try { const m = JSON.parse(localStorage.getItem('tr-match') || '{}'); if (SIZES[
 function modeHint() { $('modeHint').textContent = document.querySelector(`#menu [data-mode=${modeId}] span`).textContent; }
 modeHint();
 function renderMatch() {
-  const el = $('matchBox'); el.hidden = !LOCAL_ONLY.includes(modeId); if (el.hidden) { el.innerHTML = ''; return; }
+  const el = $('matchBox'); el.hidden = !LOCAL_ONLY.includes(modeId) && modeId !== 'platform'; if (el.hidden) { el.innerHTML = ''; return; }
   const box = (label, key, list) => `<div class="stylebox"><p class="slabel">${label}</p><div class="styles" role="radiogroup" aria-label="${label}">${list.map(([v, n]) => `<button type="button" role="radio" aria-checked="${v === match[key]}" class="${v === match[key] ? 'on' : ''}" data-m="${key}" data-v="${v}">${n}</button>`).join('')}</div></div>`;
   const diff = box('Difficulté de l’ordinateur', 'diff', Object.entries(Prog.DIFFS).map(([k, d]) => [k, d.name]));
-  el.innerHTML = modeId === 'foot'
+  el.innerHTML = modeId === 'platform' ? diff + '<p class="shint">En solo, trois coureurs de l’ordinateur prennent le départ avec vous.</p>' : modeId === 'foot'
     ? box('Format', 'size', Object.entries(SIZES).map(([k, s]) => [+k, s.name])) + box('Durée du match', 'minutes', [[2, '2 minutes'], [3, '3 minutes'], [5, '5 minutes']]) + box('À plusieurs sur cet écran', 'versus', [[false, 'Dans la même équipe'], [true, 'Les uns contre les autres']]) + diff
     : box('Combattants', 'fighters', [[2, 'Duel'], [3, 'À 3'], [4, 'À 4']]) + diff + '<p class="shint">L’ordinateur complète les places libres. Le premier à gagner 2 manches l’emporte.</p>';
   el.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => {
@@ -193,7 +193,7 @@ function startSolo(kind) {
   lastSolo = kind;
   const seed = (Math.random() * 1e9) | 0;
   const me = (veh) => [{ id: 'L0', name: myName || 'Vous', color: myColor, dev: 'any', local: true, ...photoFields({ ...myPhotos, veh }) }];
-  if (kind === 'free') return startGame({ mode: modeId, track: trackId, drive: driveId, seed, players: me(myVeh), solo: { kind, diff: LOCAL_ONLY.includes(modeId) ? match.diff : undefined }, opt: { ...match, versus: false } });
+  if (kind === 'free') return startGame({ mode: modeId, track: trackId, drive: driveId, seed, players: me(myVeh), bots: modeId === 'platform', solo: { kind, diff: LOCAL_ONLY.includes(modeId) || modeId === 'platform' ? match.diff : undefined }, opt: { ...match, versus: false } });
   if (kind === 'cup') {
     if (!Prog.P.cup) Prog.startCup(solo.cup, solo.diff, driveId, myVeh);
     const C = Prog.P.cup;
@@ -203,7 +203,7 @@ function startSolo(kind) {
   if (kind === 'trial') return startGame({ mode: 'kart', track: trackId, drive: driveId, seed: 2026, players: me(myVeh), solo: { kind, diff: 'normal' } });
   startGame({ mode: 'kart', track: trackId, drive: driveId, seed, players: me(myVeh), bots: true, solo: { kind: 'race', diff: solo.diff } });
 }
-$('goLocal').addEventListener('click', () => { localSlots = []; renderSlots(); $('touchJoin').hidden = !MOBILE; $('botsWrap').hidden = modeId !== 'kart'; show('local'); });
+$('goLocal').addEventListener('click', () => { localSlots = []; renderSlots(); $('touchJoin').hidden = !MOBILE; $('botsWrap').hidden = !['kart', 'platform'].includes(modeId); show('local'); });
 $('touchJoin').addEventListener('click', () => { input.touch.active = true; addLocal('touch'); });
 function addLocal(dev) {
   if (localSlots.length >= 4 || localSlots.some((s) => s.dev === dev)) return;
@@ -226,7 +226,7 @@ $('startLocal').addEventListener('click', () => startLocal());
 function startLocal() {
   if (!localSlots.length) return;
   const players = localSlots.map((s, i) => ({ id: 'L' + i, name: s.name, color: s.color, dev: s.dev, local: true, ...photoFields(s) }));
-  startGame({ mode: modeId, track: trackId, drive: driveId, seed: (Math.random() * 1e9) | 0, players, bots: modeId === 'kart' && $('bots').checked, opt: { ...match } });
+  startGame({ mode: modeId, track: trackId, drive: driveId, seed: (Math.random() * 1e9) | 0, players, bots: ['kart', 'platform'].includes(modeId) && $('bots').checked, opt: { ...match } });
 }
 
 /* ---------- online ---------- */
@@ -422,6 +422,8 @@ class Game {
     else if (this.ctx.trial) toast('Contre-la-montre', this.mode.ghost ? 'Battez votre record, rejoué par la voiture transparente.' : 'Trois tours, seul en piste.', 3200);
     else if (!this.attract) toast(MODES[cfg.mode].title, MODES[cfg.mode].goal, 3200);
   }
+  // before the green light only the accelerator counts, for the start boost
+  early(p) { const i = this.done ? {} : input.read(p.dev); return { x: 0, y: 0, a: false, b: false, c: false, pre: !!(i.a || i.y < -0.4 || (i.gas || 0) > 0.35) }; }
   isMine(id) { const p = this.players.find((q) => q.id === id); return p && p.local; }
   applyState(id, d) { const p = this.players.find((q) => q.id === id); if (p && !p.local) this.mode.remote(p, d); }
   removePlayer(id) { const i = this.players.findIndex((p) => p.id === id); if (i < 0) return; this.mode.remove && this.mode.remove(this.players[i]); this.players.splice(i, 1); }
@@ -483,7 +485,7 @@ class Game {
       if (this.mode.step) this.mode.step(step);
       for (const p of this.players) {
         if (!p.local) continue;
-        const inp = p.bot ? null : (this.paused || !this.ctx.running() ? { x: 0, y: 0, a: false, b: false, c: false } : input.read(p.dev));
+        const inp = p.bot ? null : (this.paused ? { x: 0, y: 0, a: false, b: false, c: false } : this.ctx.running() ? input.read(p.dev) : this.early(p));
         this.mode.local(p, inp, step);
       }
       if (this.isHost && this.mode.hostTick) this.mode.hostTick(step, this.players);

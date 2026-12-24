@@ -37,6 +37,8 @@
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></symbol>
   <symbol id="i-bolt" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></symbol>
   <symbol id="i-banana" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 6c0 8 6 13 14 12-5-2-9-6-10-12"/><path d="M5 6l-1-2"/></symbol>
+  <symbol id="i-zebu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4c0 4 2 6 5 6h6c3 0 5-2 5-6"/><path d="M7.5 10c0 5 1.5 10 4.5 10s4.5-5 4.5-10"/><path d="M10 16h.01M14 16h.01M5.500 11.500l2 .5M18.500 11.500l-2 .5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/><path d="M12 7v10M8 11.500h8"/></symbol>
   <symbol id="i-coco" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="13" r="8"/><circle cx="9.5" cy="11" r="1.2" fill="#14213d"/><circle cx="14.5" cy="11" r="1.2" fill="#14213d"/><circle cx="12" cy="15" r="1.2" fill="#14213d"/></symbol>
   <symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 9.5a2 2 0 1 1 3 1.7c-.7.4-1 .9-1 1.6M12 16h.01"/></symbol>
 </svg>
@@ -89,8 +91,10 @@
           <tr><td>Sauter, accélérer</td><td>A ou RT</td><td>Espace</td><td>Entrée</td></tr>
           <tr><td>Courir, déraper, freiner</td><td>B ou LT</td><td>Maj gauche</td><td>Maj droite</td></tr>
           <tr><td>Objet</td><td>X ou RB</td><td>E</td><td>/ ou :</td></tr>
-          <tr><td>Football</td><td colspan="3">A : passe ou change de joueur. X ou E : tir (gardez appuyé) ou tacle. B : sprint.</td></tr>
-          <tr><td>Baston</td><td colspan="3">X ou E : frappe, avec une direction pour le pied ou le balayage. B : parade. A : saut. Jauge pleine : B puis X.</td></tr>
+          <tr><td>Course</td><td colspan="3">Accélérez au dernier feu rouge pour un départ canon. Suivez une voiture de près pour l’aspiration. En l’air, B ou Maj fait une figure.</td></tr>
+          <tr><td>Plateformes, aventure</td><td colspan="3">X ou E : élan, qui assomme aussi les bestioles.</td></tr>
+          <tr><td>Football</td><td colspan="3">A : passe, gardé appuyé : passe en profondeur ; sans ballon, change de joueur. X ou E : tir (gardez appuyé), le stick donne de l’effet, ou tacle. B : sprint, deux fois de suite : feinte.</td></tr>
+          <tr><td>Baston</td><td colspan="3">X ou E : frappe, avec une direction pour le pied ou le balayage. B : parade, au dernier moment elle ouvre l’adversaire. B et une direction : esquive. Contre une garde, X vers l’adversaire tout près : projection. A : saut. Jauge pleine : B puis X.</td></tr>
           <tr><td>Pause</td><td>Start</td><td>Échap</td><td>Retour arrière</td></tr>
         </table>
       <p class="shint">Modèle de la GT : « Car Concept » par Eric Chadwick, © 2024 Darmstadt Graphics Group, CC BY 4.0, allégé. Personnages : Tonio Loewald, animations : Quaternius (CC0). Asphalte : Rob Tuytel, Poly Haven (CC0). Pelouse et feuillages : Babylon.js Assets (CC BY 4.0), modifiés.</p>
@@ -123,7 +127,7 @@
       <div class="slots" id="slots"></div>
       <div class="row">
         <button class="btn" type="button" id="touchJoin" hidden>Rejoindre avec l’écran tactile</button>
-        <label class="check" id="botsWrap"><input type="checkbox" id="bots" checked>Compléter la course avec des pilotes de l’ordinateur</label>
+        <label class="check" id="botsWrap"><input type="checkbox" id="bots" checked>Compléter la course avec l’ordinateur</label>
       </div>
       <div class="row">
         <button class="btn go" type="button" id="startLocal" disabled><svg><use href="#i-play"/></svg>Lancer la partie</button>

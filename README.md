@@ -2,9 +2,9 @@
 
 Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes dans un décor d'Antananarivo :
 
-- **Course de karts** : 3 à 6 tours selon la longueur sur 22 circuits (Antsirabe, Fianarantsoa, Toamasina, Lac Anosy, Analakely, Rizières d'Ivato, Ambohimanga, Rocade d'Iarivo, Marais Masay, Bypass, Iavoloha, Ambohijanaka, Alasora, Ambohimangakely, Betsizaraina, Ambohidratrimo), boîtes d'objets (turbo, akondro, voanio), plaques de turbo, dérapages et mini-turbos, karts pilotés par l'ordinateur.
-- **Course de plateformes** : parcours de plateformes au-dessus de la ville (sauts, double saut, plateformes mobiles, ressorts, points de contrôle). Le premier à l'arrivée gagne.
-- **Aventure en coopération** : sur une île, retrouvez ensemble les 12 fragments puis entrez dans le temple. Attention aux bugs : on les écrase en sautant dessus.
+- **Course de karts** : 3 à 6 tours selon la longueur sur 22 circuits (Antsirabe, Fianarantsoa, Toamasina, Lac Anosy, Analakely, Rizières d'Ivato, Ambohimanga, Rocade d'Iarivo, Marais Masay, Bypass, Iavoloha, Ambohijanaka, Alasora, Ambohimangakely, Betsizaraina, Ambohidratrimo), tremplins, dérapages à trois niveaux, aspiration, départ canon, boîtes d'objets, karts pilotés par l'ordinateur.
+- **Course de plateformes** : parcours de plateformes au-dessus de la ville (sauts, double saut, plateformes mobiles, ressorts, points de contrôle). Le premier à l'arrivée gagne, y compris contre trois adversaires de l'ordinateur.
+- **Aventure en coopération** : sur une île, retrouvez ensemble les 12 fragments puis entrez dans le temple. Attention aux bugs : on les écrase en sautant dessus ou on les assomme avec un élan.
 
 ## Jouer
 
@@ -36,6 +36,16 @@ Jeu 3D multijoueur qui tourne dans le navigateur, sans installation. Trois modes
 | Objet / action | X ou RB | E | / ou : |
 | Caméra (aventure) | Stick droit | J / L | — |
 | Pause | Start | Échap | Retour arrière |
+
+## Techniques de jeu
+
+- **Course** : accélérez juste avant le feu vert pour un départ canon. Un dérapage tenu donne un turbo de plus en plus long (trois niveaux d'étincelles). Restez derrière une voiture pour profiter de l'aspiration. Sur un tremplin, B en l'air fait une figure et donne un turbo à la réception. Objets : turbo, triple turbo, akondro, voanio, zébu (il charge la voiture de devant) et lamba (bouclier). Les tremplins, l'aspiration et le départ canon sont coupés en contre-la-montre, pour que les temps restent comparables.
+- **Plateformes** : X donne un élan, dix pièces donnent un sprint de 3 secondes.
+- **Aventure** : la boussole montre le fragment le plus proche, les mangues rendent un cœur.
+- **Football** : A court pour une passe, A tenu pour une passe en profondeur. Sprint appuyé deux fois : feinte. Le stick juste après le tir donne de l'effet. Chaque but est revu au ralenti.
+- **Baston** : B et une direction pour esquiver, B au dernier moment pour une parade parfaite qui ouvre la garde adverse. De près, avancer et frapper projette un adversaire qui pare.
+
+Les règles communes à la course (objets, dérapage, tremplins, niveau des adversaires) sont dans `src/karting.js`.
 
 ## Style « Ultra réaliste »
 
@@ -82,7 +92,10 @@ src/tracks.js       les circuits de karts
 src/style.js        styles graphiques, choix automatique, ciels HDRI
 src/photo.js        photos (caméra ou image) pour le visage et la voiture
 src/char.js         déplacement du personnage (sauts, collisions, plateformes mobiles)
+src/karting.js      objets, dérapage, tremplins, zébu
 src/modes/kart.js
 src/modes/platform.js
 src/modes/adventure.js
+src/modes/foot.js
+src/modes/fight.js
 ```

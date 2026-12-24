@@ -6,14 +6,12 @@ import { VEHICLES, vehicleId, makeVehicle } from '../vehicles.js';
 import { natureReady, roadMaterial, plantTrees, guardRail, Fx, wind } from '../nature.js';
 import { humansReady, makeCrowd } from '../human.js';
 import { placeOf, dressTrack, paveMaterial } from '../ultra.js';
+import { ITEMS, pickItem, startResult, DRIFT, driftLevel, band, RAMP, rampSpots, makeRamp, makeZebu, makeShield } from '../karting.js';
 import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeHouse, blobGeo, makeLabel, rng, glow, COLORS, RoundedBoxGeometry } from '../gfx.js';
 
 const N = 900, HALF = 8, WALL = 15;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const ITEMS = ['turbo', 'akondro', 'voanio'];
-const ITEM_LABEL = { turbo: 'Turbo', akondro: 'Akondro, à laisser derrière vous', voanio: 'Voanio, à lancer devant vous' };
-const ITEM_ICON = { turbo: 'i-bolt', akondro: 'i-banana', voanio: 'i-coco' };
 function flagTex() {
   const c = document.createElement('canvas'); c.width = 96; c.height = 64; const g = c.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, 32, 64); g.fillStyle = '#fc3d32'; g.fillRect(32, 0, 64, 32); g.fillStyle = '#007e3a'; g.fillRect(32, 32, 64, 32);
@@ -30,7 +28,7 @@ function madeHill(T) {
 
 export default class Kart {
   static title = 'Course de karts'; static icon = '🏎';
-  static goal = 'A ou ↑ accélère, ↓ freine, B dérape, X lance l’objet.';
+  static goal = 'Accélérez juste avant le feu vert pour un départ canon.';
 
   constructor(ctx) {
     this.ctx = ctx; this.r = rng(ctx.seed);
@@ -44,6 +42,7 @@ export default class Kart {
     this.real = rd; this.terrain = rd && rd.grid ? { ...rd, grid: rd.grid.slice() } : this.T0.relief ? madeHill(this.T0) : null;
     this.hazards = new Map(); this.uid = 0; this.firstFinish = null;
     this.buildTrack();
+    this.buildRamps();
     this.buildDecor();
     if (this.trial) { for (const b of this.boxes) this.scene.remove(b.mesh); this.boxes = []; this.laps = 3; }
     enableShadows(this.scene);
@@ -163,6 +162,12 @@ export default class Kart {
         this.boxes.push({ mesh: b, back: 0 });
       }
     }
+  }
+
+  // jumps, on straight stretches; none in the time trial, where records must stay comparable
+  buildRamps() {
+    this.ramps = this.trial ? [] : rampSpots(this.T, this.len, [0, ...this.pads.map((p) => p.s), ...[0.3, 0.62, 0.9].map((f) => Math.floor(N * f))]);
+    for (const r of this.ramps) { const p = this.P[r.s], n = this.Nn[r.s], m = makeRamp(); m.position.set(p.x + n.x * r.off, this.Y[r.s], p.z + n.z * r.off); m.rotation.order = 'YZX'; m.rotation.y = Math.atan2(-this.T[r.s].z, this.T[r.s].x); if (this.terrain) m.rotation.z = Math.atan2(this.Y[(r.s + 5) % N] - this.Y[r.s], (5 * this.len) / N); this.scene.add(m); }
   }
 
   buildDecor() {
@@ -592,14 +597,15 @@ export default class Kart {
     enableShadows(mesh);
     const tag = makeTag(p.name, p.color); tag.position.y = 2.6; mesh.add(tag);
     p.k = { pt: 0, pb: 0, gas: 0, brk: 0, bump: 0, st: { drift: 0, pads: 0, items: 0, walls: 0, hits: 0, dist: 0 }, maxLap: 0, splits: [], bestLap: null, V, veh, hv: null, vis: 0, gear: 1, rpm: 0, shift: 0, ax: 0, ay: 0, y: this.Y[s], pitch: 0, x: P.x + n.x * off, z: P.z + n.z * off, yaw: Math.atan2(-this.T[s].z, this.T[s].x), speed: 0, s, lap: 0, ft: null, spin: 0, boost: 0, drift: 0, dSide: 0, item: null, itemHeld: false, prog: s - N, wheel: 0, botMax: V.top * (this.diff ? this.diff.speed - 0.05 + this.r() * 0.08 : 0.91 + this.r() * 0.13), botLane: (this.r() - 0.5) * 6, botItemT: 2 + this.r() * 4 };
-    p.mesh = mesh; p.tag = tag;
+    p.mesh = mesh; p.tag = tag; p.k.guard = makeShield(); mesh.add(p.k.guard);
   }
   remove(p) { if (p.mesh) this.scene.remove(p.mesh); }
 
   local(p, inp, dt) {
     const k = p.k, V = k.V, sim = this.ctx.drive === 'sim';
     if (k.ft != null) { k.speed *= 1 - 1.5 * dt; this.move(p, dt); return; }
-    if (!this.ctx.running()) return;
+    if (!this.ctx.running()) { if (this.ctx.time() < 0) k.hold = inp && inp.pre ? (k.hold || 0) + dt : 0; return; }
+    if (!k.gone) this.launch(p);
     let thr = 0, steer = 0, brake = 0, drift = false, use = false;
     if (p.bot) {
       const target = (k.s + (sim ? 9 + Math.round(Math.abs(k.speed) * 0.3) : 14)) % N, tp = this.P[target], n = this.Nn[target];
@@ -614,13 +620,18 @@ export default class Kart {
       steer = clamp(-d * 2.2, -1, 1); thr = Math.abs(d) > 0.9 ? 0.5 : 1;
       if (k.speed > this.cornerSpeed(k, sim)) { thr = 0; brake = 1; }
       k.botItemT -= dt; if (k.item && k.botItemT < 0) { use = true; k.botItemT = 3 + Math.random() * 5; }
+      // a flick in the air, for the boost on landing
+      if (k.air > 0.5 && !k.trick && Math.random() < 0.03) drift = true;
       if (Math.random() < 0.002) k.botLane = (Math.random() - 0.5) * (sim ? 4 : 8);
     } else {
       if (inp.pad) { thr = Math.max(inp.gas || 0, inp.a0 ? 1 : 0); brake = Math.max(inp.lt || 0, inp.y > 0.85 ? 1 : 0); drift = inp.b0; steer = Math.sign(inp.x) * Math.abs(inp.x) ** 1.5; }
       else { thr = inp.a || inp.y < -0.4 ? 1 : 0; brake = inp.y > 0.4 ? 1 : 0; drift = inp.b; steer = inp.x; }
       use = inp.c;
     }
-    const max = (p.bot ? k.botMax : V.top) * (k.boost > 0 ? 1.3 : 1) * (this.offroad(p) ? V.off : 1);
+    const flying = k.air > 0.02 && k.vy != null; if (flying) { if (drift && !k.airHeld && !k.trick) { k.trick = 0.01; k.trickSide = Math.sign(steer) || 1; if (!p.bot) this.ctx.sfx.swing(); } k.airHeld = drift; drift = false; steer *= 0.35; brake = 0; } else k.airHeld = drift;
+    this.draft(p, dt);
+    const max = (p.bot ? k.botMax * this.elastic(p, dt) : V.top) * (k.boost > 0 ? 1.3 : 1) * (1 + 0.1 * Math.min(1, k.draft)) * (!flying && this.offroad(p) ? V.off : 1) * (k.stall > 0 ? 0.35 : 1);
+    if (k.stall > 0) k.stall -= dt;
     if (k.spin > 0) { k.spin -= dt; k.yaw += dt * 12; k.speed *= 1 - 3 * dt; thr = 0; }
     // the wheels turn progressively, so that a key press is not a full lock
     k.vis += clamp(steer - k.vis, -dt * 4.5, dt * 4.5);
@@ -640,8 +651,8 @@ export default class Kart {
     if (k.boost > 0) { k.boost -= dt; k.speed = Math.max(k.speed, V.top * 1.2); }
     // drifting: tighter turns, a mini-turbo when released after a while
     const drifting = drift && Math.abs(steer) > 0.3 && k.speed > 14;
-    if (drifting) { k.st.drift += dt; if (!k.dSide) k.dSide = Math.sign(steer); k.drift += dt; }
-    else { if (k.drift > 0.9) { k.boost = Math.max(k.boost, k.drift > 1.8 ? 1.2 : 0.7); this.ctx.rumble(p, 0.4, 120); } k.drift = 0; k.dSide = 0; }
+    if (drifting) { k.st.drift += dt; if (!k.dSide) { k.dSide = Math.sign(steer); k.driftM = 0; } const was = driftLevel(k.drift); k.drift += dt; k.driftM += k.speed * dt; if (driftLevel(k.drift) > was && !p.bot) { this.ctx.rumble(p, 0.25, 60); this.ctx.sfx.spark(driftLevel(k.drift)); } }
+    else if (!flying) { const lv = driftLevel(k.drift); if (lv) { k.boost = Math.max(k.boost, DRIFT[lv - 1].boost); this.ctx.rumble(p, 0.4, 120); if (!p.bot) this.ctx.sfx.boost(); this.style(p, `Dérapage de ${Math.round(k.driftM)} m`, k.driftM * 3); } k.drift = 0; k.dSide = 0; }
     if (!sim) {
       const turn = (drifting ? 2.9 : 2.1) * V.agil * clamp(k.speed / 12, -1, 1);
       if (k.spin <= 0) {
@@ -657,7 +668,65 @@ export default class Kart {
     // items
     if (use && !k.itemHeld && k.item) this.useItem(p);
     k.itemHeld = use;
+    if (k.shield > 0) k.shield -= dt;
     this.move(p, dt);
+    this.fly(p, dt);
+    this.rescue(p, thr, dt);
+  }
+
+  /* ---------- extras: start, slipstream, jumps, rescue, style ---------- */
+  launch(p) {
+    const k = p.k; k.gone = true; if (this.trial) return; const r = p.bot ? (Math.random() < (this.diff ? this.diff.speed - 0.6 : 0.3) ? 'good' : '') : startResult(k.hold || 0);
+    if (r === 'good') { k.boost = p.bot ? 0.45 : 0.9; if (!p.bot) { this.ctx.toast('Départ canon', '', 1400); this.ctx.sfx.boost(); this.ctx.rumble(p, 0.5, 200); this.style(p, 'Départ canon', 150); } }
+    else if (r === 'early') { k.stall = 0.7; this.ctx.toast('Trop tôt', 'Les roues patinent : accélérez au dernier feu rouge.', 2200); this.ctx.rumble(p, 0.3, 300); }
+  }
+  // close behind another car the air is thinner: a little faster, then a boost to overtake
+  draft(p, dt) {
+    const k = p.k; let on = false; k.draft = k.draft || 0;
+    if (!this.trial && this.cars && k.speed > 15) { const c = Math.cos(k.hv ?? k.yaw), s = -Math.sin(k.hv ?? k.yaw); for (const o of this.cars) { const j = o.k; if (o === p || !j || j.x == null || j.ft != null) continue; const dx = j.x - k.x, dz = j.z - k.z, lon = dx * c + dz * s, lat = -dx * s + dz * c; if (lon > 3.6 && lon < 17 && Math.abs(lat) < 1.8 && j.speed > 12) { on = true; break; } } }
+    k.draft = on ? k.draft + dt : Math.max(0, k.draft - dt * 2.5);
+    if (k.draft > 1.7) { k.draft = 0; k.boost = Math.max(k.boost, 0.8); if (!p.bot) { this.ctx.sfx.boost(); this.ctx.rumble(p, 0.4, 120); this.style(p, 'Aspiration', 100); } }
+  }
+  // computer drivers push when they are behind the best player and ease off when far ahead
+  elastic(p, dt) {
+    const k = p.k; if (this.trial || !this.cars) return 1; let best = null; for (const o of this.cars) if (!o.bot && o.k && o.k.prog != null && (best == null || o.k.prog > best)) best = o.k.prog;
+    if (best == null) return 1; const w = band(this.ctx.diffId, ((best - k.prog) * this.len) / N); k.band = (k.band || 1) + (w - (k.band || 1)) * Math.min(1, dt * 0.8); return k.band;
+  }
+  fly(p, dt) {
+    const k = p.k; k.air = k.air || 0;
+    if (k.vy == null) { // on the ground, perhaps on a ramp
+      k.air = 0;
+      if (k.speed > 6) for (const r of this.ramps) { const d = (((k.s - r.s + N) % N) * this.len) / N; if (d > RAMP.len + 2 || Math.abs(k.lat - r.off) > RAMP.half) continue; k.air = Math.min(1, d / RAMP.len) * RAMP.high; if (d >= RAMP.len - 0.8) { k.vy = 2.6 + k.speed * 0.115; k.airT = 0; k.trick = 0; if (!p.bot) { this.ctx.sfx.jump(); this.ctx.rumble(p, 0.4, 90); } } break; }
+      return;
+    }
+    k.airT += dt; k.air += k.vy * dt; k.vy -= RAMP.g * dt; if (k.trick) k.trick = Math.min(1, k.trick + dt / 0.55);
+    if (k.air > 0) return;
+    k.air = 0; k.vy = null; const ok = k.trick >= 1, T = k.airT; k.squash = 1;
+    if (k.trick && !ok) k.speed *= 0.82; else if (ok) k.boost = Math.max(k.boost, 1.1);
+    if (!p.bot) { this.ctx.rumble(p, 0.6, 140); this.ctx.sfx.stomp(); if (ok) this.ctx.sfx.boost(); this.style(p, ok ? 'Saut avec figure' : 'Saut', T * 200 + (ok ? 250 : 0)); } k.trick = 0;
+  }
+  // stuck against something, or driving the wrong way: back on the road after a moment
+  rescue(p, thr, dt) {
+    const k = p.k, T = this.T[k.s], h = k.hv ?? k.yaw, along = Math.cos(h) * T.x - Math.sin(h) * T.z; if (k.ft != null) return;
+    k.wrong = along < -0.35 && k.speed > 5 ? (k.wrong || 0) + dt : 0; k.stuck = Math.abs(k.speed) < 2.2 && thr > 0.4 && !(k.spin > 0) && !(k.stall > 0) ? (k.stuck || 0) + dt : 0;
+    k.grind = p.bot && Math.abs(k.lat) > this.wall - 0.4 ? (k.grind || 0) + dt : 0; // a computer driver pinned against a barrier
+    if (k.stuck < 2 && k.wrong < 3.5 && k.grind < 1.4) return;
+    const P = this.P[k.s]; k.x = P.x; k.z = P.z; k.yaw = k.hv = Math.atan2(-T.z, T.x); k.speed = 9; k.vis = 0; k.lat = 0; k.stuck = k.wrong = k.grind = 0; k.drift = 0; k.dSide = 0; if (!p.bot) { this.ctx.toast('Remis en piste', '', 1200); this.ctx.sfx.pick(); }
+  }
+  style(p, label, pts) { const k = p.k; if (p.bot) return; pts = Math.round(pts / 10) * 10; if (pts <= 0) return; k.st.style = (k.st.style || 0) + pts; k.flash = { label, pts, until: this.ctx.time() + 1.7 }; }
+  // what deserves the middle of the screen right now: { label, big, sub, hot }
+  notice(p) {
+    const k = p.k, t = this.ctx.time(), n1 = (v) => v.toFixed(1).replace('.', ',');
+    if (t < 0) return { label: 'Départ', big: 'Prêt ?', sub: 'Accélérez au dernier feu rouge' };
+    if (k.ft != null) return null;
+    if (k.wrong > 0.7) return { label: 'Contresens', big: 'Faites demi-tour', sub: '', hot: true };
+    for (const h of this.hazards.values()) if (h.type === 'omby' && h.target === p.id) return { label: 'Attention', big: 'Un zébu vous charge', sub: 'Changez de côté, ou parez avec un lamba', hot: true };
+    if (k.flash && t < k.flash.until && !(k.drift > 0.4)) return { label: k.flash.label, big: `+${k.flash.pts} pts`, sub: k.boost > 0 ? `Turbo ${n1(k.boost)} s` : '', hot: true };
+    if (k.vy != null && k.airT > 0.05) return { label: 'Saut', big: k.trick >= 1 ? 'Figure réussie' : k.trick ? 'Figure…' : `${n1(k.air)} m`, sub: k.trick ? '' : 'Dérapage en l’air : figure', hot: true };
+    if (k.drift > 0.15) { const l = driftLevel(k.drift); return { label: 'Dérapage en cours', big: `${Math.round(k.driftM)} m`, sub: l ? `Mini-turbo ${l} sur 3, relâchez` : '', hot: true, level: l }; }
+    if (k.boost > 0) return { label: 'Turbo actif', big: `${n1(k.boost)} s`, sub: '', hot: true };
+    if (k.draft > 0.35) return { label: 'Aspiration', big: `${Math.min(100, Math.round((k.draft / 1.7) * 100))} %`, sub: 'Restez derrière', hot: true };
+    return null;
   }
 
   // Simulation: the tyres only hold so much. Braking and cornering share that grip, the car runs
@@ -777,48 +846,56 @@ export default class Kart {
     // item boxes
     for (const b of this.boxes) {
       if (b.back > 0) continue;
-      if (Math.hypot(b.mesh.position.x - k.x, b.mesh.position.z - k.z) < 1.9) { b.back = 3; b.mesh.visible = false; if (!k.item) { k.item = ITEMS[Math.floor(Math.random() * (p.bot ? 3 : ITEMS.length))]; if (!p.bot) { this.ctx.rumble(p, 0.3, 90); this.ctx.sfx.pick(); } } }
+      if (Math.hypot(b.mesh.position.x - k.x, b.mesh.position.z - k.z) < 1.9) { b.back = 3; b.mesh.visible = false; if (!k.item) { const R = this.ranking(this.cars || [p]); k.item = pickItem(R.indexOf(p) + 1, R.length); k.uses = ITEMS[k.item].uses || 1; if (!p.bot) { this.ctx.rumble(p, 0.3, 90); this.ctx.sfx.pick(); } } }
     }
     // hazards (banana peels, coconuts)
     for (const [id, h] of this.hazards) {
-      if (h.owner === p.id && h.age < 0.6) continue;
-      if (Math.hypot(h.x - k.x, h.z - k.z) < 1.8) { k.spin = 1.1; k.st.hits++; this.ctx.rumble(p, 1, 400); if (!p.bot && p.dev) this.ctx.sfx.hit(); this.ctx.emit({ k: 'rm', id }); this.dropHazard(id); }
+      if (h.owner === p.id && (h.age < 0.6 || h.type === 'omby')) continue;
+      if (k.air < 0.9 && Math.hypot(h.x - k.x, h.z - k.z) < (h.type === 'omby' ? 2.2 : 1.8)) {
+        if (k.shield > 0) { k.shield = 0; if (!p.bot) { this.ctx.sfx.block(); this.ctx.rumble(p, 0.5, 150); this.style(p, 'Coup paré', 100); } }
+        else { k.spin = h.type === 'omby' ? 1.3 : 1.1; k.st.hits++; this.ctx.rumble(p, 1, 400); if (!p.bot && p.dev) this.ctx.sfx.hit(); }
+        this.ctx.emit({ k: 'rm', id }); this.dropHazard(id);
+      }
     }
   }
 
   useItem(p) {
-    const k = p.k, it = k.item; k.item = null; k.st.items++;
-    if (it === 'turbo') { k.boost = 1.6; this.ctx.rumble(p, 0.5, 200); if (!p.bot) this.ctx.sfx.boost(); return; }
+    const k = p.k, it = k.item; k.uses = (k.uses || 1) - 1; if (k.uses <= 0) { k.item = null; k.st.items++; }
+    if (it === 'lamba') { k.shield = 9; if (!p.bot) this.ctx.sfx.pick(); return; }
+    if (it === 'turbo' || it === 'trio') { k.boost = Math.max(k.boost, it === 'trio' ? 1.1 : 1.6); this.ctx.rumble(p, 0.5, 200); if (!p.bot) this.ctx.sfx.boost(); return; }
     const id = p.id + ':' + (this.uid++);
     const fx = Math.cos(k.yaw), fz = -Math.sin(k.yaw);
     if (it === 'akondro') this.ctx.emit({ k: 'drop', id, owner: p.id, type: 'akondro', x: k.x - fx * 2.6, z: k.z - fz * 2.6 });
+    else if (it === 'omby') { const R = this.ranking(this.cars || [p]), a = R[R.indexOf(p) - 1]; this.ctx.emit({ k: 'drop', id, owner: p.id, type: 'omby', target: a ? a.id : null, x: k.x + fx * 3, z: k.z + fz * 3, s: k.s, lat: k.lat }); if (!p.bot) this.ctx.sfx.stomp(); }
     else this.ctx.emit({ k: 'drop', id, owner: p.id, type: 'voanio', x: k.x + fx * 3, z: k.z + fz * 3, s: k.s, lat: k.lat });
   }
 
   event(ev) {
     if (ev.k === 'drop') {
       if (this.hazards.has(ev.id)) return;
-      const mesh = ev.type === 'akondro'
+      const mesh = ev.type === 'omby' ? makeZebu() : ev.type === 'akondro'
         ? new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.2, 12, 24, Math.PI * 1.4), new THREE.MeshStandardMaterial({ color: 0xf2cf3a, roughness: 0.5 }))
         : new THREE.Mesh(new THREE.SphereGeometry(0.6, 28, 20), new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.8 }));
       if (ev.type === 'akondro') mesh.rotation.x = -Math.PI / 2;
       mesh.position.set(ev.x, 0.45 + this.groundAt(ev.x, ev.z), ev.z); mesh.castShadow = true; this.scene.add(mesh);
-      this.hazards.set(ev.id, { ...ev, mesh, age: 0, life: ev.type === 'akondro' ? 40 : 4 });
+      this.hazards.set(ev.id, { ...ev, mesh, age: 0, life: ev.type === 'akondro' ? 40 : ev.type === 'omby' ? 9 : 4 });
     } else if (ev.k === 'rm') this.dropHazard(ev.id);
   }
-  dropHazard(id) { const h = this.hazards.get(id); if (!h) return; this.scene.remove(h.mesh); h.mesh.geometry.dispose(); this.hazards.delete(id); }
+  dropHazard(id) { const h = this.hazards.get(id); if (!h) return; this.scene.remove(h.mesh); h.mesh.traverse((o) => o.geometry && o.geometry.dispose()); this.hazards.delete(id); }
 
-  pack(p) { const k = p.k; return [+k.x.toFixed(2), +k.z.toFixed(2), +k.yaw.toFixed(3), +k.speed.toFixed(1), k.s, k.lap, k.ft, k.spin > 0 ? 1 : 0, k.boost > 0 ? 1 : 0, k.drift > 0 ? k.dSide : 0]; }
-  remote(p, d) { const k = p.k; [k.tx, k.tz, k.tyaw, k.speed, k.s, k.lap, k.ft] = d; k.spinV = d[7]; k.boostV = d[8]; k.dSide = d[9]; k.prog = k.lap * N + k.s - N; if (k.ft != null && this.firstFinish == null) this.firstFinish = k.ft; if (k.tx0 == null) { k.x = k.tx; k.z = k.tz; k.yaw = k.tyaw; k.tx0 = 1; } }
+  pack(p) { const k = p.k; return [+k.x.toFixed(2), +k.z.toFixed(2), +k.yaw.toFixed(3), +k.speed.toFixed(1), k.s, k.lap, k.ft, k.spin > 0 ? 1 : 0, k.boost > 0 ? 1 : 0, k.drift > 0 ? k.dSide : 0, +(k.air || 0).toFixed(2), k.shield > 0 ? 1 : 0]; }
+  remote(p, d) { const k = p.k; [k.tx, k.tz, k.tyaw, k.speed, k.s, k.lap, k.ft] = d; k.spinV = d[7]; k.boostV = d[8]; k.dSide = d[9]; k.air = d[10] || 0; k.shield = d[11] || 0; k.prog = k.lap * N + k.s - N; if (k.ft != null && this.firstFinish == null) this.firstFinish = k.ft; if (k.tx0 == null) { k.x = k.tx; k.z = k.tz; k.yaw = k.tyaw; k.tx0 = 1; } }
 
   // tyre marks, smoke and dust, from what the tyres are doing
   effects(p, dt) {
     const k = p.k; if (k.hv == null || !p.local) return;
     const sp = Math.abs(k.speed), slip = Math.abs(wrap(k.yaw - k.hv)), off = this.offroad(p), y = (this.Y[k.s] || 0), c = Math.cos(k.yaw), s = -Math.sin(k.yaw), wb = k.V.wb * 0.5;
-    const skid = off ? 0 : clamp((slip - 0.1) * 3, 0, 1) * clamp(sp / 10, 0, 1) + (k.brk > 0.85 && sp > 9 ? 0.4 : 0) + (k.gas > 0.9 && sp < 7 && sp > 0.5 ? 0.45 : 0) + (k.spin > 0 ? 0.8 : 0); k.skid = Math.min(1, skid);
+    const skid = off || k.air > 0.1 ? 0 : clamp((slip - 0.1) * 3, 0, 1) * clamp(sp / 10, 0, 1) + (k.brk > 0.85 && sp > 9 ? 0.4 : 0) + (k.gas > 0.9 && sp < 7 && sp > 0.5 ? 0.45 : 0) + (k.spin > 0 ? 0.8 : 0); k.skid = Math.min(1, skid);
     for (const sd of [-1, 1]) { const x = k.x - c * wb - s * 0.72 * sd, z = k.z - s * wb + c * 0.72 * sd; this.fx.mark(p.id + sd, x, y + 0.035, z, Math.cos(k.hv), -Math.sin(k.hv), 0.13, off ? 0 : k.skid * (this.ultra ? 0.34 : 0.62));
       if (k.skid > 0.35 && Math.random() < dt * 34 * k.skid) this.fx.puff(x, y + 0.25, z, c * k.speed * 0.25, s * k.speed * 0.25, 0.9 + k.skid, 0xd6d8da, 1.1, 0.34);
-      if (off && sp > 7 && Math.random() < dt * 26) this.fx.puff(x, y + 0.2, z, c * k.speed * 0.2, s * k.speed * 0.2, 1 + sp * 0.03, this.T0.ground === 'asphalt' ? 0xb0aba2 : 0xa98a63, 1.2, 0.42); }
+      if (off && !(k.air > 0.1) && sp > 7 && Math.random() < dt * 26) this.fx.puff(x, y + 0.2, z, c * k.speed * 0.2, s * k.speed * 0.2, 1 + sp * 0.03, this.T0.ground === 'asphalt' ? 0xb0aba2 : 0xa98a63, 1.2, 0.42); }
+    const lv = driftLevel(k.drift); if (lv && Math.random() < dt * 46) { const sd = Math.random() < 0.5 ? -1 : 1; this.fx.puff(k.x - c * wb - s * 0.75 * sd, y + 0.18, k.z - s * wb + c * 0.75 * sd, -c * 2 - s * sd * 2, -s * 2 + c * sd * 2, 0.24, DRIFT[lv - 1].color, 0.35, 0.95, true); }
+    if (k.draft > 0.35 && Math.random() < dt * 18) this.fx.puff(k.x + c * 2 + (Math.random() - 0.5) * 3, y + 0.8 + Math.random(), k.z + s * 2 + (Math.random() - 0.5) * 3, -c * 16, -s * 16, 0.16, 0xffffff, 0.3, 0.5, true);
     if (k.boost > 0 && Math.random() < dt * 30) this.fx.puff(k.x - c * 1.9, y + 0.5, k.z - s * 1.9, -c * 3, -s * 3, 0.5, 0xffb45a, 0.4, 0.6);
   }
   frame(dt, t, players) {
@@ -830,12 +907,12 @@ export default class Kart {
       if (!p.local && k.tx != null) { const a = 1 - Math.exp(-dt * 12); k.x += (k.tx - k.x) * a; k.z += (k.tz - k.z) * a; let d = k.tyaw - k.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); k.yaw += d * a; k.wheel += k.speed * dt; }
       const m = p.mesh, u = m.userData;
       const ky = this.Y[k.s] || 0; m.rotation.order = 'YZX'; m.rotation.z += ((k.pitch || 0) - m.rotation.z) * Math.min(1, dt * 8);
-      m.position.set(k.x, ky, k.z); m.rotation.y = k.yaw + (k.dSide ? k.dSide * -0.1 : 0) + ((p.local ? k.spin > 0 : k.spinV) ? t * 10 : 0);
+      m.position.set(k.x, ky + (k.air || 0), k.z); if (k.guard) { k.guard.visible = k.shield > 0; k.guard.rotation.y = t; } m.rotation.y = k.yaw + (k.dSide ? k.dSide * -0.1 : 0) + ((p.local ? k.spin > 0 : k.spinV) ? t * 10 : 0) + (k.trick ? (1 - (1 - Math.min(1, k.trick)) ** 2) * Math.PI * 2 * (k.trickSide || 1) : 0); if (k.vy != null) m.rotation.z += (clamp(k.vy * 0.03, -0.2, 0.22) - m.rotation.z) * Math.min(1, dt * 6);
       // body roll and dive follow the forces on the car
       const roll = clamp((k.ay || 0) * 0.0028, -0.085, 0.085);
       u.body.rotation.x += (roll - u.body.rotation.x) * Math.min(1, dt * 8);
       u.body.rotation.z += (clamp((k.ax || 0) * 0.0009, -0.03, 0.02) - u.body.rotation.z) * Math.min(1, dt * 8);
-      u.body.position.y = Math.sin(t * 30) * 0.015 * Math.min(1, Math.abs(k.speed) / 20);
+      k.squash = Math.max(0, (k.squash || 0) - dt * 4); u.body.position.y = Math.sin(t * 30) * 0.015 * Math.min(1, Math.abs(k.speed) / 20) - Math.sin(k.squash * Math.PI) * 0.09;
       u.spin(k.wheel); u.steer((p.local ? k.vis : 0) * 0.45);
       u.flame.visible = !this.fx && (p.local ? k.boost > 0 : !!k.boostV); u.flame.scale.x = 0.8 + Math.random() * 0.5;
     }
@@ -852,6 +929,12 @@ export default class Kart {
         h.s = (h.s + Math.round(70 * dt / (this.len / N))) % N;
         const P = this.P[h.s], n = this.Nn[h.s]; h.x = P.x + n.x * h.lat; h.z = P.z + n.z * h.lat; h.mesh.position.set(h.x, 0.6 + this.Y[h.s], h.z); h.mesh.rotation.z -= dt * 10;
       }
+      if (h.type === 'omby') { // runs along the road towards the driver it was sent after
+        const o = players.find((q) => q.id === h.target), j = o && o.k; h.run = (h.run ?? h.s) + (Math.max(41, j ? j.speed + 7 : 0) * dt) / (this.len / N); h.s = Math.floor(h.run) % N; h.lat += clamp((j ? clamp(j.lat, -HALF, HALF) : 0) - h.lat, -dt * 3.2, dt * 3.2);
+        const f = h.run % 1, P = this.P[h.s], Q = this.P[(h.s + 1) % N], n = this.Nn[h.s], T = this.T[h.s]; h.x = P.x + (Q.x - P.x) * f + n.x * h.lat; h.z = P.z + (Q.z - P.z) * f + n.z * h.lat; h.mesh.position.set(h.x, this.Y[h.s] + Math.abs(Math.sin(t * 11)) * 0.16, h.z); h.mesh.rotation.y = Math.atan2(-T.z, T.x); h.mesh.userData.run(t);
+        if (Math.random() < dt * 20) this.fx.puff(h.x, this.Y[h.s] + 0.2, h.z, 0, 0, 0.8, 0xc9a77c, 0.7, 0.4);
+        for (const [id2, q] of this.hazards) if (q.type === 'akondro' && Math.hypot(q.x - h.x, q.z - h.z) < 2) { this.dropHazard(id2); h.life = 0; }
+      }
       if (h.age > h.life) this.dropHazard(id);
     }
   }
@@ -861,7 +944,7 @@ export default class Kart {
     const k = p.k, dir = k.hv != null ? k.yaw - wrap(k.yaw - k.hv) * 0.55 : k.yaw, sp = Math.max(0, k.speed), g = cam.userData;
     if (g.yaw == null || Math.hypot(cam.position.x - k.x, cam.position.z - k.z) > 30) { g.yaw = dir; g.d = 6.4; g.y = this.Y[k.s] || 0; }
     g.yaw += wrap(dir - g.yaw) * (1 - Math.exp(-dt * 7)); g.d += (6.1 + sp * 0.028 + clamp((k.ax || 0) * 0.03, -0.7, 0.8) - g.d) * (1 - Math.exp(-dt * 4));
-    const ky = this.Y[k.s] || 0, fx = Math.cos(g.yaw), fz = -Math.sin(g.yaw), t = performance.now() / 1000, off = this.offroad(p) && k.ft == null; g.y += (ky - g.y) * (1 - Math.exp(-dt * 9));
+    const ky = (this.Y[k.s] || 0) + (k.air || 0) * 0.7, fx = Math.cos(g.yaw), fz = -Math.sin(g.yaw), t = performance.now() / 1000, off = this.offroad(p) && k.ft == null; g.y += (ky - g.y) * (1 - Math.exp(-dt * 9));
     const sh = (off ? 0.05 : 0.007) * Math.min(1, sp / 25) + (k.bump > 0 ? 0.08 : 0), jx = Math.sin(t * 47) * sh, jy = Math.sin(t * 61 + 1) * sh;
     cam.position.set(k.x - fx * g.d - fz * jx, g.y + 2.35 + jy, k.z - fz * g.d + fx * jx);
     cam.lookAt(k.x + fx * 6, ky + 1.05 + jy * 0.5, k.z + fz * 6);
@@ -885,12 +968,12 @@ export default class Kart {
     const kmh = Math.round(Math.max(0, k.speed) * 3.6), frac = k.V.gears > 1 ? k.rpm : Math.min(1, Math.max(0, k.speed) / 50);
     const gear = k.speed < -0.5 ? 'R' : k.V.gears > 1 ? String(k.gear) : '';
     const arc = 2 * Math.PI * 52 * 0.75;
-    const goal = this.ctx.goals && this.ctx.goals.find((g) => t <= g[1]);
+    const goal = this.ctx.goals && this.ctx.goals.find((g) => t <= g[1]), no = this.notice(p);
     return `<div class="tower">${this.trial ? '' : `<div class="pos">${rank}<sup>${rank === 1 ? 'er' : 'e'}</sup></div>`}<div class="info"><b>Tour ${lap} sur ${this.laps}</b><span>${this.trial ? (goal ? `${goal[0]} : ${fmt(goal[1])}` : 'Contre-la-montre') : `${players.length} pilotes`}</span></div></div>` +
       `<div class="clock">${fmt(k.ft ?? t)}${left != null ? `<small>Fin de course dans ${left} s</small>` : ''}</div>` +
       `<div class="dial"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="rgba(20,33,61,.84)"/><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="8" stroke-dasharray="${arc} 999" transform="rotate(135 60 60)" stroke-linecap="round"/><circle cx="60" cy="60" r="52" fill="none" stroke="${k.boost > 0 || (k.V.gears > 1 && k.rpm > 0.9) ? '#e0483a' : '#ffc93c'}" stroke-width="8" stroke-dasharray="${arc * frac} 999" transform="rotate(135 60 60)" stroke-linecap="round"/></svg><b>${kmh}<small>km/h</small></b>${gear ? `<em class="gear">${gear}</em>` : ''}</div>` +
-      (this.trial ? '' : `<div class="itemslot ${k.item ? 'full' : ''}"><div class="ic"><svg><use href="#${k.item ? ITEM_ICON[k.item] : 'i-box'}"/></svg></div><span>${k.item ? `<b>${ITEM_LABEL[k.item]}</b><br>X ou E pour l’utiliser` : 'Passez dans une boîte pour gagner un objet'}</span></div>`) +
-      (k.drift > 0.9 ? `<div class="turbo">Mini-turbo prêt</div>` : '') +
+      (this.trial ? '' : `<div class="itemslot ${k.item ? 'full' : ''}"><div class="ic"><svg><use href="#${k.item ? ITEMS[k.item].icon : 'i-box'}"/></svg></div><span>${k.item ? `<b>${ITEMS[k.item].hint}${k.uses > 1 ? `, encore ${k.uses}` : ''}</b><br>X ou E pour l’utiliser` : 'Passez dans une boîte pour gagner un objet'}</span></div>`) +
+      (no ? `<div class="turbo">${no.label} : ${no.big}${no.sub ? `<small>${no.sub}</small>` : ''}</div>` : '') +
       `<div class="minimap"><svg viewBox="0 0 100 100"><path d="${this.mapPath}" class="mm-road"/>` +
       players.filter((q) => q.k).map((q) => { const [x, y] = this.map(q.k.x, q.k.z); return `<circle cx="${x}" cy="${y}" r="${q === p ? 4.2 : 3}" fill="#${q.color.toString(16).padStart(6, '0')}" stroke="#fff" stroke-width="${q === p ? 1.6 : 0.8}"/>`; }).join('') + `</svg></div>`;
   }
