@@ -590,10 +590,12 @@ export default class Kart {
     m.visible = t < g.t + 0.5; m.userData.spin(t * 20);
   }
 
+  machine(p) { const veh = vehicleId(p.veh); return { veh, V: VEHICLES[veh], mesh: makeVehicle(veh, p.color, { face: p.face, tone: p.tone ?? undefined, sex: p.sex, skin: p.skin, car: p.car, carTone: p.carTone }) }; }
+  // sizes that change with the kind of machine: contact box, half track, distance of the camera
+  size = [3.1, 1.65]; half = 0.72; near = 6.1;
   spawn(p, i) {
     const s = (N - 8 - Math.floor(i / 2) * 9) % N, off = (i % 2 ? -1 : 1) * 3.4, P = this.P[s], n = this.Nn[s];
-    const veh = vehicleId(p.veh), V = VEHICLES[veh];
-    const mesh = makeVehicle(veh, p.color, { face: p.face, tone: p.tone ?? undefined, sex: p.sex, skin: p.skin, car: p.car, carTone: p.carTone }); this.scene.add(mesh);
+    const { veh, V, mesh } = this.machine(p); this.scene.add(mesh);
     enableShadows(mesh);
     const tag = makeTag(p.name, p.color); tag.position.y = 2.6; mesh.add(tag);
     p.k = { pt: 0, pb: 0, gas: 0, brk: 0, bump: 0, st: { drift: 0, pads: 0, items: 0, walls: 0, hits: 0, dist: 0 }, maxLap: 0, splits: [], bestLap: null, V, veh, hv: null, vis: 0, gear: 1, rpm: 0, shift: 0, ax: 0, ay: 0, y: this.Y[s], pitch: 0, x: P.x + n.x * off, z: P.z + n.z * off, yaw: Math.atan2(-this.T[s].z, this.T[s].x), speed: 0, s, lap: 0, ft: null, spin: 0, boost: 0, drift: 0, dSide: 0, item: null, itemHeld: false, prog: s - N, wheel: 0, botMax: V.top * (this.diff ? this.diff.speed - 0.05 + this.r() * 0.08 : 0.91 + this.r() * 0.13), botLane: (this.r() - 0.5) * 6, botItemT: 2 + this.r() * 4 };
@@ -791,7 +793,7 @@ export default class Kart {
     for (const o of this.cars) {
       const j = o.k; if (o === p || !j || j.x == null) continue;
       const dx = j.x - k.x, dz = j.z - k.z; if (dx * dx + dz * dz > 14) continue;
-      const lon = dx * c + dz * s, lat = -dx * s + dz * c, pl = 3.1 - Math.abs(lon), pw = 1.65 - Math.abs(lat); if (pl <= 0 || pw <= 0) continue;
+      const lon = dx * c + dz * s, lat = -dx * s + dz * c, pl = this.size[0] - Math.abs(lon), pw = this.size[1] - Math.abs(lat); if (pl <= 0 || pw <= 0) continue;
       const half = o.local ? 0.5 : 1, hard = Math.abs(k.speed - j.speed);
       if (pw < pl) { const q = Math.sign(lat || 1) * pw * half; k.x += s * q; k.z -= c * q; if (o.local) { j.x -= s * q; j.z += c * q; } k.speed *= 0.997; }
       else { const q = Math.sign(lon || 1) * pl * half; k.x -= c * q; k.z -= s * q; if (o.local) { j.x += c * q; j.z += s * q; } const rear = lon > 0 ? k : j, front = lon > 0 ? j : k; if (rear.speed > front.speed) { const d = (rear.speed - front.speed) * 0.55; rear.speed -= d; if (o.local || front === k) front.speed += d * 0.8; } }
@@ -891,7 +893,7 @@ export default class Kart {
     const k = p.k; if (k.hv == null || !p.local) return;
     const sp = Math.abs(k.speed), slip = Math.abs(wrap(k.yaw - k.hv)), off = this.offroad(p), y = (this.Y[k.s] || 0), c = Math.cos(k.yaw), s = -Math.sin(k.yaw), wb = k.V.wb * 0.5;
     const skid = off || k.air > 0.1 ? 0 : clamp((slip - 0.1) * 3, 0, 1) * clamp(sp / 10, 0, 1) + (k.brk > 0.85 && sp > 9 ? 0.4 : 0) + (k.gas > 0.9 && sp < 7 && sp > 0.5 ? 0.45 : 0) + (k.spin > 0 ? 0.8 : 0); k.skid = Math.min(1, skid);
-    for (const sd of [-1, 1]) { const x = k.x - c * wb - s * 0.72 * sd, z = k.z - s * wb + c * 0.72 * sd; this.fx.mark(p.id + sd, x, y + 0.035, z, Math.cos(k.hv), -Math.sin(k.hv), 0.13, off ? 0 : k.skid * (this.ultra ? 0.34 : 0.62));
+    for (const sd of [-1, 1]) { const x = k.x - c * wb - s * this.half * sd, z = k.z - s * wb + c * this.half * sd; this.fx.mark(p.id + sd, x, y + 0.035, z, Math.cos(k.hv), -Math.sin(k.hv), 0.13, off ? 0 : k.skid * (this.ultra ? 0.34 : 0.62));
       if (k.skid > 0.35 && Math.random() < dt * 34 * k.skid) this.fx.puff(x, y + 0.25, z, c * k.speed * 0.25, s * k.speed * 0.25, 0.9 + k.skid, 0xd6d8da, 1.1, 0.34);
       if (off && !(k.air > 0.1) && sp > 7 && Math.random() < dt * 26) this.fx.puff(x, y + 0.2, z, c * k.speed * 0.2, s * k.speed * 0.2, 1 + sp * 0.03, this.T0.ground === 'asphalt' ? 0xb0aba2 : 0xa98a63, 1.2, 0.42); }
     const lv = driftLevel(k.drift); if (lv && Math.random() < dt * 46) { const sd = Math.random() < 0.5 ? -1 : 1; this.fx.puff(k.x - c * wb - s * 0.75 * sd, y + 0.18, k.z - s * wb + c * 0.75 * sd, -c * 2 - s * sd * 2, -s * 2 + c * sd * 2, 0.24, DRIFT[lv - 1].color, 0.35, 0.95, true); }
@@ -907,7 +909,7 @@ export default class Kart {
       if (!p.local && k.tx != null) { const a = 1 - Math.exp(-dt * 12); k.x += (k.tx - k.x) * a; k.z += (k.tz - k.z) * a; let d = k.tyaw - k.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); k.yaw += d * a; k.wheel += k.speed * dt; }
       const m = p.mesh, u = m.userData;
       const ky = this.Y[k.s] || 0; m.rotation.order = 'YZX'; m.rotation.z += ((k.pitch || 0) - m.rotation.z) * Math.min(1, dt * 8);
-      m.position.set(k.x, ky + (k.air || 0), k.z); if (k.guard) { k.guard.visible = k.shield > 0; k.guard.rotation.y = t; } m.rotation.y = k.yaw + (k.dSide ? k.dSide * -0.1 : 0) + ((p.local ? k.spin > 0 : k.spinV) ? t * 10 : 0) + (k.trick ? (1 - (1 - Math.min(1, k.trick)) ** 2) * Math.PI * 2 * (k.trickSide || 1) : 0); if (k.vy != null) m.rotation.z += (clamp(k.vy * 0.03, -0.2, 0.22) - m.rotation.z) * Math.min(1, dt * 6);
+      m.position.set(k.x, ky + (k.air || 0), k.z); if (k.guard) { k.guard.visible = k.shield > 0; k.guard.rotation.y = t; } m.rotation.y = k.yaw + (k.dSide ? k.dSide * -0.1 : 0) + ((p.local ? k.spin > 0 : k.spinV) ? t * 10 : 0) + (k.trick && !this.flips ? (1 - (1 - Math.min(1, k.trick)) ** 2) * Math.PI * 2 * (k.trickSide || 1) : 0); if (k.vy != null) m.rotation.z += (clamp(k.vy * 0.03, -0.2, 0.22) - m.rotation.z) * Math.min(1, dt * 6);
       // body roll and dive follow the forces on the car
       const roll = clamp((k.ay || 0) * 0.0028, -0.085, 0.085);
       u.body.rotation.x += (roll - u.body.rotation.x) * Math.min(1, dt * 8);
@@ -943,7 +945,7 @@ export default class Kart {
     // low and close behind, looking where the car is going; it stretches back with speed and shakes on rough ground
     const k = p.k, dir = k.hv != null ? k.yaw - wrap(k.yaw - k.hv) * 0.55 : k.yaw, sp = Math.max(0, k.speed), g = cam.userData;
     if (g.yaw == null || Math.hypot(cam.position.x - k.x, cam.position.z - k.z) > 30) { g.yaw = dir; g.d = 6.4; g.y = this.Y[k.s] || 0; }
-    g.yaw += wrap(dir - g.yaw) * (1 - Math.exp(-dt * 7)); g.d += (6.1 + sp * 0.028 + clamp((k.ax || 0) * 0.03, -0.7, 0.8) - g.d) * (1 - Math.exp(-dt * 4));
+    g.yaw += wrap(dir - g.yaw) * (1 - Math.exp(-dt * 7)); g.d += (this.near + sp * 0.028 + clamp((k.ax || 0) * 0.03, -0.7, 0.8) - g.d) * (1 - Math.exp(-dt * 4));
     const ky = (this.Y[k.s] || 0) + (k.air || 0) * 0.7, fx = Math.cos(g.yaw), fz = -Math.sin(g.yaw), t = performance.now() / 1000, off = this.offroad(p) && k.ft == null; g.y += (ky - g.y) * (1 - Math.exp(-dt * 9));
     const sh = (off ? 0.05 : 0.007) * Math.min(1, sp / 25) + (k.bump > 0 ? 0.08 : 0), jx = Math.sin(t * 47) * sh, jy = Math.sin(t * 61 + 1) * sh;
     cam.position.set(k.x - fx * g.d - fz * jx, g.y + 2.35 + jy, k.z - fz * g.d + fx * jx);
@@ -972,8 +974,8 @@ export default class Kart {
     return `<div class="tower">${this.trial ? '' : `<div class="pos">${rank}<sup>${rank === 1 ? 'er' : 'e'}</sup></div>`}<div class="info"><b>Tour ${lap} sur ${this.laps}</b><span>${this.trial ? (goal ? `${goal[0]} : ${fmt(goal[1])}` : 'Contre-la-montre') : `${players.length} pilotes`}</span></div></div>` +
       `<div class="clock">${fmt(k.ft ?? t)}${left != null ? `<small>Fin de course dans ${left} s</small>` : ''}</div>` +
       `<div class="dial"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="rgba(20,33,61,.84)"/><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="8" stroke-dasharray="${arc} 999" transform="rotate(135 60 60)" stroke-linecap="round"/><circle cx="60" cy="60" r="52" fill="none" stroke="${k.boost > 0 || (k.V.gears > 1 && k.rpm > 0.9) ? '#e0483a' : '#ffc93c'}" stroke-width="8" stroke-dasharray="${arc * frac} 999" transform="rotate(135 60 60)" stroke-linecap="round"/></svg><b>${kmh}<small>km/h</small></b>${gear ? `<em class="gear">${gear}</em>` : ''}</div>` +
-      (this.trial ? '' : `<div class="itemslot ${k.item ? 'full' : ''}"><div class="ic"><svg><use href="#${k.item ? ITEMS[k.item].icon : 'i-box'}"/></svg></div><span>${k.item ? `<b>${ITEMS[k.item].hint}${k.uses > 1 ? `, encore ${k.uses}` : ''}</b><br>X ou E pour l’utiliser` : 'Passez dans une boîte pour gagner un objet'}</span></div>`) +
-      (no ? `<div class="turbo">${no.label} : ${no.big}${no.sub ? `<small>${no.sub}</small>` : ''}</div>` : '') +
+      (this.trial || this.flips ? '' : `<div class="itemslot ${k.item ? 'full' : ''}"><div class="ic"><svg><use href="#${k.item ? ITEMS[k.item].icon : 'i-box'}"/></svg></div><span>${k.item ? `<b>${ITEMS[k.item].hint}${k.uses > 1 ? `, encore ${k.uses}` : ''}</b><br>X ou E pour l’utiliser` : 'Passez dans une boîte pour gagner un objet'}</span></div>`) +
+      (this.gauge ? this.gauge(p) : '') + (no ? `<div class="turbo">${no.label} : ${no.big}${no.sub ? `<small>${no.sub}</small>` : ''}</div>` : '') +
       `<div class="minimap"><svg viewBox="0 0 100 100"><path d="${this.mapPath}" class="mm-road"/>` +
       players.filter((q) => q.k).map((q) => { const [x, y] = this.map(q.k.x, q.k.z); return `<circle cx="${x}" cy="${y}" r="${q === p ? 4.2 : 3}" fill="#${q.color.toString(16).padStart(6, '0')}" stroke="#fff" stroke-width="${q === p ? 1.6 : 0.8}"/>`; }).join('') + `</svg></div>`;
   }

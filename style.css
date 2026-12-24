@@ -300,3 +300,5 @@ body.shared #touch .tpause{left:auto;right:14px;margin:0;top:74px}
 @media (max-width:640px){.tcall{top:96px}}
 body.playing[data-mode=tennis] .view .goal{top:16px;bottom:auto}
 @media (max-width:640px){body.playing[data-mode=tennis] .view .goal{top:96px}}
+.wgauge{position:absolute;right:14px;bottom:150px;display:flex;align-items:center;gap:10px;padding:8px 14px 8px 8px;border-radius:14px;background:var(--ink-glass)}.wgauge svg{width:92px;height:92px}.wgauge>div{display:grid;gap:3px;min-width:84px}.wgauge small{font-size:12px;opacity:.8}.wgauge b{font-size:24px;line-height:1}.wgauge.hot{box-shadow:0 0 0 3px #e0483a}.wbar{height:9px;border-radius:5px;background:rgba(255,255,255,.2);overflow:hidden}.wbar i{display:block;height:100%;background:#ffc93c}.wbar.full i{background:#58d08f}
+.split .wgauge,.multi .wgauge{zoom:.8}@media (max-height:480px){.wgauge{right:auto;left:29%;bottom:14px;zoom:.72}}@media (max-width:640px){.wgauge{right:auto;left:14px;bottom:270px;zoom:.72}}

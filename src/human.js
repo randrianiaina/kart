@@ -146,6 +146,8 @@ export class Human {
     _q.setFromUnitVectors(_b, _c); if (w < 1) _q.slerp(_p.identity(), 1 - w);
     b.parent.getWorldQuaternion(_p); b.quaternion.premultiply(_p).premultiply(_q).premultiply(_p.invert());
   }
+  // tilts the head: forward when positive, in radians
+  nod(a) { this.root.getWorldQuaternion(_r); const ax = V().set(1, 0, 0).applyQuaternion(_r), turn = Q().setFromAxisAngle(ax, a / 2); for (const n of ['neck_01', 'Head']) { const b = this.bones[n]; this.keep(b); b.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(_p); b.quaternion.premultiply(_p).premultiply(turn).premultiply(_p.invert()); } }
   // leans the trunk: forward and sideways, in radians
   lean(forward, side = 0) {
     this.root.getWorldQuaternion(_r); const ax = V().set(1, 0, 0).applyQuaternion(_r), az = V().set(0, 0, 1).applyQuaternion(_r), turn = Q().setFromAxisAngle(ax, forward / 3).multiply(Q().setFromAxisAngle(az, side / 3));
