@@ -3,12 +3,13 @@ import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeKart, 
 
 const LAPS = 3, N = 900, HALF = 8, WALL = 15;
 const ITEMS = ['turbo', 'akondro', 'voanio'];
-const ITEM_LABEL = { turbo: '⚡ Turbo', akondro: '🍌 Akondro (peau de banane)', voanio: '🥥 Voanio (noix de coco)' };
+const ITEM_LABEL = { turbo: 'Turbo', akondro: 'Akondro, à laisser derrière vous', voanio: 'Voanio, à lancer devant vous' };
+const ITEM_ICON = { turbo: 'i-bolt', akondro: 'i-banana', voanio: 'i-coco' };
 const fmt = (s) => (s == null ? '—' : `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`);
 
 export default class Kart {
   static title = 'Course de karts'; static icon = '🏎';
-  static goal = '3 tours · A ou ↑ pour accélérer · B pour déraper · X pour les objets';
+  static goal = 'Trois tours. A ou ↑ accélère, B dérape, X lance l’objet.';
 
   constructor(ctx) {
     this.ctx = ctx; this.r = rng(ctx.seed);
@@ -82,7 +83,7 @@ export default class Kart {
     });
     // item boxes: 3 rows of 4
     this.boxes = [];
-    const boxMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: qTex(), emissive: COLORS.cyan, emissiveIntensity: 0.25, transparent: true, opacity: 0.9, metalness: 0.2, roughness: 0.2 });
+    const boxMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: qTex(), emissive: COLORS.sky, emissiveIntensity: 0.25, transparent: true, opacity: 0.9, metalness: 0.2, roughness: 0.2 });
     for (const f of [0.3, 0.62, 0.9]) {
       const s = Math.floor(N * f);
       for (const off of [-5.2, -1.8, 1.8, 5.2]) {
@@ -214,25 +215,25 @@ export default class Kart {
     if (prevS > N * 0.8 && k.s < N * 0.2) k.lap++;
     else if (prevS < N * 0.2 && k.s > N * 0.8) k.lap--;
     k.prog = k.lap * N + k.s - N;
-    if (k.ft == null && k.lap > LAPS) { k.ft = this.ctx.time(); if (this.firstFinish == null) this.firstFinish = k.ft; this.ctx.rumble(p, 0.8, 300); if (!p.bot) this.ctx.toast('ARRIVÉE !', `${p.name} · ${fmt(k.ft)}`, 3000); }
+    if (k.ft == null && k.lap > LAPS) { k.ft = this.ctx.time(); if (this.firstFinish == null) this.firstFinish = k.ft; this.ctx.rumble(p, 0.8, 300); if (!p.bot) { this.ctx.toast('Arrivée', `${p.name} en ${fmt(k.ft)}`, 3000); this.ctx.sfx.finish(); } }
     if (k.ft != null) return;
     // boost pads
-    for (const pd of this.pads) { const d = (k.s - pd.s + N) % N; if (d < 6 && Math.abs(k.lat - pd.off) < 2.8) { if (k.boost < 0.8) this.ctx.rumble(p, 0.3, 80); k.boost = Math.max(k.boost, 1.1); } }
+    for (const pd of this.pads) { const d = (k.s - pd.s + N) % N; if (d < 6 && Math.abs(k.lat - pd.off) < 2.8) { if (k.boost < 0.8) { this.ctx.rumble(p, 0.3, 80); if (!p.bot && p.dev) this.ctx.sfx.boost(); } k.boost = Math.max(k.boost, 1.1); } }
     // item boxes
     for (const b of this.boxes) {
       if (b.back > 0) continue;
-      if (Math.hypot(b.mesh.position.x - k.x, b.mesh.position.z - k.z) < 1.9) { b.back = 3; b.mesh.visible = false; if (!k.item) { k.item = ITEMS[Math.floor(Math.random() * (p.bot ? 3 : ITEMS.length))]; if (!p.bot) this.ctx.rumble(p, 0.3, 90); } }
+      if (Math.hypot(b.mesh.position.x - k.x, b.mesh.position.z - k.z) < 1.9) { b.back = 3; b.mesh.visible = false; if (!k.item) { k.item = ITEMS[Math.floor(Math.random() * (p.bot ? 3 : ITEMS.length))]; if (!p.bot) { this.ctx.rumble(p, 0.3, 90); this.ctx.sfx.pick(); } } }
     }
     // hazards (banana peels, coconuts)
     for (const [id, h] of this.hazards) {
       if (h.owner === p.id && h.age < 0.6) continue;
-      if (Math.hypot(h.x - k.x, h.z - k.z) < 1.8) { k.spin = 1.1; this.ctx.rumble(p, 1, 400); this.ctx.emit({ k: 'rm', id }); this.dropHazard(id); }
+      if (Math.hypot(h.x - k.x, h.z - k.z) < 1.8) { k.spin = 1.1; this.ctx.rumble(p, 1, 400); if (!p.bot && p.dev) this.ctx.sfx.hit(); this.ctx.emit({ k: 'rm', id }); this.dropHazard(id); }
     }
   }
 
   useItem(p) {
     const k = p.k, it = k.item; k.item = null;
-    if (it === 'turbo') { k.boost = 1.6; this.ctx.rumble(p, 0.5, 200); return; }
+    if (it === 'turbo') { k.boost = 1.6; this.ctx.rumble(p, 0.5, 200); if (!p.bot) this.ctx.sfx.boost(); return; }
     const id = p.id + ':' + (this.uid++);
     const fx = Math.cos(k.yaw), fz = -Math.sin(k.yaw);
     if (it === 'akondro') this.ctx.emit({ k: 'drop', id, owner: p.id, type: 'akondro', x: k.x - fx * 2.6, z: k.z - fz * 2.6 });
@@ -298,10 +299,14 @@ export default class Kart {
   hud(p, players) {
     const k = p.k, rank = this.ranking(players).indexOf(p) + 1, t = Math.max(0, this.ctx.time());
     const lap = Math.max(1, Math.min(LAPS, k.lap));
-    const tail = this.firstFinish != null && k.ft == null ? `<span class="pill">Fin dans <b>${Math.max(0, Math.ceil(this.firstFinish + 25 - t))} s</b></span>` : '';
-    return `<div class="bar"><span class="pill">TOUR <b>${lap}/${LAPS}</b></span><span class="pill">⏱ <b>${fmt(k.ft ?? t)}</b></span>${tail}</div>` +
-      `<div class="big">${rank}<small style="font-size:.5em">${rank === 1 ? 'er' : 'e'}</small>/${players.length}</div>` +
-      `<div class="item">${k.item ? ITEM_LABEL[k.item] + ' · X / E pour l’utiliser' : 'Pas d’objet · passez dans une boîte ?'}${k.drift > 0.9 ? ' · <b style="color:#ffa53d">MINI-TURBO</b>' : ''}</div>`;
+    const left = this.firstFinish != null && k.ft == null ? Math.max(0, Math.ceil(this.firstFinish + 25 - t)) : null;
+    const kmh = Math.round(Math.max(0, k.speed) * 3.2), frac = Math.min(1, Math.max(0, k.speed) / 50);
+    const arc = 2 * Math.PI * 52 * 0.75;
+    return `<div class="tower"><div class="pos">${rank}<sup>${rank === 1 ? 'er' : 'e'}</sup></div><div class="info"><b>Tour ${lap} sur ${LAPS}</b><span>${players.length} pilotes</span></div></div>` +
+      `<div class="clock">${fmt(k.ft ?? t)}${left != null ? `<small>Fin de course dans ${left} s</small>` : ''}</div>` +
+      `<div class="dial"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="rgba(20,33,61,.84)"/><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="8" stroke-dasharray="${arc} 999" transform="rotate(135 60 60)" stroke-linecap="round"/><circle cx="60" cy="60" r="52" fill="none" stroke="${k.boost > 0 ? '#e0483a' : '#ffc93c'}" stroke-width="8" stroke-dasharray="${arc * frac} 999" transform="rotate(135 60 60)" stroke-linecap="round"/></svg><b>${kmh}<small>km/h</small></b></div>` +
+      `<div class="itemslot ${k.item ? 'full' : ''}"><div class="ic"><svg><use href="#${k.item ? ITEM_ICON[k.item] : 'i-box'}"/></svg></div><span>${k.item ? `<b>${ITEM_LABEL[k.item]}</b><br>X ou E pour l’utiliser` : 'Passez dans une boîte pour gagner un objet'}</span></div>` +
+      (k.drift > 0.9 ? `<div class="turbo">Mini-turbo prêt</div>` : '');
   }
 
   results(players) {
@@ -309,7 +314,7 @@ export default class Kart {
     const t = this.ctx.time();
     const allDone = humans.every((p) => p.k && p.k.ft != null);
     if (!allDone && !(this.firstFinish != null && t > this.firstFinish + 25)) return null;
-    return { title: 'Classement de la course', rows: this.ranking(players).map((p) => ({ name: p.name + (p.bot ? ' (ordi)' : ''), color: p.color, value: p.k.ft != null ? fmt(p.k.ft) : 'Tour ' + Math.max(1, Math.min(LAPS, p.k.lap)) })) };
+    return { title: 'Classement', rows: this.ranking(players).map((p) => ({ name: p.name + (p.bot ? ' (ordi)' : ''), color: p.color, value: p.k.ft != null ? fmt(p.k.ft) : 'Tour ' + Math.max(1, Math.min(LAPS, p.k.lap)) })) };
   }
 }
 
@@ -321,6 +326,6 @@ function chevrons() {
 }
 function qTex() {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-  g.fillStyle = '#4fd8e8'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#c9ef62'; g.fillRect(8, 8, 112, 112); g.fillStyle = '#0a0c0b'; g.font = 'bold 76px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 66, 70);
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#ffc93c'; g.beginPath(); g.roundRect(8, 8, 112, 112, 22); g.fill(); g.fillStyle = '#14213d'; g.font = '800 84px "Bricolage Grotesque Variable", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 66, 70);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }

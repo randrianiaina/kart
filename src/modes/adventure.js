@@ -17,7 +17,7 @@ const TIME_LIMIT = 15 * 60;
 
 export default class Adventure {
   static title = 'Aventure en coopération'; static icon = '🗺';
-  static goal = 'Trouvez ensemble les 12 fragments puis entrez dans le temple · A pour sauter · J/L ou stick droit : caméra';
+  static goal = 'Trouvez ensemble les 12 fragments, puis entrez dans le temple. Stick droit ou J et L pour tourner la caméra.';
 
   constructor(ctx) {
     this.ctx = ctx; this.r = rng(ctx.seed);
@@ -71,7 +71,7 @@ export default class Adventure {
     for (const sx of [-9, -5, 5, 9]) { const c2 = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 9, 24), stone); c2.position.set(TEMPLE.x + sx, ty + 5, TEMPLE.z + 2); sc.add(c2); this.solids.push({ x0: TEMPLE.x + sx - 0.8, x1: TEMPLE.x + sx + 0.8, y0: ty, y1: ty + 9.6, z0: TEMPLE.z + 1.2, z1: TEMPLE.z + 2.8 }); }
     solid(TEMPLE.x, TEMPLE.z - 6, 16, 8, 9, stone, ty + 0.6);
     const roof = new THREE.Mesh(new THREE.ConeGeometry(13, 4, 4), new THREE.MeshStandardMaterial({ color: 0x7a3a2c, roughness: 0.8, flatShading: true })); roof.rotation.y = Math.PI / 4; roof.scale.set(1, 1, 0.75); roof.position.set(TEMPLE.x, ty + 11.6, TEMPLE.z - 2); sc.add(roof);
-    this.door = new THREE.Mesh(new RoundedBoxGeometry(4, 6, 0.6, 2, 0.1), new THREE.MeshStandardMaterial({ color: 0x3a2a20, emissive: COLORS.cyan, emissiveIntensity: 0.2, roughness: 0.6 }));
+    this.door = new THREE.Mesh(new RoundedBoxGeometry(4, 6, 0.6, 2, 0.1), new THREE.MeshStandardMaterial({ color: 0x3a2a20, emissive: COLORS.sky, emissiveIntensity: 0.2, roughness: 0.6 }));
     this.door.position.set(TEMPLE.x, ty + 3.6, TEMPLE.z - 1.7); sc.add(this.door);
     this.doorSolid = { x0: TEMPLE.x - 2, x1: TEMPLE.x + 2, y0: ty, y1: ty + 6.6, z0: TEMPLE.z - 2.1, z1: TEMPLE.z - 1.3 }; this.solids.push(this.doorSolid);
     const sign = makeLabel('TEMPLE · 0/12', 8); sign.position.set(TEMPLE.x, ty + 10, TEMPLE.z + 3); sc.add(sign); this.sign = sign;
@@ -96,7 +96,7 @@ export default class Adventure {
     });
     sc.add(trunk, crown);
     // camp fire at the spawn
-    const fire = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.6, 16), glow(0xffa53d, 2.6)); fire.position.set(CAMP[0] + 7, H(CAMP[0] + 7, CAMP[1] - 3) + 0.8, CAMP[1] - 3); sc.add(fire); this.fire = fire;
+    const fire = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.5, 20), glow(0xff5a1f, 2.4)); fire.position.set(CAMP[0] + 7, H(CAMP[0] + 7, CAMP[1] - 3) + 0.8, CAMP[1] - 3); sc.add(fire); this.fire = fire;
     // 12 fragments: rooftops, hilltops, the rock stairs, the beach, behind the temple…
     const spots = [
       ...this.roofs.slice(0, 4),
@@ -106,8 +106,8 @@ export default class Adventure {
     ];
     for (let i = 0; i < 12; i++) {
       const [x, y, z] = spots[i % spots.length];
-      const cr = makeCrystal(i % 2 ? COLORS.cyan : COLORS.acid); cr.position.set(x, y, z); sc.add(cr);
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 50, 8).translate(0, 25, 0), new THREE.MeshBasicMaterial({ color: i % 2 ? COLORS.cyan : COLORS.acid, transparent: true, opacity: 0.25, depthWrite: false, toneMapped: false }));
+      const cr = makeCrystal(i % 2 ? COLORS.sky : COLORS.gold); cr.position.set(x, y, z); sc.add(cr);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 50, 8).translate(0, 25, 0), new THREE.MeshBasicMaterial({ color: i % 2 ? COLORS.sky : COLORS.gold, transparent: true, opacity: 0.25, depthWrite: false, toneMapped: false }));
       beam.position.set(x, y, z); sc.add(beam);
       this.frags.push({ x, y, z, mesh: cr, beam, by: null });
     }
@@ -134,9 +134,9 @@ export default class Adventure {
     // camera: right stick / J-L turns it, otherwise it drifts behind the player when walking forward
     if (inp.cx) p.camYaw -= inp.cx * 2.4 * dt;
     else if (Math.hypot(inp.x, inp.y) > 0.2 && inp.y < 0.3) p.camYaw = lerpA(p.camYaw, Math.atan2(-Math.cos(b.face), Math.sin(b.face)), dt * 1.2);
-    stepBody(b, inp, dt, this.solids, this.groundH, { yaw: p.camYaw, speed: 8, jump: 11.5, onJump: () => this.ctx.rumble(p, 0.2, 50) });
+    stepBody(b, inp, dt, this.solids, this.groundH, { yaw: p.camYaw, speed: 8, jump: 11.5, onJump: () => { this.ctx.rumble(p, 0.2, 50); this.ctx.sfx.jump(); } });
     // sea: swim back to camp
-    if (b.y < -0.8) this.respawn(p, 'Plouf ! Retour au camp');
+    if (b.y < -0.8) this.respawn(p, 'Tombé à l’eau, retour au camp');
     // fragments
     for (let i = 0; i < this.frags.length; i++) {
       const f = this.frags[i];
@@ -148,17 +148,17 @@ export default class Adventure {
       const e = this.bugs[i]; if (!e.alive) continue;
       const ey = H(e.x, e.z), d = Math.hypot(b.x - e.x, b.z - e.z);
       if (d < 1.3) {
-        if (b.vy < 0 && b.y > ey + 0.5) { b.vy = 9; this.ctx.emit({ k: 'stomp', i, req: true }); this.ctx.rumble(p, 0.4, 100); }
+        if (b.vy < 0 && b.y > ey + 0.5) { b.vy = 9; this.ctx.emit({ k: 'stomp', i, req: true }); this.ctx.rumble(p, 0.4, 100); this.ctx.sfx.stomp(); }
         else if (b.inv <= 0 && Math.abs(b.y - ey) < 1.2) {
-          p.hearts--; b.inv = 1.5; b.vx = (b.x - e.x) / (d || 1) * 10; b.vz = (b.z - e.z) / (d || 1) * 10; b.vy = 6; b.on = false; this.ctx.rumble(p, 0.9, 300);
-          if (p.hearts <= 0) this.respawn(p, 'Plus de cœurs · retour au camp');
+          p.hearts--; b.inv = 1.5; this.ctx.sfx.hit(); b.vx = (b.x - e.x) / (d || 1) * 10; b.vz = (b.z - e.z) / (d || 1) * 10; b.vy = 6; b.on = false; this.ctx.rumble(p, 0.9, 300);
+          if (p.hearts <= 0) this.respawn(p, 'Plus de cœurs, retour au camp');
         }
       }
     }
     // the temple door
     if (this.allFound() && Math.hypot(b.x - TEMPLE.x, b.z - (TEMPLE.z - 1)) < 3.5 && !this.winReq) { this.winReq = true; this.ctx.emit({ k: 'win', req: true, by: p.name }); }
   }
-  respawn(p, msg) { const b = p.b; b.x = CAMP[0]; b.z = CAMP[1]; b.y = H(...CAMP) + 0.3; b.vx = b.vy = b.vz = 0; p.hearts = 3; this.ctx.toast(p.name.toUpperCase(), msg, 1800); }
+  respawn(p, msg) { const b = p.b; b.x = CAMP[0]; b.z = CAMP[1]; b.y = H(...CAMP) + 0.3; b.vx = b.vy = b.vz = 0; p.hearts = 3; this.ctx.toast(p.name, msg, 1800); }
   allFound() { return this.frags.every((f) => f.by); }
 
   // host only: bugs wander and chase the nearest player
@@ -187,14 +187,14 @@ export default class Adventure {
       const n = this.frags.filter((q) => q.by).length;
       this.found = n; (this.counts ||= {})[ev.by] = (this.counts[ev.by] || 0) + 1;
       this.sign.material.map = tex.label(n === 12 ? 'TEMPLE OUVERT' : `TEMPLE · ${n}/12`); this.sign.material.needsUpdate = true;
-      this.ctx.toast(`FRAGMENT ${n}/12`, n === 12 ? 'Tous trouvés ! Entrez dans le temple sur la colline' : `Trouvé par ${ev.name}`, 2600);
+      this.ctx.toast(`Fragment ${n} sur 12`, n === 12 ? 'Tous trouvés. Entrez dans le temple sur la colline.' : `Trouvé par ${ev.name}`, 2600); this.ctx.sfx.gem();
       if (n === 12) { this.door.visible = false; this.solids.splice(this.solids.indexOf(this.doorSolid), 1); }
     } else if (ev.k === 'stomp') {
       const e = this.bugs[ev.i]; if (!e || !e.alive) return; this.ctx.emit({ k: 'dead', i: ev.i });
     } else if (ev.k === 'dead') { const e = this.bugs[ev.i]; if (e) e.alive = false; }
     else if (ev.k === 'en' && !this.ctx.isHost) { ev.d.forEach(([x, z, f, a], i) => { const e = this.bugs[i]; if (!e) return; e.tx = x; e.tz = z; e.face = f; if (!a) e.alive = false; }); }
     else if (ev.k === 'win') { if (this.ctx.isHost && !this.won) this.ctx.emit({ k: 'won', t: this.ctx.time(), by: ev.by }); }
-    else if (ev.k === 'won') { if (!this.won) { this.won = { t: ev.t, by: ev.by }; this.ctx.toast('TEMPLE OUVERT !', `${ev.by} est entré · ${fmt(ev.t)}`, 3500); } }
+    else if (ev.k === 'won') { if (!this.won) { this.won = { t: ev.t, by: ev.by }; this.ctx.toast('Temple ouvert', `${ev.by} est entré, en ${fmt(ev.t)}`, 3500); this.ctx.sfx.finish(); } }
   }
 
   pack(p) { const b = p.b; return [+b.x.toFixed(2), +b.y.toFixed(2), +b.z.toFixed(2), +b.face.toFixed(2), +Math.hypot(b.vx, b.vz).toFixed(1), b.on ? 1 : 0]; }
@@ -231,15 +231,18 @@ export default class Adventure {
 
   hud(p) {
     const n = this.frags.filter((f) => f.by).length, t = Math.max(0, this.ctx.time());
-    const goal = n === 12 ? 'Entrez dans le temple sur la colline !' : 'Suivez les faisceaux lumineux';
-    return `<div class="bar"><span class="pill">FRAGMENTS <b>${n}/12</b></span><span class="pill">⏱ <b>${fmt(this.won ? this.won.t : t)}</b></span><span class="pill">${'♥'.repeat(p.hearts)}${'♡'.repeat(3 - p.hearts)}</span></div><div class="item">${goal}</div>`;
+    const goal = n === 12 ? 'Entrez dans le temple sur la colline' : 'Suivez les faisceaux de lumière';
+    const gems = this.frags.map((f) => `<i class="${f.by ? 'on' : ''}"></i>`).join('');
+    const hearts = [0, 1, 2].map((i) => `<svg fill="${i < p.hearts ? '#e0483a' : 'rgba(255,255,255,.25)'}"><use href="#i-heart"/></svg>`).join('');
+    return `<div class="tower"><div class="pos">${n}</div><div class="info"><b>Fragments sur 12</b><div class="gems">${gems}</div></div></div>` +
+      `<div class="hearts">${hearts}</div><div class="clock" style="top:66px">${fmt(this.won ? this.won.t : t)}</div><div class="goal">${goal}</div>`;
   }
 
   results(players) {
     const t = this.ctx.time();
     if (!this.won && t < TIME_LIMIT) return null;
     const rows = players.map((p) => ({ name: p.name, color: p.color, value: ((this.counts || {})[p.id] || 0) + ' fragment(s)' })).sort((a, b) => parseInt(b.value) - parseInt(a.value));
-    return { title: this.won ? `Temple ouvert en ${fmt(this.won.t)} !` : 'Temps écoulé…', rows };
+    return { title: this.won ? `Temple ouvert en ${fmt(this.won.t)}` : 'Temps écoulé', rows };
   }
 }
 
