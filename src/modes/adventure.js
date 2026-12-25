@@ -24,7 +24,7 @@ export default class Adventure {
     this.ctx = ctx; this.r = rng(ctx.seed);
     this.scene = sceneWithSky(ctx.renderer, 0xbcd8ea, 0.006);
     this.solids = []; this.frags = []; this.bugs = []; this.won = null; this.enT = 0;
-    this.build();
+    this.rules = ctx.variant || 'coop'; this.counts = {}; this.build();
     enableShadows(this.scene);
   }
 
@@ -87,6 +87,7 @@ export default class Adventure {
       trees.push([x, h, z, 0.8 + r() * 0.7, r() < 0.3]);
       this.solids.push({ x0: x - 0.35, x1: x + 0.35, y0: h - 0.5, y1: h + 3, z0: z - 0.35, z1: z + 0.35 });
     }
+    this.crowns = trees.map(([x, y, z, q]) => [x, y + 4.4 * q, z, (2.5 * q) ** 2]);
     if (natureReady()) sc.add(plantTrees(trees.map(([x, y, z, sz, jac]) => [x, y - 0.1, z, sz * 0.9, jac, !jac && r() < 0.15]), r, MOBILE));
     else {
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.3, 1, 12), new THREE.MeshStandardMaterial({ color: 0x4a3b30, roughness: 0.95 }), trees.length);
@@ -163,8 +164,10 @@ export default class Adventure {
     }
     // mangoes give a heart back
     for (const g of this.mangoes) if (g.back <= 0 && p.hearts < 3 && Math.hypot(b.x - g.x, b.z - g.z) < 1.3 && Math.abs(b.y - g.y) < 2) { g.back = 45; p.hearts++; this.ctx.toast('Mangue', 'Un cœur de plus', 1400); this.ctx.sfx.pick(); this.ctx.rumble(p, 0.3, 90); }
+    // duel: a dash into a rival takes one of the fragments they carry
+    if (this.rules === 'duel' && b.dash > 0) for (const q of this.all || []) if (q !== p && q.b && Math.hypot(q.b.x - b.x, q.b.z - b.z) < 1.7 && Math.abs(q.b.y - b.y) < 1.8 && !(p.stole > this.ctx.time())) { p.stole = this.ctx.time() + 1.2; this.ctx.emit({ k: 'steal', by: p.id, from: q.id, name: p.name, req: true }); this.ctx.sfx.punch(0.6); this.ctx.rumble(p, 0.5, 120); }
     // the temple door
-    if (this.allFound() && Math.hypot(b.x - TEMPLE.x, b.z - (TEMPLE.z - 1)) < 3.5 && !this.winReq) { this.winReq = true; this.ctx.emit({ k: 'win', req: true, by: p.name }); }
+    if (this.rules === 'coop' && this.allFound() && Math.hypot(b.x - TEMPLE.x, b.z - (TEMPLE.z - 1)) < 3.5 && !this.winReq) { this.winReq = true; this.ctx.emit({ k: 'win', req: true, by: p.name }); }
   }
   respawn(p, msg) { const b = p.b; b.x = CAMP[0]; b.z = CAMP[1]; b.y = H(...CAMP) + 0.3; b.vx = b.vy = b.vz = 0; p.hearts = 3; this.ctx.toast(p.name, msg, 1800); }
   allFound() { return this.frags.every((f) => f.by); }
@@ -185,7 +188,13 @@ export default class Adventure {
     if (this.ctx.online) { this.enT += dt; if (this.enT > 0.1) { this.enT = 0; this.ctx.emit({ k: 'en', d: this.bugs.map((e) => [+e.x.toFixed(2), +e.z.toFixed(2), +e.face.toFixed(2), e.alive ? 1 : 0]) }); } }
   }
 
+  limit() { return this.rules === 'chrono' ? 75 + 12 * this.frags.filter((f) => f.by).length : this.rules === 'duel' ? 8 * 60 : TIME_LIMIT; }
   event(ev) {
+    if (ev.k === 'steal') { const t = this.ctx.time(); this.shield ||= {}; if (this.won || !(this.counts[ev.from] > 0) || this.shield[ev.from] > t) return; this.shield[ev.from] = t + 3; this.ctx.emit({ k: 'stolen', by: ev.by, from: ev.from, name: ev.name }); return; }
+    if (ev.k === 'stolen') {
+      this.counts[ev.from]--; this.counts[ev.by] = (this.counts[ev.by] || 0) + 1; const v = (this.all || []).find((q) => q.id === ev.from), w = (this.all || []).find((q) => q.id === ev.by); this.ctx.toast('Fragment volé', `${ev.name} le prend à ${v ? v.name : 'un rival'}`, 2000); this.ctx.sfx.gem();
+      if (v && v.local && w && w.b) { const b = v.b, d = Math.hypot(b.x - w.b.x, b.z - w.b.z) || 1; b.vx = ((b.x - w.b.x) / d) * 12; b.vz = ((b.z - w.b.z) / d) * 12; b.vy = 6; b.on = false; b.inv = 2; this.ctx.rumble(v, 0.9, 300); } return;
+    }
     if (ev.k === 'pick') { // host decides
       const f = this.frags[ev.i]; if (!f || f.by) return;
       this.ctx.emit({ k: 'got', i: ev.i, by: ev.by, name: ev.name });
@@ -193,8 +202,9 @@ export default class Adventure {
       const f = this.frags[ev.i]; if (!f || f.by) return;
       f.by = ev.by; f.mesh.visible = false; f.beam.visible = false;
       const n = this.frags.filter((q) => q.by).length;
-      this.found = n; (this.counts ||= {})[ev.by] = (this.counts[ev.by] || 0) + 1;
+      this.found = n; this.counts[ev.by] = (this.counts[ev.by] || 0) + 1;
       this.sign.material.map = tex.label(n === 12 ? 'TEMPLE OUVERT' : `TEMPLE · ${n}/12`); this.sign.material.needsUpdate = true;
+      if (this.rules !== 'coop') { this.ctx.toast(`Fragment ${n} sur 12`, this.rules === 'chrono' ? '12 secondes de plus' : `Pour ${ev.name}`, 2000); this.ctx.sfx.gem(); if (n === 12) { this.won = { t: this.ctx.time(), by: ev.name }; this.ctx.sfx.finish(); } return; }
       this.ctx.toast(`Fragment ${n} sur 12`, n === 12 ? 'Tous trouvés. Entrez dans le temple sur la colline.' : `Trouvé par ${ev.name}`, 2600); this.ctx.sfx.gem();
       if (n === 12) { this.door.visible = false; this.solids.splice(this.solids.indexOf(this.doorSolid), 1); }
     } else if (ev.k === 'stomp') {
@@ -209,7 +219,7 @@ export default class Adventure {
   remote(p, d) { const b = p.b; [b.tx, b.ty, b.tz, b.tface, b.tspd, b.ton] = d; if (!b.seen) { b.x = b.tx; b.y = b.ty; b.z = b.tz; b.seen = 1; } }
 
   frame(dt, t, players) {
-    wind.value = t;
+    wind.value = t; this.all = players;
     for (const f of this.frags) if (!f.by) { f.mesh.rotation.y += dt * 1.5; f.mesh.position.y = f.y + Math.sin(t * 2 + f.x) * 0.2; }
     for (const g of this.mangoes) { g.back -= dt; g.mesh.visible = g.back <= 0; g.mesh.rotation.y = t; g.mesh.position.y = g.y + 0.75 + Math.sin(t * 2 + g.x) * 0.1; }
     this.fire.scale.set(1 + Math.sin(t * 9) * 0.08, 1 + Math.sin(t * 13) * 0.12, 1);
@@ -228,10 +238,18 @@ export default class Adventure {
     }
   }
 
+  // is the straight line from the player's head to the camera free of walls, trunks and leaves?
+  sees(b, x, y, z) {
+    const hx = b.x, hy = b.y + 1.5, hz = b.z; for (let i = 2; i <= 8; i++) { const k = i / 8, X = hx + (x - hx) * k, Y = hy + (y - hy) * k, Z = hz + (z - hz) * k; if (Y < H(X, Z) + 0.3) return false;
+      for (const s of this.solids) if (X > s.x0 - 0.25 && X < s.x1 + 0.25 && Z > s.z0 - 0.25 && Z < s.z1 + 0.25 && Y > s.y0 && Y < s.y1 + 0.3) return false;
+      for (const c of this.crowns) { const dx = X - c[0], dy = (Y - c[1]) * 1.25, dz = Z - c[2]; if (dx * dx + dy * dy + dz * dz < c[3]) return false; } } return true;
+  }
   camera(p, cam, dt) {
-    const b = p.b, a = 1 - Math.exp(-dt * 7), dist = 8.5, pitch = 0.42;
-    const tx = b.x + Math.sin(p.camYaw) * Math.cos(pitch) * dist, tz = b.z + Math.cos(p.camYaw) * Math.cos(pitch) * dist;
-    let ty = b.y + 1.6 + Math.sin(pitch) * dist; ty = Math.max(ty, H(tx, tz) + 1);
+    const b = p.b, g = cam.userData, sin = Math.sin(p.camYaw), cos = Math.cos(p.camYaw); let dist = 8.5, pitch = 0.42;
+    // under the trees it comes closer and lower instead of going through the leaves
+    for (const [d, q] of [[8.5, 0.42], [7.5, 0.24], [6, 0.18], [4.8, 0.14], [3.6, 0.12]]) { dist = d; pitch = q; const l = Math.cos(q) * d; if (this.sees(b, b.x + sin * l, Math.max(b.y + 1.6 + Math.sin(q) * d, H(b.x + sin * l, b.z + cos * l) + 1), b.z + cos * l)) break; }
+    if (g.d == null) { g.d = dist; g.q = pitch; } g.d += (dist - g.d) * (1 - Math.exp(-dt * (dist < g.d ? 9 : 2.2))); g.q += (pitch - g.q) * (1 - Math.exp(-dt * (dist < g.d ? 9 : 2.2)));
+    const l = Math.cos(g.q) * g.d, a = 1 - Math.exp(-dt * 8), tx = b.x + sin * l, tz = b.z + cos * l, ty = Math.max(b.y + 1.6 + Math.sin(g.q) * g.d, H(tx, tz) + 1); if (Math.hypot(cam.position.x - tx, cam.position.z - tz) > 25) cam.position.set(tx, ty, tz);
     cam.position.x += (tx - cam.position.x) * a; cam.position.y += (ty - cam.position.y) * a; cam.position.z += (tz - cam.position.z) * a;
     cam.lookAt(b.x, b.y + 1.5, b.z);
     if (cam.fov !== 62) { cam.fov = 62; cam.updateProjectionMatrix(); }
@@ -249,19 +267,24 @@ export default class Adventure {
   hud(p) {
     const cp = this.compass(p);
     const n = this.frags.filter((f) => f.by).length, t = Math.max(0, this.ctx.time());
+    const L = Math.max(0, this.limit() - t), duel = this.rules === 'duel', me = this.counts[p.id] || 0, rival = duel ? (this.all || []).filter((q) => q !== p).map((q) => [q.name, this.counts[q.id] || 0]).sort((a, b) => b[1] - a[1])[0] : null;
     const goal = n === 12 ? 'Entrez dans le temple sur la colline' : 'Fragment le plus proche';
     const gems = this.frags.map((f) => `<i class="${f.by ? 'on' : ''}"></i>`).join('');
     const hearts = [0, 1, 2].map((i) => `<svg fill="${i < p.hearts ? '#e0483a' : 'rgba(255,255,255,.25)'}"><use href="#i-heart"/></svg>`).join('');
-    return `<div class="tower"><div class="pos">${n}</div><div class="info"><b>Fragments sur 12</b><div class="gems">${gems}</div></div></div>` +
-      `<div class="hearts">${hearts}</div><div class="clock" style="top:66px">${fmt(this.won ? this.won.t : t)}</div><div class="goal"><i class="needle" style="transform:rotate(${cp.deg}deg)"></i>${goal} : ${cp.dist} m</div>`;
+    return `<div class="tower"><div class="pos">${duel ? me : n}</div><div class="info"><b>${duel ? (rival ? `${esc(rival[0])} : ${rival[1]}` : 'Duel') : 'Fragments sur 12'}</b><div class="gems">${gems}</div></div></div>` +
+      `<div class="hearts">${hearts}</div><div class="clock" style="top:66px">${fmt(this.won ? this.won.t : this.rules === 'coop' ? t : L)}</div><div class="goal"><i class="needle" style="transform:rotate(${cp.deg}deg)"></i>${goal} : ${cp.dist} m</div>`;
   }
 
+  scoreOf() { return this.rules === 'chrono' ? { score: this.frags.filter((f) => f.by).length, unit: 'fragments', worth: 8 } : {}; }
   results(players) {
     const t = this.ctx.time();
-    if (!this.won && t < TIME_LIMIT) return null;
-    const rows = players.map((p) => ({ id: p.id, name: p.name, color: p.color, value: ((this.counts || {})[p.id] || 0) + ' fragment(s)' })).sort((a, b) => parseInt(b.value) - parseInt(a.value));
+    if (!this.won && t < this.limit()) return null; this.ended = this.rules !== 'coop';
+    const rows = players.map((p) => ({ id: p.id, name: p.name, color: p.color, value: (this.counts[p.id] || 0) + ((this.counts[p.id] || 0) > 1 ? ' fragments' : ' fragment') })).sort((a, b) => parseInt(b.value) - parseInt(a.value));
+    if (this.rules === 'duel') return { title: rows.length > 1 && rows[0].value === rows[1].value ? 'Égalité' : `${rows[0].name} gagne le duel`, rows };
+    if (this.rules === 'chrono') return { title: this.won ? `Tous les fragments en ${fmt(this.won.t)}` : `Temps écoulé, ${this.frags.filter((f) => f.by).length} sur 12`, rows };
     return { title: this.won ? `Temple ouvert en ${fmt(this.won.t)}` : 'Temps écoulé', rows };
   }
 }
 
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function lerpA(a, b, t) { const d = Math.atan2(Math.sin(b - a), Math.cos(b - a)); return a + d * Math.min(1, t); }

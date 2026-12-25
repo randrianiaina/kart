@@ -1,4 +1,5 @@
 // Racing extras shared by the kart mode: items, jumps, start boost, slipstream and style points.
+import { blend } from './variants.js';
 import { THREE, canvasTex, enableShadows } from './gfx.js';
 
 export const ITEMS = {
@@ -27,7 +28,7 @@ export const driftLevel = (t) => (t > DRIFT[2].t ? 3 : t > DRIFT[1].t ? 2 : t > 
 /* ---------- opponents stay within reach ---------- */
 // share of top speed added or removed when a computer driver is behind or ahead of the best player
 const BAND = { easy: [0.03, 0.12], normal: [0.07, 0.07], hard: [0.08, 0.02] };
-export function band(diff, gap) { const [up, down] = BAND[diff] || BAND.normal, g = Math.max(-1, Math.min(1, gap / 90)); return 1 + (g > 0 ? up : down) * g; }
+export function band(diff, gap) { const [up, down] = typeof diff === 'number' ? blend(BAND, diff) : BAND[diff] || BAND.normal, g = Math.max(-1, Math.min(1, gap / 90)); return 1 + (g > 0 ? up : down) * g; }
 
 /* ---------- jumps ---------- */
 export const RAMP = { len: 5.2, high: 1.05, half: 2.6, g: 19 };

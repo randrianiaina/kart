@@ -304,3 +304,19 @@ body.playing[data-mode=tennis] .view .goal{top:16px;bottom:auto}
 .split .wgauge,.multi .wgauge{zoom:.8}@media (max-height:480px){.wgauge{right:auto;left:29%;bottom:14px;zoom:.72}}@media (max-width:640px){.wgauge{right:auto;left:14px;bottom:270px;zoom:.72}}
 body[data-mode=bmx] .view .turbo{bottom:70px}
 @media (max-height:480px){.wgauge,.ultra .wgauge{left:29%;bottom:14px}}
+/* phones and tablets: nothing hides under a thumb */
+#touch button span{display:block;font:700 11px/1.05 var(--sans);opacity:.95}#touch button.big span{font-size:14px}#touch button{padding:0 4px}
+body:not(.ultra):has(#touch.on) .dial{bottom:auto;top:176px;width:88px;height:88px}body:not(.ultra):has(#touch.on) .dial b{font-size:25px}body:not(.ultra):has(#touch.on) .dial .gear{display:none}
+body:not(.ultra):has(#touch.on) .minimap{width:92px;height:92px;top:70px}
+body:has(#touch.on) .itemslot{bottom:auto;top:88px;padding:5px 12px 5px 5px;border-radius:14px}body:has(#touch.on) .itemslot .ic{width:42px;height:42px}body:has(#touch.on) .itemslot:not(.full){display:none}body:has(#touch.on) .itemslot span br,body:has(#touch.on) .itemslot span b~*{display:none}
+body:has(#touch.on) .view .turbo{bottom:auto;top:64px;font-size:16px;padding:6px 16px}
+body:not(.ultra):has(#touch.on) .track{left:190px;right:270px;bottom:10px}
+body:not(.ultra):has(#touch.on):not(.shared) #camBtn{left:auto;right:140px;transform:none;top:12px}
+body:not(.ultra):has(#touch.on) #toast{top:150px}
+@media (max-width:640px){body:not(.ultra):has(#touch.on) .track{left:14px;right:14px;bottom:196px}body:has(#touch.on) .view .turbo{top:120px}body:not(.ultra):has(#touch.on):not(.shared) #camBtn{right:14px;top:300px}body:not(.ultra):has(#touch.on) #toast{top:230px}}
+.track u{position:absolute;left:0;top:14px;height:6px;border-radius:3px;background:#3fb6c4;text-decoration:none}
+/* rules of the day: shoot-out dots, survival, targets */
+.pdots{position:absolute;top:64px;left:50%;transform:translateX(-50%);display:flex;gap:26px;background:rgba(20,33,61,.84);padding:7px 14px;border-radius:12px}.pdots span{display:flex;gap:6px}.pdots i{width:11px;height:11px;border-radius:50%;background:rgba(255,255,255,.28)}.pdots i.ok{background:#58d08f}.pdots i.no{background:#e0483a}
+.view .goal.pk,.view .u-call.pk{top:104px!important;bottom:auto!important}.fb.blank{visibility:hidden}.ftime small{display:block;font:700 12px/1 var(--sans);color:#3a4a6b!important;margin-bottom:2px}.tboard.pts div{grid-template-columns:10px 1fr auto 34px}.tboard.pts b{text-align:right;white-space:nowrap}
+body:has(#touch.on) .itemslot span{font-size:0;max-width:150px}body:has(#touch.on) .itemslot span b{font-size:13px;line-height:1.2;display:block}
+.view.split .turbo{bottom:100px}

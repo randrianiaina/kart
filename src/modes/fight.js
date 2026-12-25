@@ -5,6 +5,7 @@ import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeCharac
 
 import { humansReady, SKINS } from '../human.js';
 import { Lead } from '../sync.js';
+import { blend } from '../variants.js';
 import { natureReady, plantTrees, wind } from '../nature.js';
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const EDGE = 10, NEED = 2, ROUND = 60;
@@ -29,7 +30,7 @@ export default class Fight {
   static goal = 'X frappe, B pare. B et une direction : esquive. Parez au dernier moment pour contrer.';
 
   constructor(ctx) {
-    this.ctx = ctx; this.r = rng(ctx.seed); this.count = clamp((ctx.opt && ctx.opt.fighters) || 2, 2, 6); this.level = LEVEL[ctx.diffId] || LEVEL.normal;
+    this.ctx = ctx; this.r = rng(ctx.seed); this.count = clamp((ctx.opt && ctx.opt.fighters) || 2, 2, 6); this.level = blend(LEVEL, ctx.level ?? 1); this.surv = ctx.variant === 'survival'; this.kos = 0;
     this.scene = sceneWithSky(ctx.renderer, 0xe3cfb4, 0.006);
     this.all = []; this.round = 1; this.left = ROUND; this.pause = 0; this.over = false; this.stop = 0; this.shake = 0; this.sparks = [];
     this.build(); enableShadows(this.scene);
@@ -39,7 +40,7 @@ export default class Fight {
     const sc = this.scene, r = this.r;
     const stone = tex.stone(); stone.repeat.set(26, 8);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 26).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: stone, roughness: 0.85 })); floor.position.z = 2; floor.userData.noCast = true; sc.add(floor);
-    if (this.ctx.ultra) { floor.visible = false; this.scene.userData.moodId = 'clear'; this.fans = dressStairs(sc, this.ctx.renderer, r); this.marks(); return; }
+    if (this.ctx.rich) { floor.visible = false; this.scene.userData.moodId = 'clear'; this.fans = dressStairs(sc, this.ctx.renderer, r); this.marks(); return; }
     const stair = tex.stone(); stair.repeat.set(10, 0.4);
     const sm = new THREE.MeshStandardMaterial({ map: stair, color: 0xe9dcc6, roughness: 0.9 });
     for (let k = 0; k < 13; k++) { const s = new THREE.Mesh(new THREE.BoxGeometry(17, 0.42 * (k + 1), 1), sm); s.position.set(0, 0.21 * (k + 1), -6 - k); sc.add(s); }
@@ -74,6 +75,7 @@ export default class Fight {
   // a player who leaves an online game is replaced by the computer
   remove(p) { if (p.g) { p.g.bot = true; p.g.name += ' (ordi)'; } }
   begin() {
+    if (this.surv) { for (const f of this.all) f.team = 0; const C = [0x8a4a2f, 0x4a5a3a, 0x5a4632, 0x39434f]; for (let i = 0; i < 3; i++) this.add({ id: 'F' + i, name: BOTS[i], color: C[i] }, true).team = 1; this.men = this.all.filter((f) => !f.team); this.reset(); this.surge(true); return; }
     const used = this.all.map((f) => f.color), free = PLAYER_COLORS.filter((c) => !used.includes(c));
     for (let i = 0; this.all.length < this.count; i++) { const f = this.add({ id: 'F' + i, name: BOTS[i], color: free[i % free.length] }, true); }
     this.reset();
@@ -86,12 +88,20 @@ export default class Fight {
 
   local(p, inp) { p.inp = inp || {}; }
 
+  /* ---------- survival: wave after wave ---------- */
+  // every fifth wave brings one bigger, tougher opponent
+  boss() { return this.surv && this.round % 5 === 0; }
+  surge(first) {
+    const n = this.round, W = this.all.filter((f) => f.team), H = this.men, big = this.boss(), on = big ? Math.min(3, H.length) : Math.min(3, (n < 4 ? 1 : n < 9 ? 2 : 3) + (H.length > 1 ? 1 : 0)), keep = H.map((f) => [f.ko ? 40 : Math.min(100, (f.hp ?? 100) + 22), f.power || 0]);
+    this.reset(); this.level = blend(LEVEL, clamp((this.ctx.level ?? 1) - 0.7 + n * 0.14, 0, 2)); H.forEach((f, i) => { f.x = -1.5 - i * 1.3; f.dir = 1; if (!first) [f.hp, f.power] = keep[i]; }); W.forEach((f, i) => { f.off = f.ko = i >= on; f.x = i % 2 && on > 2 ? -8.5 : 4 + i * 1.8; f.dir = f.x > 0 ? -1 : 1; f.hp = big && !i ? 100 : Math.min(85, 34 + n * 5); f.power = 0; f.name = big && !i ? 'Le costaud' : BOTS[i]; });
+  }
+
   hostTick(dt) {
     if (!this.ctx.running() || this.over) return;
     if (this.slow > 0) { this.slow -= dt; dt *= 0.32; } // the last blow is seen in slow motion
     if (this.stop > 0) { this.stop -= dt; return; } // a short freeze makes each blow felt
-    if (this.pause > 0) { this.pause -= dt; for (const f of this.all) this.body(f, dt); if (this.pause <= 0) { if (this.all.some((f) => f.wins >= NEED)) this.over = true; else { this.round++; this.reset(); this.ctx.toast(`Manche ${this.round}`, '', 1200); this.ctx.sfx.go(); } } return; }
-    this.left -= dt;
+    if (this.pause > 0) { this.pause -= dt; for (const f of this.all) this.body(f, dt); if (this.pause <= 0) { if (this.surv) { if (this.men.every((f) => f.ko)) this.over = true; else { this.round++; this.surge(); this.ctx.toast(`Vague ${this.round}`, this.boss() ? 'Un costaud arrive' : `${this.all.filter((f) => f.team && !f.off).length > 1 ? 'Ils sont plusieurs' : 'Un nouvel adversaire'}`, 1500); this.ctx.sfx.go(); } } else if (this.all.some((f) => f.wins >= NEED)) this.over = true; else { this.round++; this.reset(); this.ctx.toast(`Manche ${this.round}`, '', 1200); this.ctx.sfx.go(); } } return; }
+    if (!this.surv) this.left -= dt;
     const up = this.all.filter((f) => !f.ko);
     for (const f of up) {
       const foe = this.foe(f), inp = f.bot ? this.brain(f, foe, dt) : f.p.inp || {};
@@ -102,13 +112,14 @@ export default class Fight {
     // fighters do not walk through each other
     for (let i = 0; i < up.length; i++) for (let j = i + 1; j < up.length; j++) { const a = up[i], b = up[j], d = b.x - a.x; if (Math.abs(d) < 0.8 && Math.abs(a.y - b.y) < 1.4 && !(a.dodge > 0) && !(b.dodge > 0) && !a.down && !b.down) { const s = (d >= 0 ? 1 : -1) * (0.8 - Math.abs(d)) / 2; a.x -= s; b.x += s; } }
     const alive = this.all.filter((f) => !f.ko);
+    if (this.surv) { const men = alive.some((f) => !f.team), foes = alive.some((f) => f.team); if (!men || !foes) { this.pause = 2.2; this.ctx.toast(men ? `Vague ${this.round} repoussée` : 'K.-O.', men ? 'Vous reprenez des forces' : `${this.round - 1} vague${this.round > 2 ? 's' : ''} repoussée${this.round > 2 ? 's' : ''}`, 2000); this.ctx.sfx.finish(); } return; }
     if (alive.length <= 1 || this.left <= 0) {
       const best = alive.slice().sort((a, b) => b.hp - a.hp), win = best.length && !(best[1] && best[1].hp === best[0].hp) ? best[0] : null;
       if (win) { win.wins++; win.cheer = true; if (win.clean) win.perfect = true; }
       this.pause = 2.6; this.ctx.toast(this.left <= 0 ? 'Temps écoulé' : 'K.-O. !', win ? `${win.name} gagne la manche${win.clean ? ', sans un coup reçu' : ''}` : 'Égalité, on rejoue', 2300); this.ctx.sfx.finish();
     }
   }
-  foe(f) { let b = null, bd = 1e9; for (const o of this.all) if (o !== f && !o.ko) { const d = Math.abs(o.x - f.x) + (o.down ? 2 : 0); if (d < bd) { bd = d; b = o; } } return b; }
+  foe(f) { let b = null, bd = 1e9; for (const o of this.all) if (o !== f && !o.ko && !(this.surv && o.team === f.team)) { const d = Math.abs(o.x - f.x) + (o.down ? 2 : 0); if (d < bd) { bd = d; b = o; } } return b; }
 
   act(f, inp, foe, dt) {
     const press = (k) => inp[k] && !f.prev[k];
@@ -146,7 +157,7 @@ export default class Fight {
     if (f.down > 0 && f.y <= 0) { f.down -= dt; if (f.down <= 0) f.inv = 0.45; }
     if (f.move) { const m = MOVES[f.move]; f.t += dt; if (m.dash && f.t > m.t0 && f.t < m.t1) f.vx = f.dir * m.dash; else if (f.y <= 0) f.vx *= 1 - Math.min(1, dt * 9); if (f.t >= m.t2 || (f.move === 'air' && f.y <= 0 && f.t > 0.12)) f.move = null; }
     else if ((f.stun > 0 || f.down > 0 || f.ko) && f.y <= 0) f.vx *= 1 - Math.min(1, dt * 6);
-    f.x = clamp(f.x + f.vx * dt, -EDGE + 0.4, EDGE - 0.4);
+    f.x += f.vx * dt; if (Math.abs(f.x) > EDGE - 0.4) { const s = Math.sign(f.x); f.x = s * (EDGE - 0.4); if (f.stun > 0 && f.vx * s > 4.5 && !f.ko) { f.vx *= -0.55; f.stun = Math.max(f.stun, 0.3); f.hp = Math.max(1, f.hp - 3); this.shake = 0.2; this.ctx.sfx.punch(0.7); this.burst(f.x, f.y + 1.2, 8); if (f.comboT > 0) f.comboT += 0.2; } else if (f.vx * s > 0) f.vx = 0; }
     if (f.y > 0 || f.vy > 0) { f.y += f.vy * dt; f.vy -= 25 * dt; if (f.y <= 0) { f.y = 0; f.vy = 0; } }
     if (f.y <= 0) f.walk += Math.abs(f.vx) * dt;
   }
@@ -154,10 +165,10 @@ export default class Fight {
   strike(f) {
     if (!f.move) return; const m = MOVES[f.move]; if (f.t < m.t0 || f.t > m.t1) return;
     for (const o of this.all) {
-      if (o === f || o.ko || o.inv > 0 || f.hits.has(o) || o.down > 0) continue;
+      if (o === f || (this.surv && o.team === f.team) || o.ko || o.inv > 0 || f.hits.has(o) || o.down > 0) continue;
       const d = (o.x - f.x) * f.dir; if (d < -0.3 || d > m.reach || Math.abs(o.y - f.y) > (m.low ? 0.5 : 1.5)) continue;
       f.hits.add(o);
-      const guard = o.block && o.dir !== f.dir && !m.grab, k = f.bot && !o.bot ? this.level.dmg : 1;
+      const guard = o.block && o.dir !== f.dir && !m.grab, k = f.bot && !o.bot ? this.level.dmg * (this.surv ? (this.boss() && f.name === 'Le costaud' ? 0.95 : 0.7) : 1) : 1;
       let dmg = m.dmg * k * (guard ? 0.12 : 1);
       if (guard && o.fresh > 0 && f.move !== 'special') { // parried at the last moment: the attacker is wide open
         o.fresh = 0; o.guard = Math.min(100, o.guard + 20); o.power = Math.min(100, (o.power || 0) + 18); f.move = null; f.stun = 0.62; f.vx = -f.dir * 3; this.stop = 0.1; this.ctx.sfx.post(); this.burst((o.x + f.x) / 2, 1.5, 14); this.say(o, 'Parade parfaite'); if (o.p.inp) this.ctx.rumble(o.p, 0.6, 120); continue;
@@ -171,7 +182,7 @@ export default class Fight {
         this.burst(o.x - f.dir * 0.25, o.y + (m.low ? 0.4 : 1.55), m.dmg);
       }
       o.hp -= dmg; f.dealt += dmg; f.power = Math.min(100, (f.power || 0) + (guard ? 5 : m.dmg * 1.7)); o.power = Math.min(100, (o.power || 0) + dmg * 1.1);
-      if (o.hp <= 0) { o.hp = 0; o.ko = true; o.move = null; o.vx = f.dir * 7; o.vy = 5; o.y = Math.max(o.y, 0.01); this.stop = 0.22; if (this.all.filter((q) => !q.ko).length <= 1) this.slow = 0.95; }
+      if (o.hp <= 0) { o.hp = 0; o.ko = true; f.kos = (f.kos || 0) + 1; o.move = null; o.vx = f.dir * 7; o.vy = 5; o.y = Math.max(o.y, 0.01); this.stop = 0.22; if (this.all.filter((q) => !q.ko).length <= 1) this.slow = 0.95; }
     }
   }
   say(f, text) { f.note = { text, until: this.ctx.time() + 1.1 }; }
@@ -224,11 +235,12 @@ export default class Fight {
         if (f.move === 'special') { P.al = P.ar = k > 0 ? 1.57 : -0.7; P.bl = P.br = k > 0 ? 0 : 1.6; P.lean = k > 0 ? -0.4 : 0.25; P.y = -0.12; }
       } else if (f.stun > 0) { P.al = 0.5; P.ar = 0.1; P.bl = P.br = 0.5; P.lean = 0.38; }
       if (f.down > 0 || f.ko) { P.lean = 1.5; P.y = 0.12; P.al = 2.6; P.ar = 2.8; P.bl = P.br = 0.2; P.ll = 0.1; P.lr = -0.1; }
-      if (this.pause > 0 && f.wins && !f.ko && this.all.filter((q) => !q.ko).length === 1) { P.al = P.ar = 2.8; P.bl = P.br = 0.2; P.y = Math.abs(Math.sin(t * 7)) * 0.16; P.lean = 0; }
+      if (this.surv ? this.pause > 0 && !f.team && !f.ko : this.pause > 0 && f.wins && !f.ko && this.all.filter((q) => !q.ko).length === 1) { P.al = P.ar = 2.8; P.bl = P.br = 0.2; P.y = Math.abs(Math.sin(t * 7)) * 0.16; P.lean = 0; }
       const q = f.pose || (f.pose = { ...P }); for (const k in P) q[k] += (P[k] - q[k]) * a;
       u.legL.rotation.z = q.ll; u.legR.rotation.z = q.lr; u.armL.rotation.z = q.al; u.armR.rotation.z = q.ar; u.elbowL.rotation.z = q.bl; u.elbowR.rotation.z = q.br;
       g.rotation.order = 'YXZ'; g.rotation.set(0, f.dir > 0 ? -0.22 : Math.PI + 0.22, q.lean); g.position.set(f.x, f.y + q.y, (this.all.indexOf(f) - (this.all.length - 1) / 2) * (this.all.length > 2 ? 0.45 : 0.1));
-      g.visible = !(f.inv > 0 && !f.ghost && Math.floor(t * 18) % 2);
+      if (this.surv && f.team) { const s = this.boss() && f.name === 'Le costaud' ? 2.12 : 1.75; if (g.scale.x !== s) g.scale.setScalar(s); }
+    g.visible = !f.off && !(f.inv > 0 && !f.ghost && Math.floor(t * 18) % 2);
     }
     for (const s of this.sparks) if (s.visible) { const u = s.userData; u.t -= dt; s.position.x += u.v[0] * dt; s.position.y += u.v[1] * dt; s.position.z += u.v[2] * dt; s.scale.setScalar(Math.max(0.01, u.t * 3.4)); s.rotation.z = Math.atan2(u.v[1], u.v[0]); if (u.t <= 0) s.visible = false; }
     this.shake = Math.max(0, this.shake - dt * 1.2);
@@ -265,23 +277,28 @@ export default class Fight {
     g.visible = !(f.inv > 0 && !f.ghost && Math.floor(t * 18) % 2);
   }
   camera(p, cam, dt) {
-    const xs = this.all.filter((f) => !f.ko || this.pause > 0).map((f) => f.x || 0), lo = Math.min(...xs), hi = Math.max(...xs), mid = (lo + hi) / 2, asp = innerWidth / innerHeight;
+    const xs = this.all.filter((f) => !f.off && (!f.ko || this.pause > 0)).map((f) => f.x || 0), lo = Math.min(...xs), hi = Math.max(...xs), mid = (lo + hi) / 2, asp = innerWidth / innerHeight;
     const z = clamp((hi - lo + 5.5) / Math.min(asp, 1.9) / 0.72, 5.9, 21), a = cam.userData.on ? 1 - Math.exp(-dt * 5) : 1; cam.userData.on = true; cam.fov = 38;
     const s = cam.userData.s || (cam.userData.s = { x: mid, z }); s.x += (clamp(mid, -6, 6) - s.x) * a; s.z += (z - s.z) * a;
     const k = this.shake; cam.position.set(s.x + (Math.random() - 0.5) * k, 2 + s.z * 0.1 + (Math.random() - 0.5) * k, s.z); cam.lookAt(s.x, (this.all.length > 2 ? 1.95 : 1.35) + s.z * 0.035, 0); // two rows of bars need more room at the top
     followSun(this.scene, 0, 0, 0);
   }
+  // whose bars are on screen: the players on the left, their opponents on the right
+  shown() { if (!this.surv) return this.all; const H = this.men, W = this.all.filter((f) => f.team && !f.off), out = []; for (let i = 0; i < Math.max(H.length, W.length); i++) out.push(H[i] || { blank: true }, W[i] || { blank: true }); while (out.length && out[out.length - 1].blank) out.pop(); return out; }
   hud() {
-    const hx = (c) => '#' + c.toString(16).padStart(6, '0'), bar = (f, i) => `<div class="fb ${i % 2 ? 'r' : ''} ${f.ko ? 'ko' : ''}" style="--c:${hx(f.color)}" data-note="${this.noteOf(f)}"><div class="fbn"><b>${esc(f.name)}</b><span>${'●'.repeat(f.wins)}${'○'.repeat(Math.max(0, NEED - f.wins))}</span></div><div class="fbh"><i style="width:${Math.round(f.hp ?? 100)}%"></i></div><div class="fbp ${f.power >= 100 ? 'full' : ''}"><i style="width:${Math.round(f.power || 0)}%"></i></div></div>`;
+    const hx = (c) => '#' + c.toString(16).padStart(6, '0'), bar = (f, i) => f.blank ? '<div class="fb blank"></div>' : `<div class="fb ${i % 2 ? 'r' : ''} ${f.ko ? 'ko' : ''}" style="--c:${hx(f.color)}" data-note="${this.noteOf(f)}"><div class="fbn"><b>${esc(f.name)}</b><span>${this.surv ? (f.team ? '' : `${f.kos || 0} K.-O.`) : '●'.repeat(f.wins) + '○'.repeat(Math.max(0, NEED - f.wins))}</span></div><div class="fbh"><i style="width:${Math.round(f.hp ?? 100)}%"></i></div><div class="fbp ${f.power >= 100 ? 'full' : ''}"><i style="width:${Math.round(f.power || 0)}%"></i></div></div>`;
     const ready = this.all.find((f) => !f.bot && f.p.local && f.power >= 100 && !f.ko);
-    return `<div class="fbars n${this.all.length}">${this.all.map(bar).join('')}</div><div class="ftime">${Math.max(0, Math.ceil(this.left))}</div>` + (ready ? `<div class="turbo">Attaque spéciale : B puis X</div>` : '');
+    const A = this.shown(); return `<div class="fbars n${A.length}">${A.map(bar).join('')}</div><div class="ftime">${this.surv ? `<small>Vague</small>${this.round}` : Math.max(0, Math.ceil(this.left))}</div>` + (ready ? `<div class="turbo">Attaque spéciale : B puis X</div>` : '');
   }
   results() {
     if (!this.over) return null;
+    if (this.surv) { const n = this.round - 1; return { title: `${n} vague${n > 1 ? 's' : ''} repoussée${n > 1 ? 's' : ''}`, rows: this.men.slice().sort((a, b) => (b.kos || 0) - (a.kos || 0) || b.dealt - a.dealt).map((f) => ({ id: f.id, name: f.name, color: f.color, value: `${f.kos || 0} K.-O.` })) }; }
     const rows = this.all.slice().sort((a, b) => b.wins - a.wins || b.dealt - a.dealt).map((f) => ({ id: f.id, name: f.name + (f.bot ? ' (ordi)' : ''), color: f.color, value: `${f.wins} manche${f.wins > 1 ? 's' : ''}` }));
     const w = rows[0], me = this.all.filter((f) => !f.bot);
     return { title: me.length === 1 ? (me[0].id === w.id ? 'Vous gagnez le combat' : `${this.all.find((f) => f.id === w.id).name} gagne le combat`) : `${w.name} gagne le combat`, rows };
   }
+  scoreOf() { return this.surv ? { score: this.round - 1, unit: `vague${this.round > 2 ? 's' : ''} repoussée${this.round > 2 ? 's' : ''}`, worth: 9 } : {}; }
+  skill(p) { if (this.surv) return clamp((this.round - 7) / 6, -1, 1); const f = this.all.find((q) => q.id === p.id), top = Math.max(...this.all.map((q) => q.wins)); return f.wins === top ? 1 : f.wins ? -0.3 : -0.9; }
   outcome(p) { const f = this.all.find((q) => q.id === p.id), place = 1 + this.all.filter((q) => q !== f && q.wins > f.wins).length; return { finished: this.over, place, of: this.all.length, perfect: !!f.perfect }; }
   event() {}
   pack() { return []; }
@@ -291,7 +308,7 @@ export default class Fight {
   snap() {
     const c = [], F = []; for (const f of this.all) {
       c.push(f.x, f.y, f.vx, f.hp, f.power || 0); const n = this.noteOf(f), q = (v) => Math.round((v || 0) * 100) / 100;
-      F.push([f.move ? KEYS.indexOf(f.move) : -1, q(f.t), q(f.stun), q(f.down), f.dir, (f.block ? 1 : 0) | (f.ko ? 2 : 0) | (f.ghost ? 4 : 0) | (f.perfect ? 8 : 0) | (f.bot ? 16 : 0), q(f.dodge), q(f.inv), f.wins, Math.round(f.dealt), n]);
+      F.push([f.move ? KEYS.indexOf(f.move) : -1, q(f.t), q(f.stun), q(f.down), f.dir, (f.block ? 1 : 0) | (f.ko ? 2 : 0) | (f.ghost ? 4 : 0) | (f.perfect ? 8 : 0) | (f.bot ? 16 : 0) | (f.off ? 32 : 0), q(f.dodge), q(f.inv), f.wins, Math.round(f.dealt), n, f.kos || 0]);
     }
     return { c, d: { F, g: [this.round, this.left, this.pause, this.over ? 1 : 0, this.stop > 0 ? 1 : 0].map((v) => Math.round(v * 100) / 100) } };
   }
@@ -302,7 +319,7 @@ export default class Fight {
     d.F.forEach((q, i) => {
       const f = this.all[i]; if (!f) return; [f.x, f.y, f.vx, f.hp, f.power] = c.slice(i * 5, i * 5 + 5);
       f.move = q[0] < 0 ? null : KEYS[q[0]]; f.t = q[1] + go; f.stun = Math.max(0, q[2] - go); f.down = Math.max(0, q[3] - go); f.dir = q[4]; f.block = !!(q[5] & 1); f.ko = !!(q[5] & 2); f.ghost = !!(q[5] & 4); f.perfect = !!(q[5] & 8); if (q[5] & 16 && !f.bot) { f.bot = true; f.name += ' (ordi)'; }
-      f.dodge = Math.max(0, q[6] - go); f.inv = Math.max(0, q[7] - go); f.wins = q[8]; f.dealt = q[9]; f.said = q[10]; f.walk += Math.abs(f.vx) * dt;
+      f.dodge = Math.max(0, q[6] - go); f.inv = Math.max(0, q[7] - go); f.wins = q[8]; f.dealt = q[9]; f.said = q[10]; f.kos = q[11] || 0; f.off = !!(q[5] & 32); if (this.surv && f.team) f.name = this.boss() && f.id === 'F0' ? 'Le costaud' : BOTS[+f.id[1]]; f.walk += Math.abs(f.vx) * dt;
       // one's own fighter answers at once
       if (f.p.local && !f.bot) { const L = f.lead || (f.lead = new Lead()), x = (f.p.inp || {}).x || 0, ok = this.ctx.running() && !this.pause && !f.move && !f.block && !f.stun && !f.down && !f.ko && !f.dodge; L.push(ok ? x * (x * f.dir >= 0 ? 5 : 4) : 0, 0, dt, this.ctx.lag()); f.x = clamp(f.x + L.x, -EDGE + 0.4, EDGE - 0.4); if (ok && Math.abs(x) > 0.2 && Math.abs(f.vx) < 0.8) f.vx = x * 4; }
     });

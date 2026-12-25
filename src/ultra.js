@@ -1,12 +1,13 @@
 // "Ultra réaliste": the golden-hour look of the highland towns. Sky, cobbles, town houses with
 // balconies and shop fronts, lanterns, market stalls and inhabited hills. All the scenery is built
 // from small templates that are merged by area, so a whole town costs a few dozen draw calls.
+import { distant } from './batch.js';
 import { THREE, rng, tex, canvasTex, skin, MOBILE } from './gfx.js';
 import { natureReady, photo, plantTrees, wind } from './nature.js';
 import { humansReady, makeCrowd } from './human.js';
 
 let on = false;
-export const setUltra = (v) => { on = !!v; skin.bg = on ? '#2b1c19' : '#14213d'; skin.house = on ? oneHouse : null; };
+export const setUltra = (v, rich) => { on = !!v; skin.bg = on ? '#2b1c19' : '#14213d'; skin.house = rich ? oneHouse : null; };
 export const isUltra = () => on;
 
 /* ---------- light and sky ---------- */
@@ -250,7 +251,7 @@ export class Town {
       for (const e of list) { const b = e.P[l], t = l === 'wall' || l === 'brick' ? e.wall : l === 'roof' ? e.roof : null, m = b.p.length / 3; for (let i = 0; i < m; i++) { const a = i * 3, d = (v + i) * 3, X = b.p[a] * e.k, Y = b.p[a + 1] * e.k, Z = b.p[a + 2] * e.k; p[d] = e.x + X * e.c + Z * e.s; p[d + 1] = e.y + Y; p[d + 2] = e.z - X * e.s + Z * e.c; n[d] = b.n[a] * e.c + b.n[a + 2] * e.s; n[d + 1] = b.n[a + 1]; n[d + 2] = -b.n[a] * e.s + b.n[a + 2] * e.c; c[d] = b.c[a] * (t ? t[0] : 1); c[d + 1] = b.c[a + 1] * (t ? t[1] : 1); c[d + 2] = b.c[a + 2] * (t ? t[2] : 1); } u.set(b.u, v * 2); for (let i = 0; i < b.i.length; i++) idx[q++] = b.i[i] + v; v += m; }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1)); const mesh = new THREE.Mesh(g, M[l]); if (l === 'glass' || l === 'lit' || l === 'sign') mesh.userData.noCast = true; G.add(mesh);
     }
-    this.cells.clear(); scene.add(G); return G;
+    this.cells.clear(); G.userData.keep = true; for (const m of G.children) distant(m); scene.add(G); return G;
   }
 }
 const kit = {}; const K = (k, f) => (kit[k] ||= f());

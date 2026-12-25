@@ -3,7 +3,9 @@
 import { THREE, makeTag, sceneWithSky, followSun, enableShadows } from '../gfx.js';
 import { makeBmx } from '../bikes.js';
 import { makeCourse, buildDownhill, HW } from '../downhill.js';
+import { compact, mergeUnder } from '../batch.js';
 import { Fx, wind } from '../nature.js';
+import { blend } from '../variants.js';
 
 const G = 9.8, TAU = Math.PI * 2, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const fmt = (s) => (s == null ? '—' : `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`), num = (n) => Math.round(n).toLocaleString('fr-FR').replace(/\u202f/g, ' ');
@@ -15,11 +17,11 @@ export default class Bmx {
   static goal = 'A tenu puis relâché : saut. En l’air, le stick fait les figures. Retombez droit.';
 
   constructor(ctx) {
-    this.ctx = ctx; this.level = LEVEL[ctx.diffId] || LEVEL.normal; this.scene = sceneWithSky(ctx.renderer, 0xe0c9a0, 0.0028); this.scene.userData.moodId = 'clear'; this.scene.userData.renderer = ctx.renderer;
-    this.C = makeCourse(); this.end = this.C.len - 22; this.fans = buildDownhill(this.scene, ctx.renderer, this.C).fans; this.first = null; enableShadows(this.scene);
+    this.ctx = ctx; this.level = blend(LEVEL, ctx.level ?? 1); this.scene = sceneWithSky(ctx.renderer, 0xe0c9a0, 0.0028); this.scene.userData.moodId = 'clear'; this.scene.userData.renderer = ctx.renderer;
+    this.C = makeCourse(); this.end = this.C.len - 22; this.fans = buildDownhill(this.scene, ctx.renderer, this.C).fans; this.first = null; this.grace = ctx.variant === 'style' ? 45 : 25; enableShadows(this.scene); if (ctx.rich) mergeUnder(this.scene, { cell: 130 });
   }
   spawn(p, i) {
-    const m = makeBmx(p.color, { sex: p.sex, skin: p.skin, face: p.face, tone: p.tone ?? undefined }); this.scene.add(m); enableShadows(m); p.mesh = m; const t = makeTag(p.name, p.color); t.position.y = 2.15; m.add(t); p.tag = t;
+    const m = makeBmx(p.color, { sex: p.sex, skin: p.skin, face: p.face, tone: p.tone ?? undefined }); this.scene.add(m); enableShadows(m); if (this.ctx.rich) compact(m, !p.face); p.mesh = m; const t = makeTag(p.name, p.color); t.position.y = 2.15; m.add(t); p.tag = t;
     const lat = [-2.7, -0.9, 0.9, 2.7, -1.8, 1.8][i % 6], s = 1.5 - Math.floor(i / 4) * 1.8; p.b = { s: Math.max(0.6, s), lat, v: 0, vl: 0, vy: 0, y: this.C.base(1), x: 0, z: 0, yaw: 0, air: false, p: 0, pr: 0, w: 0, wr: 0, bar: 0, sup: 0, fly: 0, crouch: 0, charge: 0, fall: 0, safe: 0, pts: 0, wheel: 0, pedal: 0, T: 0, got: {}, chain: 0, chainT: 0, falls: 0, tricks: 0, grind: null, grindM: 0, best: 0, lane: lat, near: 0 }; this.put(p.b);
   }
   remove(p) { if (p.mesh) this.scene.remove(p.mesh); }
@@ -42,6 +44,8 @@ export default class Bmx {
     const b = p.b, C = this.C, m = C.slope(b.s, b.lat), th = Math.atan(m), top = p.bot ? this.level.v : 1, stairs = C.onStairs(b.s), brake = p.ft != null || I.b || y > 0.5;
     b.v += (-G * Math.sin(th) * 0.8 - 0.0135 * b.v * b.v - 0.25 - (stairs ? 1.1 : 0)) * dt; if (brake) b.v -= 9 * dt; else if (b.v < 15 * top && !I.a) { b.v += (b.v < 7 ? 6 : 3.4) * top * dt; b.pedal += (4 + b.v * 0.75) * dt; } else b.pedal += wrap(0 - b.pedal) * dt * 5; b.v = clamp(b.v, p.ft != null ? 0 : 1.5, 24);
     if (stairs && !p.bot && Math.random() < dt * 18) this.ctx.rumble(p, 0.15, 30); b.shake = stairs ? 1 : 0;
+    // crouching at the top of a bump and standing up in the dip gives speed
+    if (!stairs && !brake && Math.abs(m) > 0.09) { const good = m < 0 ? I.a : !I.a; if (C.bumpy(b.s) && good) b.v += Math.abs(m) * 7 * dt; }
     // crouch to load the jump, let go to take off
     if (I.a) b.charge = Math.min(1, b.charge + dt / 0.45); const pop = release('a') && b.charge > 0 ? 2.1 + b.charge * 2.4 : 0; if (!I.a && !pop) b.charge = 0; b.crouch += ((I.a ? 0.55 + b.charge * 0.45 : 0.3) - b.crouch) * Math.min(1, dt * 10);
     for (const q of C.junk) if (Math.abs(q.s - b.s) < 0.65 && Math.abs(q.lat - b.lat) < 0.7 && b.safe <= 0) { this.crash(p, 'Obstacle'); return; }
@@ -119,21 +123,23 @@ export default class Bmx {
   }
 
   /* ---------- on screen ---------- */
-  ranking(players) { return players.filter((p) => p.b).slice().sort((a, c) => { const A = final(a), B = final(c); if (A != null && B != null) return A - B; if (A != null) return -1; if (B != null) return 1; return c.b.s + c.b.pts / 80 - (a.b.s + a.b.pts / 80); }); }
+  ranking(players) { if (this.ctx.variant === 'style') return players.filter((p) => p.b).slice().sort((a, c) => c.b.pts - a.b.pts); return players.filter((p) => p.b).slice().sort((a, c) => { const A = final(a), B = final(c); if (A != null && B != null) return A - B; if (A != null) return -1; if (B != null) return 1; return c.b.s + c.b.pts / 80 - (a.b.s + a.b.pts / 80); }); }
   notice(p) {
-    const b = p.b, t = this.ctx.time(); if (t < 0) return { label: 'Départ', big: 'Prêt ?', sub: 'Pédalez au dernier feu rouge' }; if (p.ft != null) return { label: 'Temps final', big: fmt(final(p)), sub: `${num(b.pts)} points, ${(b.pts / 1000).toFixed(1).replace('.', ',')} s en moins` }; if (b.fall > 0) return { label: 'Chute', big: 'Relevez-vous', sub: '', hot: true };
+    const b = p.b, t = this.ctx.time(); if (t < 0) return { label: 'Départ', big: 'Prêt ?', sub: 'Pédalez au dernier feu rouge' }; if (p.ft != null && this.ctx.variant === 'style') return { label: 'Total', big: `${num(b.pts)} points`, sub: `Meilleure figure : ${num(b.best)}` }; if (p.ft != null) return { label: 'Temps final', big: fmt(final(p)), sub: `${num(b.pts)} points, ${(b.pts / 1000).toFixed(1).replace('.', ',')} s en moins` }; if (b.fall > 0) return { label: 'Chute', big: 'Relevez-vous', sub: '', hot: true };
     if (b.grind) return { label: 'Rampe', big: `${Math.round(b.grindM)} m`, sub: 'A pour sauter', hot: true };
     if (b.air && b.T > 0.25) { const f = Math.abs(b.p - b.p0), n = []; if (f > 2) n.push(b.p > b.p0 ? 'Salto arrière' : 'Salto avant'); if (Math.abs(b.w) > 2) n.push('360'); if (b.sup > 0.5) n.push('Superman'); if (b.bar > 0 || b.got.bar) n.push('Barspin'); return { label: 'En l’air', big: n.join(' + ') || `${(b.y - this.C.ground(b.s, b.lat)).toFixed(1).replace('.', ',')} m`, sub: this.straight(b, 0.95) ? 'Droit' : 'Redressez avant de toucher le sol', hot: true }; }
     if (b.flash && t < b.flash.until) return { label: b.flash.chain > 1 ? `Enchaînement ×${b.flash.chain}` : 'Réussi', big: b.flash.text, sub: `+${num(b.flash.pts)} points`, hot: true }; return null;
   }
   hud(p, players) {
-    const b = p.b, rank = this.ranking(players).indexOf(p) + 1, t = Math.max(0, this.ctx.time()), n = this.notice(p), left = this.first != null && p.ft == null ? Math.max(0, Math.ceil(this.first + 25 - t)) : null, at = (q) => clamp((q.b.s / this.end) * 100, 0, 100), hx = (c) => '#' + c.toString(16).padStart(6, '0');
+    const b = p.b, rank = this.ranking(players).indexOf(p) + 1, t = Math.max(0, this.ctx.time()), n = this.notice(p), left = this.first != null && p.ft == null ? Math.max(0, Math.ceil(this.first + this.grace - t)) : null, at = (q) => clamp((q.b.s / this.end) * 100, 0, 100), hx = (c) => '#' + c.toString(16).padStart(6, '0');
     return `<div class="tower">${players.length > 1 ? `<div class="pos">${rank}<sup>${rank === 1 ? 'er' : 'e'}</sup></div>` : ''}<div class="info"><b>${num(b.pts)} points</b><span>${Math.round(b.v * 3.6)} km/h</span></div></div><div class="clock">${fmt(p.ft ?? t)}${left != null ? `<small>Fin de course dans ${left} s</small>` : ''}</div>` + (n ? `<div class="turbo">${n.label} : ${n.big}${n.sub ? `<small>${n.sub}</small>` : ''}</div>` : '') +
       `<div class="track"><div class="line"></div><div class="flag"></div>${players.filter((q) => q.b).map((q) => `<i class="${q === p ? 'me' : ''}" style="--c:${hx(q.color)};left:${at(q)}%"></i>`).join('')}</div>`;
   }
   results(players) {
-    const t = this.ctx.time(), men = players.filter((p) => !p.bot), done = men.every((p) => p.ft != null); if (!done && !(this.first != null && t > this.first + 25)) return null; if (done && men.length && t < Math.max(...men.map((p) => p.ft)) + 1.2) return null;
+    const t = this.ctx.time(), men = players.filter((p) => !p.bot), done = men.every((p) => p.ft != null); if (!done && !(this.first != null && t > this.first + this.grace)) return null; if (done && men.length && t < Math.max(...men.map((p) => p.ft)) + 1.2) return null;
+    if (this.ctx.variant === 'style') return { title: 'Concours de figures', rows: this.ranking(players).map((p) => ({ id: p.id, name: p.name + (p.bot ? ' (ordi)' : ''), color: p.color, value: `${num(p.b.pts)} points` })) };
     return { title: 'Classement', rows: this.ranking(players).map((p) => ({ id: p.id, name: p.name + (p.bot ? ' (ordi)' : ''), color: p.color, value: p.ft != null ? `${fmt(final(p))} (${num(p.b.pts)} pts)` : `${Math.round((p.b.s / this.end) * 100)} %` })) };
   }
+  scoreOf(p) { return this.ctx.variant === 'style' ? { score: p.b.pts, unit: 'points de figures', worth: 0.004 } : {}; }
   outcome(p) { const R = this.ranking(this.all || [p]); return { finished: p.ft != null, place: R.indexOf(p) + 1, of: R.length, st: { style: Math.round(p.b.pts / 4) }, clean: p.b.falls === 0 && p.ft != null, big: p.b.best }; }
 }

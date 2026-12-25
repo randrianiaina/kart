@@ -1,6 +1,7 @@
 // Solo screen: single race, championships, time trial, and the player's progress.
 import * as G from './progress.js';
 import { TRACKS } from './tracks.js';
+import { VARIANTS, variantInfo, levelName } from './variants.js';
 import { VEHICLES } from './vehicles.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,8 +13,8 @@ const stars = (n) => `<i class="st" aria-label="${n} étoile${n > 1 ? 's' : ''} 
 const medal = (m) => `<i class="md m${m}" title="${G.MEDALS[m] || 'Pas encore de médaille'}"></i>`;
 const TABS = { race: 'Course', cup: 'Championnat', trial: 'Contre-la-montre', me: 'Progression' };
 
-export const solo = { tab: 'race', diff: 'normal', cup: 'centre' };
-try { const s = JSON.parse(localStorage.getItem('tr-solo') || '{}'); if (TABS[s.tab]) solo.tab = s.tab; if (G.DIFFS[s.diff]) solo.diff = s.diff; if (G.CUPS[s.cup]) solo.cup = s.cup; } catch (e) {}
+export const solo = { tab: 'race', diff: 'auto', cup: 'centre' };
+try { const s = JSON.parse(localStorage.getItem('tr-solo') || '{}'); if (TABS[s.tab]) solo.tab = s.tab; if (G.LEVELS[s.diff]) solo.diff = s.diff; if (G.CUPS[s.cup]) solo.cup = s.cup; } catch (e) {}
 const keep = () => { try { localStorage.setItem('tr-solo', JSON.stringify(solo)); } catch (e) {} };
 
 const chips = (list, on, attr) => `<div class="styles" role="radiogroup">${list.map(([k, html, off]) => `<button type="button" role="radio" aria-checked="${k === on}" class="${k === on ? 'on' : ''}" data-${attr}="${k}" ${off ? 'disabled' : ''}>${html}</button>`).join('')}</div>`;
@@ -24,7 +25,8 @@ export function levelCard() {
   return `<div class="lvl"><b class="lvn">${L.level}</b><div class="lvi"><div class="lvt"><b>${L.title}</b><span>${Math.round(L.into)} / ${L.size} XP</span></div>${bar(L.into, L.size)}` +
     `<small>${next.length ? `Au niveau ${L.level + 1} : ${next.join(', ')}` : `Niveau ${L.level + 1} à atteindre`}</small></div><div class="lvs"><b>${G.starCount()}</b><span>étoiles sur ${G.maxStars()}</span></div></div>`;
 }
-const diffBox = () => `<div class="stylebox"><p class="slabel">Difficulté</p>${chips(Object.entries(G.DIFFS).map(([k, d]) => [k, d.name]), solo.diff, 'diff')}<p class="shint">Une victoire vaut ${G.DIFFS[solo.diff].stars} étoile${G.DIFFS[solo.diff].stars > 1 ? 's' : ''} sur le circuit.</p></div>`;
+const diffBox = () => { const n = G.DIFFS[levelName(G.levelFor('kart', solo.diff))].stars; return `<div class="stylebox"><p class="slabel">Difficulté</p>${chips(Object.entries(G.LEVELS), solo.diff, 'diff')}<p class="shint">${solo.diff === 'auto' ? `Le niveau suit vos résultats. En ce moment : ${G.skillName('kart')}. ` : ''}Une victoire vaut ${n} étoile${n > 1 ? 's' : ''} sur le circuit.</p></div>`; };
+const rulesBox = (cur) => `<div class="stylebox"><p class="slabel">Mode de jeu</p>${chips(VARIANTS.kart.map(([k, n]) => [k, n]), cur, 'rules')}<p class="shint">${variantInfo('kart', cur)[2]}</p></div>`;
 const trackBox = (cur, mark) => `<div class="stylebox"><p class="slabel">Circuit</p>${chips(Object.keys(TRACKS).map((t) => [t, `<span class="nm">${label(t)} ${mark(t)}</span>`]), cur, 'strack').replace(/data-strack="([\w-]+)"/g, '$& style="--img:url(assets/shots/t-$1.webp)"')}<p class="shint">${TRACKS[cur].hint}</p></div>`;
 
 // h: { track, veh, drive, color, pickTrack, pickColor, garage, start }
@@ -34,11 +36,11 @@ export function renderSolo(h) {
   $('soloLevel').innerHTML = levelCard();
   $('soloTabs').innerHTML = Object.entries(TABS).map(([k, n]) => `<button type="button" role="tab" aria-selected="${k === t}" class="${k === t ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('');
   let html = '', go = 'Lancer la course';
-  if (t === 'race') html = trackBox(h.track, (k) => stars(G.P.stars[k] || 0)) + diffBox();
+  if (t === 'race') html = trackBox(h.track, (k) => stars(G.P.stars[k] || 0)) + rulesBox(h.rules) + diffBox();
   if (t === 'cup') {
     if (C) {
       go = `Reprendre, course ${C.i + 1} sur ${G.CUPS[C.id].tracks.length}`;
-      html = `<div class="stylebox"><p class="slabel">${G.CUPS[C.id].name}, en cours</p><p class="lead">Prochain circuit : ${label(G.CUPS[C.id].tracks[C.i])}. Vous avez ${C.pts.L0 || 0} points, en ${G.DIFFS[C.diff].name}, avec ${VEHICLES[C.veh].name}.</p><button type="button" class="ibtn" data-dropcup="1" style="align-self:flex-start">Abandonner ce championnat</button></div>`;
+      html = `<div class="stylebox"><p class="slabel">${G.CUPS[C.id].name}, en cours</p><p class="lead">Prochain circuit : ${label(G.CUPS[C.id].tracks[C.i])}. Vous avez ${C.pts.L0 || 0} points, difficulté ${(G.LEVELS[C.diff] || 'Normal').toLowerCase()}, avec ${VEHICLES[C.veh].name}.</p><button type="button" class="ibtn" data-dropcup="1" style="align-self:flex-start">Abandonner ce championnat</button></div>`;
     } else {
       go = 'Commencer le championnat';
       html = `<div class="cups" role="radiogroup" aria-label="Championnat">${Object.entries(G.CUPS).map(([k, c]) => `<button type="button" role="radio" aria-checked="${k === solo.cup}" class="cup ${k === solo.cup ? 'on' : ''}" data-cup="${k}">${medal(G.P.cups[k] || 0)}<b>${c.name}</b><span>${c.tracks.map(short).join(', ')}</span></button>`).join('')}</div>` + diffBox();
@@ -65,7 +67,7 @@ export function renderSolo(h) {
   $('soloGo').hidden = t === 'me'; $('soloGo').querySelector('span').textContent = go;
   const on = (sel, fn) => $('solo').querySelectorAll(`[data-${sel}]`).forEach((b) => b.addEventListener('click', () => { fn(b.dataset[sel]); keep(); h.refresh(); }));
   on('tab', (v) => { solo.tab = v; }); on('diff', (v) => { solo.diff = v; }); on('cup', (v) => { solo.cup = v; });
-  on('strack', (v) => h.pickTrack(v)); on('paint', (v) => h.pickColor(+v)); on('dropcup', () => { G.P.cup = null; G.save(); });
+  on('rules', (v) => h.pickRules(v)); on('strack', (v) => h.pickTrack(v)); on('paint', (v) => h.pickColor(+v)); on('dropcup', () => { G.P.cup = null; G.save(); });
   // the buttons were redrawn: give the keyboard focus back to the same one
   if (focus) for (const k in focus) { const b = $('solo').querySelector(`[data-${k}="${focus[k]}"]`); if (b) { b.focus({ preventScroll: true }); break; } }
 }
@@ -75,6 +77,6 @@ export function gainHtml(out) {
   if (!out) return '';
   const up = out.after.level > out.before.level;
   return `<div class="gain">${out.stars ? `<p class="big">${stars(out.stars)}</p>` : ''}${out.medal ? `<p class="big">${medal(out.medal)} Médaille : ${G.MEDALS[out.medal]}</p>` : ''}` +
-    `<ul>${out.lines.map(([t, n]) => `<li><span>${t}</span><b>+${n} XP</b></li>`).join('')}</ul>` +
+    (out.record ? `<p class="big">Votre record : ${out.record}</p>` : '') + `<ul>${out.lines.map(([t, n]) => `<li><span>${t}</span><b>+${n} XP</b></li>`).join('')}</ul>` +
     (up ? `<p class="up">Niveau ${out.after.level} : ${out.after.title}${out.unlocked.length ? `<span>Débloqué. ${out.unlocked.join(', ')}</span>` : ''}</p>` : '') + levelCard() + '</div>';
 }

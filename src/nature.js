@@ -1,6 +1,7 @@
 // Photographic ground, road and trees. Everything has a fallback: if the files are missing the
 // procedural surfaces of gfx.js are used instead.
 import * as THREE from 'three';
+import { distant } from './batch.js';
 
 let T = null, loading = null;
 export const natureReady = () => !!T;
@@ -114,13 +115,14 @@ vShade=aShade;
 }
 // list: [x, y, z, scale, violet, tall]; three shapes of each kind, drawn as instances
 export function plantTrees(list, rnd, light) {
-  const G = new THREE.Group(), sets = new Map(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
-  for (const t of list) { const k = `${t[5] ? 'tall' : t[4] ? 'umbrella' : rnd() < 0.7 ? 'round' : 'umbrella'}|${1 + Math.floor(rnd() * 3)}|${t[4] ? 1 : 0}`; if (!sets.has(k)) sets.set(k, []); sets.get(k).push(t); }
+  const G = new THREE.Group(), sets = new Map(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color(), wide = list.length > 40; G.userData.keep = true;
+  // over a large area, one shape of each kind per square of land, so that what is out of sight costs nothing
+  for (const t of list) { const X = Math.floor(t[0] / 130), Z = Math.floor(t[2] / 130), k = `${t[5] ? 'tall' : t[4] ? 'umbrella' : rnd() < 0.75 || wide && (X + Z) % 3 ? 'round' : 'umbrella'}|${wide ? 1 + (((X * 7 + Z * 3) % 3) + 3) % 3 : 1 + Math.floor(rnd() * 3)}|${t[4] ? 1 : 0}${wide ? `|${X},${Z}` : ''}`; if (!sets.has(k)) sets.set(k, []); sets.get(k).push(t); }
   const bark = new THREE.MeshStandardMaterial({ map: T.bark, roughness: 0.95 }), mats = [leafMaterial(false), leafMaterial(true)];
   for (const [k, l] of sets) {
     const [kind, seed, vio] = k.split('|'), g = treeGeo(kind, +seed), w = new THREE.InstancedMesh(g.wood, bark, l.length), f = new THREE.InstancedMesh(g.leaves, mats[+vio], l.length);
     l.forEach(([x, y, z, s], i) => { m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, rnd() * 6.28), new THREE.Vector3(s, s * (0.9 + rnd() * 0.25), s)); w.setMatrixAt(i, m); f.setMatrixAt(i, m); f.setColorAt(i, c.setHSL(0.2 + rnd() * 0.06, 0.12, 0.72 + rnd() * 0.28)); });
-    f.userData.noCast = !!light; f.userData.noAO = true; f.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mats[+vio].map, alphaTest: 0.42 }); G.add(w, f);
+    f.userData.noCast = !!light; f.userData.noAO = true; f.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: mats[+vio].map, alphaTest: 0.42 }); G.add(w, f); if (wide) { distant(w); distant(f); }
   }
   return G;
 }

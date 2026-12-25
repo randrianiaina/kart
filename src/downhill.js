@@ -16,13 +16,13 @@ PLAN.splice(PLAN.length - 2, 0, ...PLAN.slice(10, 30).map((q) => (q[0] === 'ramp
 const STAIR = 0.4; // fall per metre on the steps
 
 export function makeCourse() {
-  const H = [0], stairs = [], ramps = [], rails = [], tables = []; let s = 0; const at = () => H[H.length - 1], push = (len, f) => { const y0 = at(), n = Math.round(len / DS); for (let i = 1; i <= n; i++) H.push(y0 + f((i / n) * len, len)); s += n * DS; };
+  const H = [0], stairs = [], ramps = [], rails = [], tables = [], bumps = []; let s = 0; const at = () => H[H.length - 1], push = (len, f) => { const y0 = at(), n = Math.round(len / DS); for (let i = 1; i <= n; i++) H.push(y0 + f((i / n) * len, len)); s += n * DS; };
   for (const [k, a, b, c, d] of PLAN) {
     if (k === 'slope') push(a, (x) => -b * x);
     else if (k === 'stairs') { const s0 = s; push(a, (x) => -STAIR * x); stairs.push([s0, s]); if (b) for (const lat of [-1.9, 1.9]) rails.push({ s0: s0 - 0.6, s1: s + 1, lat }); }
     else if (k === 'ramp') ramps.push({ s: s, lat: a, len: 3.8, h: b || 1.1, half: 1.9 });
     else if (k === 'table') { const s0 = s; push(a, (x, L) => d * (1 - Math.cos((x / L) * Math.PI * 0.62)) / (1 - Math.cos(Math.PI * 0.62))); push(b, (x) => -0.03 * x); push(c, (x, L) => -(d + 0.5) * (0.5 - 0.5 * Math.cos((x / L) * Math.PI))); tables.push([s0, s]); }
-    else if (k === 'bumps') push(a, (x) => 0.42 * (0.5 - 0.5 * Math.cos((x / 6) * Math.PI * 2)) - 0.05 * x);
+    else if (k === 'bumps') { const s0 = s; push(a, (x) => 0.42 * (0.5 - 0.5 * Math.cos((x / 6) * Math.PI * 2)) - 0.05 * x); bumps.push([s0, s]); }
   }
   // a ramp stands at the end of the stretch before it
   for (const r of ramps) r.s -= r.len;
@@ -32,7 +32,7 @@ export function makeCourse() {
   C.slope = (x, lat) => (C.ground(x + 0.05, lat) - C.ground(x - 0.45, lat)) / 0.5;
   // the street winds gently along +X
   const Z = (x) => 20 * Math.sin(x / 95) + 7 * Math.sin(x / 41 + 1); C.at = (x, lat = 0) => { const z = Z(x), t = (Z(x + 0.5) - Z(x - 0.5)), l = Math.hypot(1, t); return [x - (t / l) * lat, z + (1 / l) * lat, Math.atan2(-t, 1)]; };
-  C.onStairs = (x) => stairs.some(([a, b]) => x >= a && x <= b); C.railAt = (x, lat) => rails.find((r) => x >= r.s0 && x <= r.s1 && Math.abs(lat - r.lat) < 0.6); C.railY = (r, x) => C.base(Math.max(r.s0 + 0.6, Math.min(r.s1 - 1, x))) + 0.72 - (x > r.s1 - 1 ? (x - r.s1 + 1) * 0.12 : 0);
+  C.bumpy = (x) => bumps.some(([a, b]) => x >= a && x <= b); C.onStairs = (x) => stairs.some(([a, b]) => x >= a && x <= b); C.railAt = (x, lat) => rails.find((r) => x >= r.s0 && x <= r.s1 && Math.abs(lat - r.lat) < 0.6); C.railY = (r, x) => C.base(Math.max(r.s0 + 0.6, Math.min(r.s1 - 1, x))) + 0.72 - (x > r.s1 - 1 ? (x - r.s1 + 1) * 0.12 : 0);
   // pots and crates left along the walls
   const q = rng(77); C.junk = []; for (let x = 46; x < len - 60; x += 17 + q() * 16) { if (C.onStairs(x) || ramps.some((r) => x > r.s - 9 && x < r.s + r.len + 20) || tables.some(([a, b]) => x > a - 6 && x < b + 8)) continue; C.junk.push({ s: x, lat: (q() < 0.5 ? -1 : 1) * (2.7 + q() * 1.2), kind: Math.floor(q() * 3) }); }
   return C;

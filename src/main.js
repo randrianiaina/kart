@@ -10,6 +10,7 @@ import { TRACKS } from './tracks.js';
 import { loadReal, realData } from './real.js';
 import { VEHICLES, vehicleId, vehicleReady, loadVehicles } from './vehicles.js';
 import * as Prog from './progress.js';
+import { VARIANTS, variantOf, variantInfo, blend, levelName } from './variants.js';
 import { humansReady, loadHumans, SKINS } from './human.js';
 import { natureReady, loadNature } from './nature.js';
 import { solo, renderSolo, gainHtml } from './solo.js';
@@ -18,6 +19,7 @@ import Kart from './modes/kart.js';
 import Platform from './modes/platform.js';
 import Adventure from './modes/adventure.js';
 import { setUltra } from './ultra.js';
+import { cullFar } from './batch.js';
 import { HUD } from './hud.js';
 import Foot, { SIZES } from './modes/foot.js';
 import Fight from './modes/fight.js';
@@ -171,40 +173,44 @@ function renderWho() {
 renderWho();
 
 /* ---------- football and fight options ---------- */
-const match = { size: 5, minutes: 3, versus: false, fighters: 2, diff: 'normal', games: 3, double: false, moto: 'scrambler' };
-try { const m = JSON.parse(localStorage.getItem('tr-match') || '{}'); if (SIZES[m.size]) match.size = +m.size; if ([2, 3, 5].includes(m.minutes)) match.minutes = m.minutes; if ([2, 3, 4].includes(m.fighters)) match.fighters = m.fighters; if (Prog.DIFFS[m.diff]) match.diff = m.diff; match.versus = !!m.versus; match.double = !!m.double; match.moto = bikeId(m.moto); if ([2, 3, 6].includes(m.games)) match.games = m.games; } catch (e) {}
+const match = { variants: {}, size: 5, minutes: 3, versus: false, fighters: 2, diff: 'auto', games: 3, double: false, moto: 'scrambler' };
+try { const m = JSON.parse(localStorage.getItem('tr-match') || '{}'); if (SIZES[m.size]) match.size = +m.size; if ([2, 3, 5].includes(m.minutes)) match.minutes = m.minutes; if ([2, 3, 4].includes(m.fighters)) match.fighters = m.fighters; if (Prog.LEVELS[m.diff]) match.diff = m.diff; if (m.variants) for (const k in VARIANTS) match.variants[k] = variantOf(k, m.variants[k]); match.versus = !!m.versus; match.double = !!m.double; match.moto = bikeId(m.moto); if ([2, 3, 6].includes(m.games)) match.games = m.games; } catch (e) {}
 function modeHint() { $('modeHint').textContent = document.querySelector(`#menu [data-mode=${modeId}] span`).textContent; }
 modeHint();
 function renderMatch() { drawMatch($('matchBox'), false); if ($('roomMatch')) drawMatch($('roomMatch'), true); }
 function drawMatch(el, online) {
-  el.hidden = online && !(net && MATCH.includes(modeId) && (net.host || modeId === 'moto')); if (el.hidden) { el.innerHTML = ''; return; }
-  if (!online) el.hidden = !MATCH.includes(modeId) && modeId !== 'platform'; if (el.hidden) { el.innerHTML = ''; return; }
+  el.hidden = online && !net; if (el.hidden) { el.innerHTML = ''; return; }
+  const vr = variantOf(modeId, match.variants[modeId]), info = variantInfo(modeId, vr);
   const box = (label, key, list) => `<div class="stylebox"><p class="slabel">${label}</p><div class="styles" role="radiogroup" aria-label="${label}">${list.map(([v, n]) => `<button type="button" role="radio" aria-checked="${v === match[key]}" class="${v === match[key] ? 'on' : ''}" data-m="${key}" data-v="${v}">${n}</button>`).join('')}</div></div>`;
-  const diff = box('Difficulté de l’ordinateur', 'diff', Object.entries(Prog.DIFFS).map(([k, d]) => [k, d.name]));
-  el.innerHTML = modeId === 'moto' ? box('Moto', 'moto', Object.entries(BIKES).map(([k, b]) => [k, b.name])) + `<p class="shint">${BIKES[match.moto].info}</p>` + (online ? '' : diff) : modeId === 'bmx' ? (online ? '' : diff) + '<p class="shint">Le temps compte, et 1 000 points de figures retirent une seconde.</p>' : modeId === 'platform' ? diff + '<p class="shint">En solo, trois coureurs de l’ordinateur prennent le départ avec vous.</p>' : modeId === 'foot'
-    ? box('Format', 'size', Object.entries(SIZES).map(([k, s]) => [+k, s.name])) + box('Durée du match', 'minutes', [[2, '2 minutes'], [3, '3 minutes'], [5, '5 minutes']]) + box(online ? 'Équipes' : 'À plusieurs sur cet écran', 'versus', [[false, 'Dans la même équipe'], [true, 'Les uns contre les autres']]) + diff
-    : modeId === 'tennis' ? box('Match', 'games', [[2, '2 jeux gagnants'], [3, '3 jeux gagnants'], [6, 'Set de 6 jeux']]) + box('Format', 'double', [[false, 'Simple'], [true, 'Double']]) + box(online ? 'Équipes' : 'À plusieurs sur cet écran', 'versus', [[false, 'Dans la même équipe'], [true, 'Les uns contre les autres']]) + diff + '<p class="shint">L’ordinateur complète les équipes. À plusieurs dans la même équipe, le match se joue en double.</p>'
-    : box('Combattants', 'fighters', [[2, 'Duel'], [3, 'À 3'], [4, 'À 4']]) + diff + '<p class="shint">L’ordinateur complète les places libres. Le premier à gagner 2 manches l’emporte.</p>';
+  const diff = box('Difficulté de l’ordinateur', 'diff', Object.entries(Prog.LEVELS)) + (match.diff === 'auto' ? `<p class="shint">Le niveau suit vos résultats. En ce moment : ${Prog.skillName(modeId)}.</p>` : '');
+  const guest = online && !net.host, head = guest ? `<p class="shint">Mode de jeu : ${info[1]}. ${info[2]}</p>` : `<div class="stylebox"><p class="slabel">Mode de jeu</p><div class="styles" role="radiogroup" aria-label="Mode de jeu">${VARIANTS[modeId].map(([k, n]) => `<button type="button" role="radio" aria-checked="${k === vr}" class="${k === vr ? 'on' : ''}" data-m="variant" data-v="${k}">${n}</button>`).join('')}</div><p class="shint">${info[2]}</p></div>`;
+  const moto = () => box('Moto', 'moto', Object.entries(BIKES).map(([k, b]) => [k, b.name])) + `<p class="shint">${BIKES[match.moto].info}</p>`;
+  if (guest) { el.innerHTML = head + (modeId === 'moto' ? moto() : ''); } else
+  el.innerHTML = head + (modeId === 'kart' || modeId === 'adventure' ? '' : modeId === 'moto' ? moto() + (online ? '' : diff) : modeId === 'bmx' ? (online ? '' : diff) : modeId === 'platform' ? online ? '' : diff + '<p class="shint">En solo, trois coureurs de l’ordinateur prennent le départ avec vous.</p>' : modeId === 'foot'
+    ? box('Format', 'size', Object.entries(SIZES).map(([k, s]) => [+k, s.name])) + (vr !== 'match' ? '' : box('Durée du match', 'minutes', [[2, '2 minutes'], [3, '3 minutes'], [5, '5 minutes']])) + box(online ? 'Équipes' : 'À plusieurs sur cet écran', 'versus', [[false, 'Dans la même équipe'], [true, 'Les uns contre les autres']]) + diff
+    : modeId === 'tennis' ? (vr !== 'match' ? '' : box('Longueur du match', 'games', [[2, '2 jeux gagnants'], [3, '3 jeux gagnants'], [6, 'Set de 6 jeux']])) + (vr === 'targets' ? '' : box('Format', 'double', [[false, 'Simple'], [true, 'Double']])) + box(online ? 'Équipes' : 'À plusieurs sur cet écran', 'versus', [[false, 'Dans la même équipe'], [true, 'Les uns contre les autres']]) + diff + '<p class="shint">L’ordinateur complète les équipes. À plusieurs dans la même équipe, le match se joue en double.</p>'
+    : vr === 'survival' ? diff : box('Combattants', 'fighters', [[2, 'Duel'], [3, 'À 3'], [4, 'À 4']]) + diff + '<p class="shint">L’ordinateur complète les places libres.</p>');
   el.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => {
-    const k = b.dataset.m, v = b.dataset.v; match[k] = k === 'diff' || k === 'moto' ? v : k === 'versus' || k === 'double' ? v === 'true' : +v;
+    const k = b.dataset.m, v = b.dataset.v; if (k === 'variant') match.variants[modeId] = v; else match[k] = k === 'diff' || k === 'moto' ? v : k === 'versus' || k === 'double' ? v === 'true' : +v;
     try { localStorage.setItem('tr-match', JSON.stringify(match)); } catch (e) {}
-    if (k === 'moto' && net) { if (net.host) { roster = roster.map((p) => (p.id === 'host' ? { ...p, moto: v } : p)); broadcastLobby(); } else net.conn.send({ t: 'veh', veh: myVeh, moto: v }); }
+    if (k === 'variant' && net && net.host) broadcastLobby(); if (k === 'moto' && net) { if (net.host) { roster = roster.map((p) => (p.id === 'host' ? { ...p, moto: v } : p)); broadcastLobby(); } else net.conn.send({ t: 'veh', veh: myVeh, moto: v }); }
     renderMatch(); const f = el.querySelector(`[data-m="${k}"].on`); if (f) f.focus({ preventScroll: true });
   }));
 }
 
 /* ---------- solo ---------- */
 function setColor(c) { myColor = c; try { localStorage.setItem('tr-color', c); } catch (e) {} if (game && game.attract) { game.dispose(); game = null; startAttract(); } }
-function refreshSolo() { renderSolo({ track: trackId, veh: myVeh, drive: driveId, color: myColor, pickTrack: (t) => pickTrack(t, true), pickColor: setColor, refresh: refreshSolo }); }
+function refreshSolo() { renderSolo({ rules: variantOf('kart', match.variants.kart), pickRules: (v) => { match.variants.kart = v; try { localStorage.setItem('tr-match', JSON.stringify(match)); } catch (e) {} renderMatch(); }, track: trackId, veh: myVeh, drive: driveId, color: myColor, pickTrack: (t) => pickTrack(t, true), pickColor: setColor, refresh: refreshSolo }); }
 function openSolo() { renderGarage(); refreshSolo(); show('solo'); $('solo').querySelector('.panel').scrollTop = 0; }
 $('goSolo').addEventListener('click', () => { if (modeId === 'kart') openSolo(); else startSolo('free'); });
 $('soloGo').addEventListener('click', () => startSolo(solo.tab));
 let lastSolo = 'race';
 function startSolo(kind) {
   lastSolo = kind;
-  const seed = (Math.random() * 1e9) | 0;
+  const seed = (Math.random() * 1e9) | 0, variant = variantOf(modeId, match.variants[modeId]);
+  if (variant === 'duel') { toast('Le duel se joue à plusieurs', 'Choisissez « Sur cet écran » ou « En ligne », ou un autre mode de jeu.', 3800); return; }
   const me = (veh) => [{ id: 'L0', name: myName || 'Vous', color: myColor, dev: 'any', local: true, ...photoFields({ ...myPhotos, veh, moto: match.moto }) }];
-  if (kind === 'free') return startGame({ mode: modeId, track: trackId, drive: driveId, seed, players: me(myVeh), bots: modeId !== 'kart' && BOTS.includes(modeId), solo: { kind, diff: MATCH.includes(modeId) || modeId === 'platform' ? match.diff : undefined }, opt: { ...match, versus: false } });
+  if (kind === 'free') return startGame({ mode: modeId, track: trackId, drive: driveId, seed, players: me(myVeh), bots: modeId !== 'kart' && BOTS.includes(modeId), solo: { kind, diff: match.diff }, opt: { ...match, versus: false, variant } });
   if (kind === 'cup') {
     if (!Prog.P.cup) Prog.startCup(solo.cup, solo.diff, driveId, myVeh);
     const C = Prog.P.cup;
@@ -212,7 +218,7 @@ function startSolo(kind) {
   }
   // the time trial always uses the same seed, so that the boost pads never move
   if (kind === 'trial') return startGame({ mode: 'kart', track: trackId, drive: driveId, seed: 2026, players: me(myVeh), solo: { kind, diff: 'normal' } });
-  startGame({ mode: 'kart', track: trackId, drive: driveId, seed, players: me(myVeh), bots: true, solo: { kind: 'race', diff: solo.diff } });
+  startGame({ mode: 'kart', track: trackId, drive: driveId, seed, players: me(myVeh), bots: true, solo: { kind: 'race', diff: solo.diff }, opt: { variant: variantOf('kart', match.variants.kart) } });
 }
 $('goLocal').addEventListener('click', () => { localSlots = []; renderSlots(); $('touchJoin').hidden = !MOBILE; $('botsWrap').hidden = !BOTS.includes(modeId); show('local'); });
 $('touchJoin').addEventListener('click', () => { input.touch.active = true; addLocal('touch'); });
@@ -237,7 +243,8 @@ $('startLocal').addEventListener('click', () => startLocal());
 function startLocal() {
   if (!localSlots.length) return;
   const players = localSlots.map((s, i) => ({ id: 'L' + i, name: s.name, color: s.color, dev: s.dev, local: true, ...photoFields({ ...s, moto: i ? s.moto : match.moto }) }));
-  startGame({ mode: modeId, track: trackId, drive: driveId, seed: (Math.random() * 1e9) | 0, players, bots: BOTS.includes(modeId) && $('bots').checked, opt: { ...match } });
+  const variant = variantOf(modeId, match.variants[modeId]); if (variant === 'duel' && players.length < 2) { toast('Le duel se joue à plusieurs', 'Un deuxième joueur doit appuyer sur A pour rejoindre.', 3500); return; }
+  startGame({ mode: modeId, track: trackId, drive: driveId, seed: (Math.random() * 1e9) | 0, players, bots: BOTS.includes(modeId) && ($('bots').checked || (variant === 'knock' && players.length < 2)), opt: { ...match, variant, diff: modeId === 'kart' ? solo.diff : match.diff } });
 }
 
 /* ---------- online ---------- */
@@ -296,7 +303,7 @@ function renderRoom() {
   trackChips($('roomTracks'), net && net.host); $('roomTracks').hidden = !RACES.includes(modeId);
   renderGarage(); renderMatch();
 }
-function broadcastLobby() { if (net && net.host) { net.conn.broadcast({ t: 'lobby', mode: modeId, track: trackId, drive: driveId, roster }); renderRoom(); } }
+function broadcastLobby() { if (net && net.host) { net.conn.broadcast({ t: 'lobby', mode: modeId, variant: variantOf(modeId, match.variants[modeId]), track: trackId, drive: driveId, roster }); renderRoom(); } }
 $('copyLink').addEventListener('click', async () => {
   const url = location.origin + location.pathname + '?room=' + net.code + (location.search.includes('net=tabs') ? '&net=tabs' : '');
   try { await navigator.clipboard.writeText(url); toast('Lien copié', url, 2500); } catch (e) { toast('Lien d’invitation', url, 5000); }
@@ -313,7 +320,7 @@ function launchOnline() {
 }
 // enough footballers or fighters for everybody in the room
 function onlineOpt() {
-  const o = { ...match }, n = roster.length, side = match.versus ? Math.ceil(n / 2) : n;
+  const o = { ...match, variant: variantOf(modeId, match.variants[modeId]), level: Prog.levelFor(modeId, match.diff) }, n = roster.length; if (n < 2 && ['duel', 'knock'].includes(o.variant)) o.variant = VARIANTS[modeId][0][0]; const side = match.versus ? Math.ceil(n / 2) : n;
   while (o.size < 11 && side > o.size - 1) o.size = { 3: 5, 5: 7, 7: 11 }[o.size]; o.fighters = Math.max(o.fighters, n); return o;
 }
 
@@ -337,7 +344,7 @@ function hostMsg(from, m) {
 }
 // Client: messages from the host
 function clientMsg(m) {
-  if (m.t === 'lobby') { roster = m.roster; pickMode(m.mode); pickTrack(m.track, false); pickDrive(m.drive, false); if (screen === 'room') renderRoom(); }
+  if (m.t === 'lobby') { roster = m.roster; if (MODES[m.mode]) match.variants[m.mode] = variantOf(m.mode, m.variant); pickMode(m.mode); pickTrack(m.track, false); pickDrive(m.drive, false); if (screen === 'room') renderRoom(); }
   else if (m.t === 'start') { roster = m.roster; startOnline(m); }
   else if (m.t === 'w') { if (game && !game.attract && game.sync) game.sync.receive(m); }
   else if (m.t === 'wait') toast('Partie en cours', 'Vous jouerez dès la prochaine partie.', 5000);
@@ -368,8 +375,11 @@ function startGame(cfg) {
   if (game) game.dispose();
   game = new Game(cfg);
   show(null);
-  $('touch').classList.toggle('on', MOBILE || cfg.players.some((p) => p.dev === 'touch'));
+  touchLabels(cfg.mode); $('touch').classList.toggle('on', MOBILE || cfg.players.some((p) => p.dev === 'touch'));
 }
+// what each button does, written on it
+const TOUCH = { kart: ['Gaz', 'Déraper', 'Objet'], moto: ['Gaz', 'Cabrer', 'Turbo'], bmx: ['Sauter', 'Frein', 'Figure'], platform: ['Sauter', 'Courir', 'Élan'], adventure: ['Sauter', 'Courir', 'Élan'], foot: ['Passe', 'Sprint', 'Tir'], fight: ['Sauter', 'Parer', 'Frapper'], tennis: ['Lifté', 'Coupé', 'À plat'] };
+function touchLabels(mode) { const L = TOUCH[mode]; ['a', 'b', 'c'].forEach((k, i) => { const b = document.querySelector(`#touch [data-k=${k}]`); if (b && L) b.innerHTML = `<span>${L[i]}</span>`; }); }
 function endGame() { if (game) game.dispose(); game = null; $('hud').innerHTML = ''; $('count').classList.remove('on'); $('go').classList.remove('on'); sfx.silence(); startAttract(); }
 
 /* ---------- attract mode: a race between computer drivers behind the menu ---------- */
@@ -402,9 +412,11 @@ class Game {
     this.clock = cfg.attract ? 1 : -3.6; // seconds since the start signal
     this.lit = 0;
     this.lastSend = 0; this.done = false; this.paused = false;
+    // 0 easy, 1 normal, 2 hard; the automatic level lies anywhere in between
+    const asked = (this.solo && this.solo.diff) || (cfg.opt && cfg.opt.diff) || 'normal', level = cfg.opt && cfg.opt.level != null ? +cfg.opt.level || 0 : Prog.levelFor(cfg.mode, asked); this.auto = asked === 'auto' && !this.online;
     this.ctx = {
-      opt: cfg.opt || {}, diffId: (this.solo && this.solo.diff) || (cfg.opt && cfg.opt.diff) || 'normal',
-      solo: !!this.solo, diff: this.solo ? Prog.DIFFS[this.solo.diff] : null, trial: !!this.solo && this.solo.kind === 'trial',
+      opt: cfg.opt || {}, variant: variantOf(cfg.mode, cfg.opt && cfg.opt.variant), level, diffId: levelName(level),
+      solo: !!this.solo, diff: this.solo || (cfg.opt && cfg.opt.diff && cfg.bots) ? blend(Prog.DIFFS, level) : null, trial: !!this.solo && this.solo.kind === 'trial',
       goals: this.solo && this.solo.kind === 'trial' ? (Prog.targets(this.track, this.drive, vehicleId(cfg.players[0].veh)) || []).map((g, i) => [Prog.MEDALS[3 - i], g]) : null,
       renderer, sfx, seed: this.seed, track: this.track, drive: this.drive, isHost: this.isHost, online: this.online,
       time: () => this.clock,
@@ -418,7 +430,8 @@ class Game {
     };
     // games decided by the host: see sync.js
     if (this.online && MODES[cfg.mode].synced) { this.sync = this.isHost ? new Host(this, net.conn) : new Guest(this, net.conn, sfx, net.conn.id); if (this.isHost) this.sync.wrap(this.ctx, sfx); else this.ctx.lag = () => this.sync.lag(); }
-    this.ctx.ultra = effStyle() === 'ultra'; setUltra(this.ctx.ultra);
+    this.ctx.ultra = effStyle() === 'ultra'; // the town with its balconies and its trees, in every style except the two made of blocks
+    this.ctx.rich = !['lowpoly', 'voxel'].includes(effStyle()); setUltra(this.ctx.ultra, this.ctx.rich);
     document.body.dataset.mode = cfg.mode;
     this.mode = new MODES[cfg.mode](this.ctx);
     // against the computer, a solo player starts from the back of the grid
@@ -445,7 +458,7 @@ class Game {
     renderer.shadowMap.enabled = !MOBILE && this.screens.length <= 2;
     if (this.solo && this.solo.kind === 'cup') toast(Prog.CUPS[this.solo.cup].name, `Course ${Prog.P.cup.i + 1} sur ${Prog.CUPS[this.solo.cup].tracks.length} : ${TRACKS[this.track].name}`, 3200);
     else if (this.ctx.trial) toast('Contre-la-montre', this.mode.ghost ? 'Battez votre record, rejoué par la voiture transparente.' : 'Trois tours, seul en piste.', 3200);
-    else if (!this.attract) toast(MODES[cfg.mode].title, MODES[cfg.mode].goal, 3200);
+    else if (!this.attract) { const v = this.ctx.variant, i = variantInfo(cfg.mode, v), first = v === VARIANTS[cfg.mode][0][0]; toast(first ? MODES[cfg.mode].title : i[1], first ? MODES[cfg.mode].goal : i[2], first ? 3200 : 4200); }
   }
   // before the green light only the accelerator counts, for the start boost
   early(p) { const i = this.done ? {} : input.read(p.dev); return { x: 0, y: 0, a: false, b: false, c: false, pre: !!(i.a || i.y < -0.4 || (i.gas || 0) > 0.35) }; }
@@ -494,9 +507,9 @@ class Game {
     if (this.comp) { this.comp.dispose && this.comp.dispose(); this.comp = null; }
     if (this.rects.length === 1) this.comp = makeComposer(renderer, this.mode.scene, this.cams[0], this.style, W, H);
   }
-  loop(t) {
+  loop(t, back) {
     if (!game || game !== this) return;
-    this.raf = requestAnimationFrame((tt) => this.loop(tt));
+    if (!back) this.raf = requestAnimationFrame((tt) => this.loop(tt));
     const dt = Math.min(0.05, (t - this.last) / 1000); this.last = t;
     this.adapt(t);
     // game clock: advances with frames (paused when the game is paused locally)
@@ -504,7 +517,7 @@ class Game {
     if (!this.attract && !this.shared) this.views.forEach((p, i) => { if (input.pressed(p.dev, 'view')) this.cycleView(i); });
     // pause / start buttons
     if (!this.attract) for (const p of this.views) if (input.pressed(p.dev, 'start')) { this.togglePause(); break; }
-    const step = 1 / 60;
+    const step = 1 / 60; if (document.hidden) this.hiddenAt = t;
     // a paused game stands still, computer players included (online, the others keep playing)
     if (!(this.paused && !this.online)) this.acc += dt;
     let n = 0;
@@ -556,14 +569,15 @@ class Game {
     // render each local viewport
     this.screens.forEach((p, i) => {
       const [x, y, w, h] = this.rects[i], cam = this.cams[i];
-      const rig = this.rigs[i]; this.mode.camera(p, rig, dt);
-      applyCamera(cam, rig, p, this.viewIds[i], this.mode);
+      // a player who is out of the game follows one who is still in it
+      const who = this.mode.watch ? this.mode.watch(p) : p, rig = this.rigs[i]; this.mode.camera(who, rig, dt);
+      applyCamera(cam, rig, who, this.viewIds[i], this.mode);
       // from the driver's seat, one's own driver must not block the view
-      const own = (p.mesh && p.mesh.userData.hide) || [], inside = this.viewIds[i] === 'cockpit';
-      own.forEach((o) => (o.visible = !inside)); if (p.tag) p.tag.visible = !inside;
-      const pos = p.k || p.b; if (pos) followStyle(this.mode.scene, pos.x, pos.y || 0, pos.z);
+      const own = (who.mesh && who.mesh.userData.hide) || [], inside = this.viewIds[i] === 'cockpit';
+      own.forEach((o) => (o.visible = !inside)); if (who.tag) who.tag.visible = !inside;
+      const pos = who.k || who.b; if (pos) followStyle(this.mode.scene, pos.x, pos.y || 0, pos.z);
       this.draw(cam, x, H - y - h, w, h);
-      own.forEach((o) => (o.visible = true)); if (p.tag) p.tag.visible = true;
+      own.forEach((o) => (o.visible = true)); if (who.tag) who.tag.visible = true;
       const el = $('v' + i); if (el) { const html = this.ctx.ultra && HUD[this.modeId] ? HUD[this.modeId](this.mode, p, this.players) : this.mode.hud(p, this.players); if (el._h !== html) { el.innerHTML = html; el._h = html; } }
     });
     input.endFrame();
@@ -574,6 +588,8 @@ class Game {
     }
   }
   draw(cam, x, y, w, h) {
+    if (document.hidden) return;
+    cullFar(this.mode.scene, cam);
     if (this.comp) { renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); this.comp.render(); renderer.setScissorTest(true); return; }
     renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.render(this.mode.scene, cam);
   }
@@ -608,7 +624,7 @@ class Game {
       html = `<p class="slabel">${Prog.CUPS[c.id].name}, ${c.over ? 'classement final' : `après ${c.done} course${c.done > 1 ? 's' : ''} sur ${c.total}`}</p><ol class="ranking pts">${c.table.map(([id, n], i) => `<li class="${id === 'L0' ? 'me' : ''}"><span class="n">${i + 1}</span><span class="bar" style="--c:${hex(who(id).color)}"></span><span>${esc(who(id).name)}</span><span class="v">${n} points</span></li>`).join('')}</ol>`;
       next = c.over ? 'Choisir un autre championnat' : 'Course suivante';
       if (c.over) {
-        const place = c.table.findIndex(([id]) => id === 'L0') + 1, w = Prog.cupWon(c.id, place, this.solo.diff);
+        const place = c.table.findIndex(([id]) => id === 'L0') + 1, w = Prog.cupWon(c.id, place, this.ctx.diffId);
         $('resTitle').textContent = place === 1 ? 'Championnat gagné' : `Championnat terminé, ${place}e place`;
         if (out) { out.lines.push(...w.lines); out.badges.push(...w.badges); out.unlocked.push(...w.unlocked); out.after = w.after; }
       }
@@ -623,10 +639,12 @@ class Game {
   reward(res) {
     if (this.views.length !== 1) return null;
     const p = this.views[0], k = p.k, i = res.rows.findIndex((r) => r.id === p.id);
-    if (this.mode.outcome) return Prog.record({ mode: this.modeId, kind: 'free', diff: this.ctx.diffId, ...this.mode.outcome(p) });
-    const finished = this.modeId === 'adventure' ? !!this.mode.won : (k ? k.ft : p.ft) != null;
+    if (this.auto) Prog.learn(this.modeId, this.mode.skill ? this.mode.skill(p) : i < 0 || res.rows.length < 2 ? null : 1 - (2 * i) / (res.rows.length - 1));
+    const extra = { variant: this.ctx.variant, ...(this.mode.scoreOf ? this.mode.scoreOf(p) : {}) };
+    if (this.mode.outcome) return Prog.record({ mode: this.modeId, kind: 'free', diff: this.ctx.diffId, ...this.mode.outcome(p), ...extra });
+    const finished = this.modeId === 'adventure' ? !!(this.mode.won || this.mode.ended) : this.mode.ended ? true : (k ? k.ft : p.ft) != null;
     const race = this.modeId !== 'adventure';
-    const r = { mode: this.modeId, kind: this.solo ? this.solo.kind : 'free', track: this.track, drive: this.drive, veh: k && k.veh, diff: this.solo && this.solo.diff, place: race && i >= 0 ? i + 1 : null, of: race ? res.rows.length : 1, finished, time: k && k.ft, st: k && k.st };
+    const r = { mode: this.modeId, kind: this.solo ? this.solo.kind : 'free', track: this.track, drive: this.drive, veh: k && k.veh, diff: this.ctx.diffId, place: race && i >= 0 ? i + 1 : null, of: race ? res.rows.length : 1, finished, time: k && k.ft, st: k && k.st, ...extra };
     const out = Prog.record(r);
     if (this.ctx.trial) {
       $('resTitle').textContent = !finished ? 'Chrono non terminé' : out.prev == null ? 'Premier record' : out.newBest ? 'Record battu' : 'Record conservé';
@@ -642,6 +660,15 @@ class Game {
     this.mode.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m.map && !(m.map.userData && m.map.userData.keep)) m.map.dispose(); m.dispose(); }); });
   }
 }
+
+// Browsers stop drawing a tab that is hidden. An online game goes on all the same: a small clock in
+// a worker keeps the simulation and the messages going, without drawing anything.
+let beat = null;
+document.addEventListener('visibilitychange', () => {
+  if (beat) { beat.terminate(); beat = null; }
+  if (!document.hidden || !game || !game.online || game.attract) return;
+  try { const u = URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'], { type: 'text/javascript' })); beat = new Worker(u); URL.revokeObjectURL(u); beat.onmessage = () => { if (game && game.online && document.hidden) game.loop(performance.now(), true); }; } catch (e) {}
+});
 
 $('resume').addEventListener('click', () => game && game.togglePause());
 $('quit').addEventListener('click', () => { const s = game && game.solo && game.solo.kind !== 'free'; endGame(); if (net) leaveRoom(); else if (s) openSolo(); else show('menu'); });
