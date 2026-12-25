@@ -1,5 +1,6 @@
 // Photographic ground, road and trees. Everything has a fallback: if the files are missing the
 // procedural surfaces of gfx.js are used instead.
+import { LEAF } from './light.js';
 import * as THREE from 'three';
 import { distant } from './batch.js';
 
@@ -109,7 +110,7 @@ vShade=aShade;
  transformed.x+=sin(uWind*1.3+ph+position.y*.6)*.05*uv.y; transformed.z+=cos(uWind*1.7+ph+position.x)*.05*uv.y;`);
     // leaves let light through: less black on the shaded side, darker inside the crown
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShade;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb*=vShade;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vShade*.14;')
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifndef FLAT_SHADED\nnormal = normalize(vNormal);\n#endif').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + LEAF);
   };
   m.customProgramCacheKey = () => 'leaf'; return m;
 }

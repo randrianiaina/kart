@@ -23,6 +23,12 @@ Chaque jeu se joue avec plusieurs règles, à choisir au menu ou dans la salle e
 
 **Difficulté automatique** : après chaque partie contre l'ordinateur, le niveau monte ou baisse un peu, jeu par jeu. Facile, Normal et Difficile restent au choix.
 
+## Lumière et matières
+
+Tout est calculé, sans image à télécharger (`src/light.js`) : bruit procédural, relief et rugosité des surfaces, ombres nettes au contact et floues au loin, brume au sol, rayons de soleil volumétriques, lumière à travers la peau et les feuilles, liseré de Fresnel, reflets plans sur l'eau et les flaques, caustiques, occlusion ambiante, lueurs et tons ACES. Ces effets concernent les styles Réaliste, Course réaliste, Ultra réaliste et, en partie, Cyberpunk.
+
+« Effets de lumière » au menu : Auto (s'adapte à la vitesse de l'appareil), Élevée ou Légère. Sur téléphone, les reflets plans, les rayons et l'occlusion sont coupés.
+
 ## Jouer
 
 - **Sur le même écran** : jusqu'à 4 joueurs en écran partagé. Chaque joueur rejoint en appuyant sur A (manette), Espace (clavier ZQSD/WASD) ou Entrée (flèches).

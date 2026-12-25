@@ -6,6 +6,7 @@ import { VEHICLES, vehicleId, makeVehicle } from '../vehicles.js';
 import { natureReady, roadMaterial, plantTrees, guardRail, Fx, wind } from '../nature.js';
 import { humansReady, makeCrowd } from '../human.js';
 import { placeOf, dressTrack, paveMaterial } from '../ultra.js';
+import { waterMaterial, mirrorSurface } from '../light.js';
 import { compact, mergeUnder } from '../batch.js';
 import { ITEMS, pickItem, startResult, DRIFT, driftLevel, band, RAMP, rampSpots, makeRamp, makeZebu, makeShield } from '../karting.js';
 import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeHouse, blobGeo, makeLabel, rng, glow, COLORS, RoundedBoxGeometry } from '../gfx.js';
@@ -104,6 +105,8 @@ export default class Kart {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
     const asph = tex.asphalt(); asph.repeat.set(1, 1);
     const road = new THREE.Mesh(g, this.ultra && this.place.road === 'pave' ? paveMaterial() : natureReady() ? roadMaterial() : new THREE.MeshStandardMaterial({ map: asph, roughness: 0.85 })); road.userData.noCast = true; this.scene.add(road);
+    // rain puddles and what they reflect, where the circuit is level
+    this.level = !this.Y.some((y) => Math.abs(y) > 0.02); this.scene.userData.slope = !this.level; if (this.level) { road.material.userData.puddle = true; mirrorSurface(this.scene, road, 0.02); }
     // centre dashes and curbs (red / white)
     const dash = new THREE.InstancedMesh(new THREE.PlaneGeometry(3, 0.3).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.6 }), Math.floor(N / 6));
     const curb = new THREE.InstancedMesh(new RoundedBoxGeometry(1, 0.22, 1.3, 2, 0.06), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), Math.floor(N / 2) * 2);
@@ -198,7 +201,7 @@ export default class Kart {
     let clear = 34;
     if (T0.lake) {
       const L = T0.lake;
-      const lake = new THREE.Mesh(new THREE.CircleGeometry(L.r, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2e5a73, metalness: 0.9, roughness: 0.08 }));
+      const lake = new THREE.Mesh(new THREE.CircleGeometry(L.r, 64).rotateX(-Math.PI / 2), waterMaterial({ key: 'lake', foam: 0, bed: 0x8d6c48, deep: 0x1c4a48, ripple: 0.6, uniforms: { uL: { value: new THREE.Vector4(L.x, L.z, L.r * L.sx, L.r * L.sz) } }, pars: 'uniform vec4 uL;', depth: 'clamp((1.-length((w.xz-uL.xy)/uL.zw))*uL.z*.17,0.,3.5)' })); mirrorSurface(sc, lake, 0.03);
       lake.position.set(L.x, 0.03, L.z); lake.scale.set(L.sx, 1, L.sz); lake.userData.noCast = true; sc.add(lake);
     }
     if (T0.landmark === 'anosy') {
@@ -289,7 +292,7 @@ export default class Kart {
       }
       const grass = new THREE.InstancedMesh(tuftGeo, new THREE.MeshStandardMaterial({ map: grassTex(), alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.9 }), tufts.length);
       // both faces of a tuft are lit from above, like the lawn under it
-      grass.material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);'); }; grass.material.customProgramCacheKey = () => 'tuft';
+      grass.material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifndef FLAT_SHADED\nnormal = normalize(vNormal);\n#endif'); }; grass.material.customProgramCacheKey = () => 'tuft';
       tufts.forEach(([x, z], k) => { const sc2 = 0.6 + r() * 0.9; m.compose(new THREE.Vector3(x, this.groundAt(x, z), z), q.clone().setFromAxisAngle(up, r() * 3), new THREE.Vector3(sc2, sc2 * (0.7 + r() * 0.6), sc2)); grass.setMatrixAt(k, m); grass.setColorAt(k, c.setHSL(0.21 + r() * 0.06, 0.38, 0.46 + r() * 0.22)); });
       grass.userData.noCast = true; sc.add(grass);
     }
@@ -400,7 +403,7 @@ export default class Kart {
       };
       const [rp, ru] = flat(R, nr, 0.01, true); const streets = mesh(rp, ru, null, new THREE.MeshStandardMaterial({ map: (() => { const t = tex.asphalt(); return t; })(), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1 }));
       streets.userData.noCast = true; city.add(streets);
-      const [wp] = flat(W, nw, 0.015); const water = mesh(wp, null, null, new THREE.MeshStandardMaterial({ color: 0x2e5a73, metalness: 0.9, roughness: 0.08 }));
+      const [wp] = flat(W, nw, 0.015); const water = mesh(wp, null, null, waterMaterial({ key: 'city', foam: 0, bed: 0xa9845a, deep: 0x1c4a48, ripple: 0.6, depth: '3.' })); if (this.level) mirrorSurface(this.scene, water, 0.03);
       water.userData.noCast = true; city.add(water);
       // trees: leaf cards around a trunk, skipped where they would stand on the circuit
       const pts = []; for (let i = 0; i < nt; i++) { const x = T[i * 3] * Q, z = T[i * 3 + 1] * Q; if (near(x, z) > this.wall + 7) pts.push([x, z, Math.min(1.6, Math.max(0.8, T[i * 3 + 2] * Q / 6))]); }

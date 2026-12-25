@@ -1,6 +1,7 @@
 // Shared rendering helpers: renderer, lights, procedural textures, smooth models.
 import { makeHuman, humansReady, seatDriver, SKINS } from './human.js';
 import { photoSurface } from './nature.js';
+import { phoneShadows } from './light.js';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -17,6 +18,7 @@ export function rng(seed) {
   return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
 }
 
+let shade = !MOBILE; // shadows: always on a computer, on recent phones only
 export function makeRenderer(canvas) {
   let r;
   try { r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
@@ -24,8 +26,9 @@ export function makeRenderer(canvas) {
   r.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.5 : 2));
   r.toneMapping = THREE.ACESFilmicToneMapping;
   r.toneMappingExposure = 1.0;
-  r.shadowMap.enabled = !MOBILE;
-  r.shadowMap.type = THREE.PCFSoftShadowMap;
+  shade = !MOBILE || phoneShadows(r);
+  r.shadowMap.enabled = shade;
+  r.shadowMap.type = MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   r.setScissorTest(true);
   return r;
 }
@@ -45,9 +48,9 @@ export function sceneWithSky(renderer, sky = 0xbfd6e6, fogDensity = 0.006) {
   scene.add(new THREE.HemisphereLight(0xd6ecff, 0x6b5b3f, 1.35));
   const sun = new THREE.DirectionalLight(0xffe2b8, 2.8);
   sun.position.set(-40, 80, 30);
-  sun.castShadow = !MOBILE;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 260 });
+  sun.castShadow = shade;
+  const R = MOBILE ? 34 : 70; sun.shadow.mapSize.setScalar(MOBILE ? 1024 : 2048);
+  Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: 1, far: 260 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
