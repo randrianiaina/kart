@@ -67,8 +67,9 @@ h2{font:800 clamp(28px,4vw,44px)/1 var(--display);font-stretch:80%;letter-spacin
 #c.pixel{image-rendering:pixelated}
 .pads{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--muted)}
 .btn.off{opacity:.55}
-#install{align-self:flex-start}
-#install[hidden],#iosInstall[hidden]{display:none}
+#install,#update{align-self:flex-start}
+#install[hidden],#update[hidden],#iosInstall[hidden],#offlineGo[hidden],.offbar[hidden]{display:none}
+#offline{flex-wrap:wrap}#offline span{flex:1 1 200px;min-width:0}.offbar{flex:none;width:120px;height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden}.offbar i{display:block;height:100%;width:0;background:var(--gold)}
 .pads svg{width:20px;height:20px;color:var(--sky);flex:none}
 .help{color:var(--mist);font-size:14px}
 .help summary{cursor:pointer;font-weight:700;color:var(--paper)}

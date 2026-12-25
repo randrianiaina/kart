@@ -52,7 +52,7 @@ body.ultra{
   .ultra #menu .row.sticky .btn:not(.go){background:var(--ink-glass)}
   .ultra #menu .foot{grid-area:foot;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;pointer-events:auto}
   .ultra #menu .foot .pads{padding:6px 14px;border:1px solid var(--line);border-radius:999px;background:var(--ink-glass);font-size:13px}.ultra #menu .foot .pads svg{width:16px;height:16px;color:var(--gold)}
-  .ultra #menu .foot #install{padding:7px 14px;font-size:13px;background:var(--ink-glass)}.ultra #menu .foot .help{flex-basis:100%;display:none}
+  .ultra #menu .foot #install,.ultra #menu .foot #update{padding:7px 14px;font-size:13px;background:var(--ink-glass)}.ultra #menu .foot .help{flex-basis:100%;display:none}
   .ultra #menu #helpBtn{display:inline-flex}
   .ultra #menu .foot.open .help{display:block;max-height:46vh;overflow:auto;padding:16px 20px;border:1px solid var(--line);border-radius:14px;background:var(--ink-glass)}
 }
@@ -136,3 +136,6 @@ body.ultra{
 
 /* eight games side by side: two rows of four until the screen is wide enough */
 @media (min-width:861px) and (max-width:1560px){.ultra #menu .modes{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:1fr;height:clamp(210px,38vh,330px)}.ultra #menu .modes .mode b,.ultra #menu .modes .mode.on b{font-size:15px;padding:9px 12px;overflow-wrap:normal}.ultra #menu .modes .mode.on span{display:none}}
+
+.ultra .offbar i{background:var(--gold)}
+.ultra #menu .foot #offline{border-radius:16px;max-width:560px}

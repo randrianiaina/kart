@@ -29,7 +29,7 @@ Chaque jeu se joue avec plusieurs règles, à choisir au menu ou dans la salle e
 - **En ligne** : jusqu'à 6 joueurs. Un joueur crée une salle et partage le code ou le lien, les autres le saisissent. Les appareils se connectent directement (WebRTC via [PeerJS](https://peerjs.com)), il n'y a pas de serveur de jeu à héberger.
 - **Manettes Bluetooth** : appairez la manette à l'appareil, puis appuyez sur un de ses boutons dans le jeu. Xbox, PlayStation et Switch Pro fonctionnent dans Chrome, Edge et Firefox (API Gamepad). Les vibrations sont utilisées quand la manette les gère.
 - **Mobile** : joystick et boutons tactiles à l'écran.
-- **Hors ligne** : après une première visite avec Internet, le jeu reste dans le navigateur (service worker `sw.js`). Sans connexion, la partie sur le même écran marche (manettes, clavier, tactile, karts de l'ordinateur) ; seul le jeu en ligne demande Internet. Sur mobile, « Ajouter à l'écran d'accueil » l'installe comme une appli.
+- **Hors ligne** : après une première visite, les huit jeux marchent sans Internet, en solo ou à plusieurs sur un écran. Le menu montre l'avancement du téléchargement (environ 12 Mo), qui reprend où il s'est arrêté et ne démarre pas seul en mode économie de données. Seul le jeu en ligne a besoin d'une connexion.
 - **Quartiers réels** : les circuits « Anosy », « Mahamasina », « Ivato » et « Ambohidratrimo » (carte réelle) utilisent les vrais bâtiments, rues, lac et arbres du quartier, extraits d'un modèle 3D terraprinter.com (`assets/real/*.bin`). Ivato et Ambohidratrimo ont le vrai relief : les karts montent et descendent, ralentissent en côte et accélèrent en descente. Données © contributeurs OpenStreetMap, licence ODbL.
 - **Solo** : course contre l'ordinateur (quatre réglages de difficulté, étoiles), 5 championnats, contre-la-montre avec médailles et fantôme de votre record.
 - **Football** : à 5, à 7 ou à 11, contre l'ordinateur, ensemble ou les uns contre les autres. Règles simplifiées (ni hors-jeu ni fautes). Solo, écran partagé et en ligne.
@@ -44,7 +44,7 @@ Chaque jeu se joue avec plusieurs règles, à choisir au menu ou dans la salle e
 - **Véhicules** (course) : Kart, Taxi de Tana, GT sport, 4x4 brousse, Monoplace, chacun avec sa vitesse, son freinage et son adhérence. La GT utilise le modèle « Car Concept » (CC BY 4.0, voir `assets/cars/LICENCE.md`).
 - **Conduite** : Arcade, ou Simulation (adhérence limitée des pneus, freinage avant les virages, sous-virage, frein à main, boîte automatique à rapports). Ce n'est pas un simulateur du niveau d'Assetto Corsa.
 - **Caméra** : vues Poursuite, Proche, Large, Pilote (cockpit) et Dessus, avec réglage de la distance, de la hauteur et du champ de vision (menu et pause). En course : bouton « Vue », touche V (ZQSD) ou O (flèches), bouton Select/Back de la manette. En écran partagé, chaque joueur change sa propre vue.
-- **Application (PWA)** : installable (bouton au menu, ou « Sur l’écran d’accueil » sur iPhone), jouable hors ligne sur un écran, démarre depuis le cache si la connexion est trop faible, écran maintenu allumé en course.
+- **Application (PWA)** : installable (bouton au menu, ou « Sur l’écran d’accueil » sur iPhone), avec des raccourcis vers les jeux. Une mise à jour ne télécharge que les fichiers modifiés et n'interrompt jamais une partie. L'écran reste allumé pendant le jeu.
 - **Style graphique** : Auto (choisi selon l'appareil), Réaliste, Low poly, Cartoon, Cyberpunk, Cubes, Course réaliste, Ultra réaliste. La résolution s'ajuste toute seule pour rester fluide. Les ciels photo (HDRI) viennent de Poly Haven, licence CC0, via le paquet @pmndrs/assets (`assets/hdri`).
 - **Vos photos dans le jeu** : « 📷 Visage » met une photo de visage sur le personnage et sur le pilote du kart ; « 🚗 Voiture » transforme la photo d'une voiture en décoration et couleur du kart. En local la photo reste sur l'appareil ; en ligne elle n'est envoyée qu'aux joueurs de la salle.
 
@@ -84,7 +84,9 @@ Heure dorée, rues pavées, maisons à balcons, jacarandas, lanternes et colline
 
 ## Lancer en local
 
-Aucune étape de build : ce sont des fichiers statiques (three.js et PeerJS sont chargés depuis jsDelivr).
+Aucune étape de build : ce sont des fichiers statiques. three.js, PeerJS et les polices sont dans le dépôt (`lib/`, `assets/fonts/`), rien n'est chargé d'un autre site.
+
+La liste des fichiers gardés hors ligne est dans `sw.js`. Netlify la refait à chaque déploiement ; en local, lancez `node tools/offline.mjs` après une modification.
 
 ```
 python3 -m http.server 8080

@@ -20,6 +20,7 @@ import Platform from './modes/platform.js';
 import Adventure from './modes/adventure.js';
 import { setUltra } from './ultra.js';
 import { cullFar } from './batch.js';
+import { startOffline } from './offline.js';
 import { HUD } from './hud.js';
 import Foot, { SIZES } from './modes/foot.js';
 import Fight from './modes/fight.js';
@@ -699,33 +700,8 @@ window.__tr = { get game() { return game; }, THREE }; // handy for debugging in 
 lobbyLoop();
 input.bindTouch($('touch'));
 
-/* ---------- offline play ---------- */
-// A service worker keeps the game in the browser so local play works without a connection.
-function offlineLine(state) {
-  const msg = ({ ready: 'Disponible hors ligne : la partie sur cet écran marche sans Internet.', off: 'Hors ligne : partie sur cet écran uniquement.', none: 'Ce navigateur ne garde pas le jeu hors ligne.', wait: 'Préparation du jeu hors ligne…' })[state];
-  $('offlineMsg').textContent = !navigator.onLine && state !== 'none' ? 'Hors ligne : partie sur cet écran uniquement.' : msg;
-  $('goOnline').classList.toggle('off', !navigator.onLine);
-}
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  offlineLine(navigator.serviceWorker.controller ? 'ready' : 'wait');
-  navigator.serviceWorker.register('sw.js').then((reg) => navigator.serviceWorker.ready).then((reg) => {
-    // hand over every file the page loaded from the CDN (three.js modules, fonts) so they are cached too
-    const warm = () => reg.active && reg.active.postMessage({ warm: performance.getEntriesByType('resource').map((e) => e.name) });
-    navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.ready) offlineLine('ready'); });
-    if (document.readyState === 'complete') setTimeout(warm, 1500); else addEventListener('load', () => setTimeout(warm, 1500));
-  }).catch(() => offlineLine('none'));
-} else offlineLine('none');
-addEventListener('online', () => offlineLine('ready'));
-addEventListener('offline', () => offlineLine('off'));
-
 /* ---------- installed app ---------- */
-const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
-let installPrompt = null;
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; $('install').hidden = false; });
-addEventListener('appinstalled', () => { $('install').hidden = true; toast('Application installée', 'Tana Rush est sur votre écran d’accueil.', 3000); });
-$('install').addEventListener('click', async () => { if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; $('install').hidden = true; });
-const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-$('iosInstall').hidden = !ios || standalone;
+startOffline({ toast, playing: () => document.body.classList.contains('playing'), online: () => !!net || $('online').classList.contains('on') });
 // keep the screen on while playing (a gamepad does not count as touching the screen)
 let wakeLock = null, wakeWanted = false;
 async function keepAwake(on) {
@@ -739,5 +715,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && wa
 new MutationObserver(() => keepAwake(document.body.classList.contains('playing'))).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
 // Invitation links: ?room=CODE opens the join form directly.
+// Shortcuts of the installed app: ?jeu=foot opens the menu on that game.
+const asked = new URLSearchParams(location.search).get('jeu'); if (MODES[asked]) pickMode(asked);
 const room = new URLSearchParams(location.search).get('room');
 if (room) { $('goOnline').click(); $('codeIn').value = room.toUpperCase(); }

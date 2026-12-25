@@ -1,7 +1,7 @@
 {
   "name": "Tana Rush",
   "short_name": "Tana Rush",
-  "description": "Karts, plateformes et aventure à plusieurs, avec manettes, en écran partagé ou en ligne.",
+  "description": "Huit jeux 3D à Madagascar : karts, moto, BMX, plateformes, aventure, football, baston et tennis. Seul, à quatre sur un écran avec des manettes, ou en ligne. Marche sans Internet.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
@@ -34,6 +34,95 @@
   ],
   "id": "./",
   "categories": [
-    "games"
+    "games",
+    "entertainment"
+  ],
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
+  "prefer_related_applications": false,
+  "shortcuts": [
+    {
+      "name": "Course de karts",
+      "url": "./?jeu=kart",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Football",
+      "url": "./?jeu=foot",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Baston",
+      "url": "./?jeu=fight",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Moto",
+      "url": "./?jeu=moto",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "assets/store/kart.webp",
+      "sizes": "1280x720",
+      "type": "image/webp",
+      "form_factor": "wide",
+      "label": "Karts à Antsirabe"
+    },
+    {
+      "src": "assets/store/foot.webp",
+      "sizes": "1280x720",
+      "type": "image/webp",
+      "form_factor": "wide",
+      "label": "Tirs au but"
+    },
+    {
+      "src": "assets/store/tennis.webp",
+      "sizes": "1280x720",
+      "type": "image/webp",
+      "form_factor": "wide",
+      "label": "Tennis : les cibles"
+    },
+    {
+      "src": "assets/store/moto.webp",
+      "sizes": "844x390",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "Moto : cascades, sur téléphone"
+    },
+    {
+      "src": "assets/store/bmx.webp",
+      "sizes": "844x390",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "BMX à Fianarantsoa, sur téléphone"
+    }
   ]
 }

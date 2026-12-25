@@ -11,15 +11,11 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="preconnect" href="https://cdn.jsdelivr.net">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/bricolage-grotesque@5/standard.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree@5/400.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree@5/600.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree@5/700.css">
+<link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="ultra.css">
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" defer></script>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
+<script src="lib/peerjs.min.js" defer></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -84,8 +80,9 @@
       </div>
       <div class="foot" id="menuFoot">
       <p class="pads"><svg><use href="#i-pad"/></svg><span id="pads"></span></p>
-      <p class="pads" id="offline"><svg><use href="#i-bolt"/></svg><span id="offlineMsg">Préparation du jeu hors ligne…</span></p>
+      <div class="pads" id="offline"><svg><use href="#i-bolt"/></svg><span id="offlineMsg" role="status">Préparation du jeu hors ligne…</span><div class="offbar" id="offlineBar" role="progressbar" aria-label="Téléchargement du jeu" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div><button class="ibtn" type="button" id="offlineGo" hidden>Télécharger</button></div>
       <button class="btn" type="button" id="install" hidden><svg><use href="#i-play"/></svg>Installer l’application</button>
+      <button class="btn" type="button" id="update" hidden><svg><use href="#i-bolt"/></svg>Installer la mise à jour</button>
       <p class="shint" id="iosInstall" hidden>Sur iPhone ou iPad : touchez Partager, puis « Sur l’écran d’accueil ».</p>
       <button class="ibtn" type="button" id="helpBtn" aria-expanded="false">Commandes et crédits</button>
       <details class="help" id="helpBox">
