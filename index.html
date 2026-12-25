@@ -97,8 +97,8 @@
           <tr><td>Objet</td><td>X ou RB</td><td>E</td><td>/ ou :</td></tr>
           <tr><td>Course</td><td colspan="3">Accélérez au dernier feu rouge pour un départ canon. Suivez une voiture de près pour l’aspiration. En l’air, B ou Maj fait une figure.</td></tr>
           <tr><td>Plateformes, aventure</td><td colspan="3">X ou E : élan, qui assomme aussi les bestioles.</td></tr>
-          <tr><td>Football</td><td colspan="3">A : passe, gardé appuyé : passe en profondeur ; sans ballon, change de joueur. X ou E : tir (gardez appuyé), le stick donne de l’effet, ou tacle. B : sprint, deux fois de suite : feinte.</td></tr>
-          <tr><td>Baston</td><td colspan="3">X ou E : frappe, avec une direction pour le pied ou le balayage. B : parade, au dernier moment elle ouvre l’adversaire. B et une direction : esquive. Contre une garde, X vers l’adversaire tout près : projection. A : saut. Jauge pleine : B puis X.</td></tr>
+          <tr><td>Football</td><td colspan="3">Passe courte, profondeur, centre, tir enroulé, lob, feintes, pressing, tacle, sortie du gardien. La liste complète, avec les noms de votre manette, s’affiche dans le menu Pause.</td></tr>
+          <tr><td>Baston</td><td colspan="3">Garde, poing, pied et projection. Les frappes battent les projections, les projections battent les contres, les contres battent les frappes. Liste complète dans le menu Pause.</td></tr>
           <tr><td>Pause</td><td>Start</td><td>Échap</td><td>Retour arrière</td></tr>
         </table>
       <p class="shint">Modèle de la GT : « Car Concept » par Eric Chadwick, © 2024 Darmstadt Graphics Group, CC BY 4.0, allégé. Personnages : Tonio Loewald, animations : Quaternius (CC0). Asphalte : Rob Tuytel, Poly Haven (CC0). Pelouse et feuillages : Babylon.js Assets (CC BY 4.0), modifiés.</p>
@@ -186,12 +186,13 @@
     <div class="panel">
       <h2>Pause</h2>
       <p class="lead" id="pauseHint"></p>
-      <div class="cambox"></div>
       <div class="row">
         <button class="btn go" type="button" id="resume"><svg><use href="#i-play"/></svg>Reprendre</button>
         <button class="btn" type="button" id="restart" hidden>Recommencer</button>
         <button class="btn" type="button" id="quit">Retour au menu</button>
       </div>
+      <div id="pauseKeys" hidden></div>
+      <div class="cambox"></div>
     </div>
   </section>
 
@@ -227,6 +228,7 @@
 <div id="touch" aria-hidden="true">
   <div class="stick"><i></i></div>
   <div class="tbtns"><button data-k="c" aria-label="Objet">✦</button><button data-k="b" aria-label="Déraper ou courir">B</button><button data-k="a" class="big" aria-label="Accélérer ou sauter">A</button></div>
+  <div class="tsix"><button data-r="L1"></button><button data-r="N"></button><button data-r="E"></button><button data-r="R2"></button><button data-r="W"></button><button data-r="S"></button></div>
   <button class="tpause" data-k="start" aria-label="Pause">II</button>
 </div>
 

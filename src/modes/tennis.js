@@ -294,7 +294,7 @@ export default class Tennis {
 
   /* ---------- on screen ---------- */
   hint(p) { p = p.man && this.humans.find((h) => h.local && h.man === this.serving()) || p;
-    const s = this.men.length ? this.serving() : null; if (!s || !p.man) return ''; const K = { kb1: 'Espace', kb2: 'Entrée' }[this.ctx.device ? this.ctx.device(p) : 'pad'] || 'A';
+    const s = this.men.length ? this.serving() : null; if (!s || !p.man) return ''; const K = { kb1: 'Espace', kb2: 'Entrée' }[this.ctx.device ? this.ctx.device(p) : 'pad'] || (this.ctx.ps && this.ctx.ps(p) ? '✕' : 'A');
     if (s === p.man && this.phase === 'serve') return this.fault ? `Deuxième service, ${K} pour lancer la balle` : `${K} : lancez la balle`; if (s === p.man && this.phase === 'toss') return `${K} quand la balle est au plus haut`; return '';
   }
   notice() { return this.call && this.ctx.time() < this.call.until ? this.call : null; }

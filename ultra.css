@@ -139,3 +139,4 @@ body.ultra{
 
 .ultra .offbar i{background:var(--gold)}
 .ultra #menu .foot #offline{border-radius:16px;max-width:560px}
+@media (max-width:640px){body:has(#touch.six.on) .u-radar{bottom:auto;top:170px;right:auto;left:16px;transform:none}}

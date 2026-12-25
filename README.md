@@ -34,12 +34,13 @@ Tout est calculé, sans image à télécharger (`src/light.js`) : bruit procédu
 - **Sur le même écran** : jusqu'à 4 joueurs en écran partagé. Chaque joueur rejoint en appuyant sur A (manette), Espace (clavier ZQSD/WASD) ou Entrée (flèches).
 - **En ligne** : jusqu'à 6 joueurs. Un joueur crée une salle et partage le code ou le lien, les autres le saisissent. Les appareils se connectent directement (WebRTC via [PeerJS](https://peerjs.com)), il n'y a pas de serveur de jeu à héberger.
 - **Manettes Bluetooth** : appairez la manette à l'appareil, puis appuyez sur un de ses boutons dans le jeu. Xbox, PlayStation et Switch Pro fonctionnent dans Chrome, Edge et Firefox (API Gamepad). Les vibrations sont utilisées quand la manette les gère.
+- **Commandes du football et de la baston** : la liste complète est dans le menu Pause, avec les noms PlayStation, Xbox, clavier ou tactile (`src/controls.js`).
 - **Mobile** : joystick et boutons tactiles à l'écran.
 - **Hors ligne** : après une première visite, les huit jeux marchent sans Internet, en solo ou à plusieurs sur un écran. Le menu montre l'avancement du téléchargement (environ 12 Mo), qui reprend où il s'est arrêté et ne démarre pas seul en mode économie de données. Seul le jeu en ligne a besoin d'une connexion.
 - **Quartiers réels** : les circuits « Anosy », « Mahamasina », « Ivato » et « Ambohidratrimo » (carte réelle) utilisent les vrais bâtiments, rues, lac et arbres du quartier, extraits d'un modèle 3D terraprinter.com (`assets/real/*.bin`). Ivato et Ambohidratrimo ont le vrai relief : les karts montent et descendent, ralentissent en côte et accélèrent en descente. Données © contributeurs OpenStreetMap, licence ODbL.
 - **Solo** : course contre l'ordinateur (quatre réglages de difficulté, étoiles), 5 championnats, contre-la-montre avec médailles et fantôme de votre record.
-- **Football** : à 5, à 7 ou à 11, contre l'ordinateur, ensemble ou les uns contre les autres. Règles simplifiées (ni hors-jeu ni fautes). Solo, écran partagé et en ligne.
-- **Baston** : 2 à 4 combattants, enchaînements, parade, attaque spéciale. Solo, écran partagé et en ligne (jusqu'à 6).
+- **Football** : à 5, à 7 ou à 11, contre l'ordinateur, ensemble ou les uns contre les autres. Règles simplifiées (ni hors-jeu ni fautes). Passe courte, profondeur, centre, tir enroulé, lob, feintes, pressing, charge, tacle et sortie du gardien. Solo, écran partagé et en ligne.
+- **Baston** : 2 à 4 combattants. Garde, poing, pied et projection : les frappes battent les projections, les projections battent les contres, les contres battent les frappes. Coups hauts, moyens et bas, pas de côté, relevées, jauge. Solo, écran partagé et en ligne (jusqu'à 6).
 - **Tennis** : simple ou double sur la terre battue d'Antsirabe, en 2, 3 ou 6 jeux gagnants. Solo, écran partagé et en ligne.
 - **Moto** : course sur les mêmes circuits, au milieu des taxis. Trois motos, roue arrière, frôlements. Solo, écran partagé et en ligne.
 - **BMX** : descente des escaliers de Fianarantsoa, avec tremplins, rampes à glisser et figures. Solo, écran partagé et en ligne.
@@ -68,8 +69,8 @@ Tout est calculé, sans image à télécharger (`src/light.js`) : bruit procédu
 - **Course** : accélérez juste avant le feu vert pour un départ canon. Un dérapage tenu donne un turbo de plus en plus long (trois niveaux d'étincelles). Restez derrière une voiture pour profiter de l'aspiration. Sur un tremplin, B en l'air fait une figure et donne un turbo à la réception. Objets : turbo, triple turbo, akondro, voanio, zébu (il charge la voiture de devant) et lamba (bouclier). Les tremplins, l'aspiration et le départ canon sont coupés en contre-la-montre, pour que les temps restent comparables.
 - **Plateformes** : X donne un élan, dix pièces donnent un sprint de 3 secondes.
 - **Aventure** : la boussole montre le fragment le plus proche, les mangues rendent un cœur.
-- **Football** : A court pour une passe, A tenu pour une passe en profondeur. Sprint appuyé deux fois : feinte. Le stick juste après le tir donne de l'effet. Chaque but est revu au ralenti.
-- **Baston** : B et une direction pour esquiver, B au dernier moment pour une parade parfaite qui ouvre la garde adverse. De près, avancer et frapper projette un adversaire qui pare.
+- **Football** : à 5, à 7 ou à 11, contre l'ordinateur, ensemble ou les uns contre les autres. Règles simplifiées (ni hors-jeu ni fautes). Passe courte, profondeur, centre, tir enroulé, lob, feintes, pressing, charge, tacle et sortie du gardien. Solo, écran partagé et en ligne.
+- **Baston** : 2 à 4 combattants. Garde, poing, pied et projection : les frappes battent les projections, les projections battent les contres, les contres battent les frappes. Coups hauts, moyens et bas, pas de côté, relevées, jauge. Solo, écran partagé et en ligne (jusqu'à 6).
 
 - **Tennis** : A lifte, X frappe à plat, B coupe la balle. Appuyez avant que la balle arrive : plus la préparation est longue, plus le coup est puissant. Le stick vise pendant la préparation. B vers le fond : lob, B vers soi : amorti. Au service, A lance la balle, puis A au plus haut.
 

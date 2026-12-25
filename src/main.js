@@ -1,6 +1,7 @@
 // Tana Rush: menus, lobbies (local split-screen or online), game loop and networking glue.
 import { THREE, makeRenderer, PLAYER_COLORS, MOBILE, followSun } from './gfx.js';
-import { Input } from './input.js';
+import { Input, RAW_MODES } from './input.js';
+import { isPS, listHTML } from './controls.js';
 import { hostRoom, joinRoom, makeCode } from './net.js';
 import { Host, Guest } from './sync.js';
 import { askPhoto, safePhoto } from './photo.js';
@@ -379,12 +380,14 @@ function startGame(cfg) {
   if (game) game.dispose();
   game = new Game(cfg);
   show(null);
-  touchLabels(cfg.mode); $('touch').classList.toggle('on', MOBILE || cfg.players.some((p) => p.dev === 'touch'));
+  input.layout = !cfg.attract && RAW_MODES.includes(cfg.mode) ? cfg.mode : null; input.touchR = 0; touchLabels(cfg.mode); $('touch').classList.toggle('on', MOBILE || cfg.players.some((p) => p.dev === 'touch'));
 }
 // what each button does, written on it
 const TOUCH = { kart: ['Gaz', 'Déraper', 'Objet'], moto: ['Gaz', 'Cabrer', 'Turbo'], bmx: ['Sauter', 'Frein', 'Figure'], platform: ['Sauter', 'Courir', 'Élan'], adventure: ['Sauter', 'Courir', 'Élan'], foot: ['Passe', 'Sprint', 'Tir'], fight: ['Sauter', 'Parer', 'Frapper'], tennis: ['Lifté', 'Coupé', 'À plat'] };
-function touchLabels(mode) { const L = TOUCH[mode]; ['a', 'b', 'c'].forEach((k, i) => { const b = document.querySelector(`#touch [data-k=${k}]`); if (b && L) b.innerHTML = `<span>${L[i]}</span>`; }); }
-function endGame() { if (game) game.dispose(); game = null; $('hud').innerHTML = ''; $('count').classList.remove('on'); $('go').classList.remove('on'); sfx.silence(); startAttract(); }
+// football and brawl: six buttons, in the order they are drawn
+const TOUCH6 = { foot: [['L1', 'Changer'], ['N', 'Profondeur'], ['E', 'Centre, tacle'], ['R2', 'Sprint'], ['W', 'Tir'], ['S', 'Passe, presser']], fight: [['R1', 'Spécial'], ['S', 'Projeter'], ['L1', 'Coup lourd'], ['W', 'Garde'], ['E', 'Pied'], ['N', 'Poing']] };
+function touchLabels(mode) { const six = TOUCH6[mode]; $('touch').classList.toggle('six', !!six); if (six) document.querySelectorAll('#touch [data-r]').forEach((b, i) => { b.dataset.r = six[i][0]; b.innerHTML = `<span>${six[i][1]}</span>`; }); const L = TOUCH[mode]; ['a', 'b', 'c'].forEach((k, i) => { const b = document.querySelector(`#touch [data-k=${k}]`); if (b && L) b.innerHTML = `<span>${L[i]}</span>`; }); }
+function endGame() { input.layout = null; if (game) game.dispose(); game = null; $('hud').innerHTML = ''; $('count').classList.remove('on'); $('go').classList.remove('on'); sfx.silence(); startAttract(); }
 
 /* ---------- attract mode: a race between computer drivers behind the menu ---------- */
 let artTried = false;
@@ -429,6 +432,7 @@ class Game {
       toast, rumble: (p, s, ms) => p && p.dev && input.rumble(p.dev, s, ms),
       // what the player holds, for the controls shown on screen
       device: (p) => (p.dev === 'kb2' ? 'kb2' : p.dev === 'kb1' ? 'kb1' : p.dev === 'touch' || (MOBILE && !input.pads().length) ? 'touch' : (p.dev || '').startsWith('gp') || input.pads().length ? 'pad' : 'kb1'),
+      ps: (p) => isPS(input.padId(p.dev)),
       fps: () => this.fps || 0,
       restyle: (o) => styleObject(o, this.style),
     };
@@ -616,9 +620,16 @@ class Game {
     if (this.views.length === 1) { camSet.view = this.viewIds[i]; saveCam(); renderCamera(); }
     toast('Vue ' + VIEWS[this.viewIds[i]].name, this.views.length > 1 ? this.views[i].name : '', 1200);
   }
+  // football and brawl: the full list of commands, with the names of the device in hand
+  commands() {
+    const box = $('pauseKeys'), on = RAW_MODES.includes(this.modeId), p = this.views[0]; box.hidden = !on; document.querySelector('#pause .panel').classList.toggle('wide', on); if (!on) return;
+    const d = this.ctx.device(p), now = d === 'pad' && this.ctx.ps(p) ? 'ps' : d === 'touch' && !MOBILE ? 'pad' : d;
+    const draw = (dev) => { box.innerHTML = `<div class="tabs" role="tablist" aria-label="Commandes">${[...(MOBILE ? [['touch', 'Écran tactile']] : []), ['ps', 'PlayStation'], ['pad', 'Xbox'], ['kb1', 'Clavier ZQSD'], ['kb2', 'Clavier flèches']].map(([k, t]) => `<button type="button" role="tab" data-dev="${k}" aria-selected="${k === dev}" class="${k === dev ? 'on' : ''}">${t}</button>`).join('')}</div>${dev === 'kb2' ? `<p class="shint">Les chiffres sont ceux du pavé numérique.${this.modeId === 'fight' ? ' Sans pavé, combinez : garde + poing pour projeter, poing + pied pour le coup puissant.' : ''}</p>` : ''}<div class="cmdgrid">${listHTML(this.modeId, dev)}</div>`; box.querySelectorAll('[data-dev]').forEach((b) => b.addEventListener('click', () => draw(b.dataset.dev))); };
+    draw(now);
+  }
   togglePause() {
     this.paused = !this.paused;
-    if (this.paused) { $('pauseHint').textContent = this.online ? 'La partie continue pour les autres joueurs.' : ''; $('restart').hidden = !this.solo || this.solo.kind === 'cup'; show('pause'); } else show(null);
+    if (this.paused) { $('pauseHint').textContent = this.online ? 'La partie continue pour les autres joueurs.' : ''; $('restart').hidden = !this.solo || this.solo.kind === 'cup'; this.commands(); show('pause'); } else show(null);
   }
   showResults(res) {
     $('resTitle').textContent = res.title;
@@ -703,7 +714,7 @@ function lobbyLoop() {
   if (!game || screen) input.endFrame();
 }
 startAttract();
-window.__tr = { get game() { return game; }, THREE }; // handy for debugging in the console
+window.__tr = { get game() { return game; }, THREE, input }; // handy for debugging in the console
 lobbyLoop();
 input.bindTouch($('touch'));
 
