@@ -67,8 +67,9 @@ h2{font:800 clamp(28px,4vw,44px)/1 var(--display);font-stretch:80%;letter-spacin
 #c.pixel{image-rendering:pixelated}
 .pads{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--muted)}
 .btn.off{opacity:.55}
-#install{align-self:flex-start}
-#install[hidden],#iosInstall[hidden]{display:none}
+#install,#update{align-self:flex-start}
+#install[hidden],#update[hidden],#iosInstall[hidden],#offlineGo[hidden],.offbar[hidden]{display:none}
+#offline{flex-wrap:wrap}#offline span{flex:1 1 200px;min-width:0}.offbar{flex:none;width:120px;height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden}.offbar i{display:block;height:100%;width:0;background:var(--gold)}
 .pads svg{width:20px;height:20px;color:var(--sky);flex:none}
 .help{color:var(--mist);font-size:14px}
 .help summary{cursor:pointer;font-weight:700;color:var(--paper)}
@@ -320,3 +321,8 @@ body:not(.ultra):has(#touch.on) #toast{top:150px}
 .view .goal.pk,.view .u-call.pk{top:104px!important;bottom:auto!important}.fb.blank{visibility:hidden}.ftime small{display:block;font:700 12px/1 var(--sans);color:#3a4a6b!important;margin-bottom:2px}.tboard.pts div{grid-template-columns:10px 1fr auto 34px}.tboard.pts b{text-align:right;white-space:nowrap}
 body:has(#touch.on) .itemslot span{font-size:0;max-width:150px}body:has(#touch.on) .itemslot span b{font-size:13px;line-height:1.2;display:block}
 .view.split .turbo{bottom:100px}
+/* six buttons on touch screens: football and brawl */
+#touch .tsix{display:none;grid-template-columns:repeat(3,66px);gap:9px;justify-items:center}#touch.six .tsix{display:grid}#touch.six .tbtns{display:none}#touch .tsix button{width:66px;height:66px;line-height:1.05}#touch .tsix button:nth-child(n+5){background:var(--gold);color:var(--ink);box-shadow:none}#touch .tsix button.down{transform:scale(.92);filter:brightness(1.2)}
+@media (max-width:640px){#touch .tsix{grid-template-columns:repeat(3,58px);gap:7px}#touch .tsix button{width:58px;height:58px}#touch .tsix button span{font-size:10px}}
+#pauseKeys .cmdgrid{columns:2;column-gap:28px;max-height:48vh;overflow:auto;margin:12px 0}.cmds{margin:0 0 14px}.cmds h3{margin:0 0 6px;font:800 17px var(--display);break-after:avoid}.cmds dl{margin:0}.cmds dl>div{display:grid;grid-template-columns:minmax(108px,38%) 1fr;gap:10px;padding:4px 0;border-top:1px solid rgba(128,128,128,.25);break-inside:avoid;font-size:14px;line-height:1.35}.cmds dt{font-weight:800}.cmds dd{margin:0}@media (max-width:720px){#pauseKeys .cmdgrid{columns:1}}
+@media (max-width:640px){body:has(#touch.six.on) .fradar{bottom:auto;top:62px;left:12px;transform:none}}

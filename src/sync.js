@@ -16,11 +16,11 @@ export class Host {
     ctx.share = (name, ...a) => fx.push(['m', name, a.map(round)]);
   }
   // controls received from another device: one set per step, so that a quick tap is never lost
-  input(p, d) { if (!Array.isArray(d)) return; const n = (v) => Math.max(-1, Math.min(1, +v || 0)); (p.queue || (p.queue = [])).push({ x: n(d[0]), y: n(d[1]), a: !!(d[2] & 1), b: !!(d[2] & 2), c: !!(d[2] & 4) }); p.echo = +d[3] || 0; if (p.queue.length > 30) p.queue.splice(0, 20); }
+  input(p, d) { if (!Array.isArray(d)) return; const n = (v) => Math.max(-1, Math.min(1, +v || 0)); (p.queue || (p.queue = [])).push({ x: n(d[0]), y: n(d[1]), a: !!(d[2] & 1), b: !!(d[2] & 2), c: !!(d[2] & 4), r: (d[2] >> 3) & 511, cx: n(d[4]), cy: n(d[5]) }); p.echo = +d[3] || 0; if (p.queue.length > 30) p.queue.splice(0, 20); }
   step(players) {
     for (const p of players) {
       if (p.local) continue; const q = p.queue; if (!p.inp) p.inp = { x: 0, y: 0 }; if (!q || !q.length) continue;
-      p.inp = q.shift(); if (q.length > 5 && ['a', 'b', 'c'].every((k) => q[0][k] === p.inp[k])) p.inp = q.shift(); // catching up after a hitch
+      p.inp = q.shift(); if (q.length > 5 && ['a', 'b', 'c', 'r'].every((k) => q[0][k] === p.inp[k])) p.inp = q.shift(); // catching up after a hitch
     }
   }
   send(t) {
@@ -43,8 +43,8 @@ export class Guest {
   }
   // at once when a button changes, otherwise about thirty times a second
   controls(p, t) {
-    const i = p.inp || {}, r2 = (v) => Math.round((v || 0) * 20) / 20, b = (i.a ? 1 : 0) | (i.b ? 2 : 0) | (i.c ? 4 : 0), key = b + '/' + Math.sign(r2(i.x)) + '/' + Math.sign(r2(i.y));
-    if (key === this.sent && t - this.at < RATE) return; this.sent = key; this.at = t; this.conn.send({ t: 's', id: p.id, d: [r2(i.x), r2(i.y), b, Math.round(performance.now())] });
+    const i = p.inp || {}, r2 = (v) => Math.round((v || 0) * 20) / 20, b = (i.a ? 1 : 0) | (i.b ? 2 : 0) | (i.c ? 4 : 0) | ((i.r || 0) << 3), dir = (v) => (Math.abs(v || 0) > 0.45 ? Math.sign(v) : 0), key = [b, Math.sign(r2(i.x)), Math.sign(r2(i.y)), dir(i.x), dir(i.y), dir(i.cx), dir(i.cy)].join('/');
+    if (key === this.sent && t - this.at < RATE) return; this.sent = key; this.at = t; this.conn.send({ t: 's', id: p.id, d: [r2(i.x), r2(i.y), b, Math.round(performance.now()), r2(i.cx), r2(i.cy)] });
   }
   // moves the drawing time forward and puts the game in the state of that moment
   advance(dt) {

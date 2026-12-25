@@ -16,7 +16,7 @@ export default class Platform {
 
   constructor(ctx) {
     this.ctx = ctx; this.r = rng(ctx.seed);
-    this.scene = sceneWithSky(ctx.renderer, 0xc6dcea, 0.0035);
+    this.scene = sceneWithSky(ctx.renderer, 0xc6dcea, 0.0035); this.scene.userData.floor = -36; // the town lies far below the platforms
     this.solids = []; this.movers = []; this.pads = []; this.checkpoints = []; this.firstFinish = null;
     this.build();
     enableShadows(this.scene); if (ctx.variant === 'wave') { this.wave = makeWave(); this.scene.add(this.wave); this.pushed = blend({ easy: 138, normal: 113, hard: 97 }, ctx.level ?? 1); }

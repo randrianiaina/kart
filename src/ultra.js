@@ -1,6 +1,7 @@
 // "Ultra réaliste": the golden-hour look of the highland towns. Sky, cobbles, town houses with
 // balconies and shop fronts, lanterns, market stalls and inhabited hills. All the scenery is built
 // from small templates that are merged by area, so a whole town costs a few dozen draw calls.
+import { waterMaterial, mirrorSurface } from './light.js';
 import { distant } from './batch.js';
 import { THREE, rng, tex, canvasTex, skin, MOBILE } from './gfx.js';
 import { natureReady, photo, plantTrees, wind } from './nature.js';
@@ -87,7 +88,9 @@ function relief(S, height, colour, strength) {
     c[i * 4] = q[0]; c[i * 4 + 1] = q[1]; c[i * 4 + 2] = q[2]; c[i * 4 + 3] = 255; n[i * 4] = (dx * l * 0.5 + 0.5) * 255; n[i * 4 + 1] = (dy * l * 0.5 + 0.5) * 255; n[i * 4 + 2] = (l * 0.5 + 0.5) * 255; n[i * 4 + 3] = 255;
   }
   const mk = (d, srgb) => { const cv = document.createElement('canvas'); cv.width = cv.height = S; cv.getContext('2d').putImageData(new ImageData(d, S, S), 0, 0); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 12; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
-  return { map: mk(c, true), normal: mk(n, false) };
+  // joints and pits are rougher than the worn tops
+  let lo = Infinity, hi = -Infinity; for (const v of H) { if (v < lo) lo = v; if (v > hi) hi = v; } const o = new Uint8ClampedArray(S * S * 4); for (let i = 0; i < S * S; i++) { const v = 255 * (1 - 0.42 * ((H[i] - lo) / (hi - lo || 1)) ** 1.5); o[i * 4] = o[i * 4 + 1] = o[i * 4 + 2] = v; o[i * 4 + 3] = 255; }
+  return { map: mk(c, true), normal: mk(n, false), rough: mk(o, false) };
 }
 const cache = {}; const once = (k, f) => (cache[k] ||= f());
 // granite setts laid in rows across the road
@@ -234,7 +237,7 @@ function palace() {
 let mats = null;
 function materials(M) {
   const P = plaster(), B = bricks(), S = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o }); const roof = tex.tiles();
-  mats = { wall: S({ map: P.map, normalMap: P.normal, roughness: 0.92 }), brick: S({ map: B.map, normalMap: B.normal, roughness: 0.9 }), wood: S({ roughness: 0.72 }), roof: S({ map: roof, roughness: 0.85 }),
+  mats = { wall: S({ map: P.map, normalMap: P.normal, roughnessMap: P.rough, roughness: 1 }), brick: S({ map: B.map, normalMap: B.normal, roughnessMap: B.rough, roughness: 1 }), wood: S({ roughness: 0.72 }), roof: S({ map: roof, roughness: 0.85 }),
     glass: S({ color: 0x2a3338, metalness: 0.75, roughness: 0.12 }), lit: S({ color: 0x3a2a1c, emissive: 0xffa748, emissiveIntensity: M.lamp * 0.55, map: litTex(), emissiveMap: litTex(), roughness: 0.4 }), sign: S({ map: signTex(), roughness: 0.6 }), lamp: S({ color: 0xffe9c8, emissive: 0xffc06a, emissiveIntensity: 1.2 + M.lamp * 1.6 }) };
   mats.wood.side = THREE.DoubleSide; return mats;
 }
@@ -280,8 +283,8 @@ function oneHouse(w, h, d, flat) {
 
 /* ---------- ground surfaces ---------- */
 export function paveMaterial() {
-  const T = cobble(), map = T.map.clone(), nm = T.normal.clone(); map.repeat.set(2, 2); nm.repeat.set(2, 2); map.needsUpdate = nm.needsUpdate = true;
-  const m = new THREE.MeshStandardMaterial({ map, normalMap: nm, roughness: 0.72, color: 0xffffff }); m.normalScale.setScalar(1.25);
+  const T = cobble(), map = T.map.clone(), nm = T.normal.clone(), rm = T.rough.clone(); map.repeat.set(2, 2); nm.repeat.set(2, 2); rm.repeat.set(2, 2); map.needsUpdate = nm.needsUpdate = rm.needsUpdate = true;
+  const m = new THREE.MeshStandardMaterial({ map, normalMap: nm, roughnessMap: rm, roughness: 0.95, color: 0xffffff }); m.normalScale.setScalar(1.25);
   m.onBeforeCompile = (s) => { s.uniforms.uN = { value: noiseTex() }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vR;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvR=uv;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vR; uniform sampler2D uN; float wet=0.;')
     .replace('#include <map_fragment>', `#include <map_fragment>
 { float a=texture2D(uN,vR*vec2(.21,.09)).r,b=texture2D(uN,vR*vec2(.9,.4)+.3).r,t=abs(vR.x-1.); diffuseColor.rgb*=.66+.62*a; diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.16,.92,.74),smoothstep(.45,.75,b)*.7);
@@ -315,15 +318,7 @@ export function hills(scene, town, cx, cz, R, seed, o = {}) {
 
 // open sea: turquoise near the shore (z = shore), deeper further out, foam at the edge
 export function seaMaterial(shore = 0) {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.16, metalness: 0.05 });
-  m.onBeforeCompile = (s) => { s.uniforms.uN = { value: noiseTex() }; s.uniforms.uT = wind; s.uniforms.uShore = { value: shore }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform sampler2D uN; uniform float uT,uShore;\nfloat wv(vec2 p){ return texture2D(uN,p*vec2(.05,.11)+vec2(uT*.011,uT*.02)).r+texture2D(uN,p*vec2(.13,.29)-vec2(uT*.02,uT*.013)).r*.55; }')
-      .replace('#include <map_fragment>', `#include <map_fragment>
-{ float d=uShore-vW.z, n=texture2D(uN,vW.xz*.02).r; vec3 c=mix(vec3(.17,.42,.36),vec3(.055,.24,.25),smoothstep(0.,55.,d)); c=mix(c,vec3(.05,.17,.2),smoothstep(60.,320.,d)); c*=.85+.4*n;
-  float e=d+(texture2D(uN,vec2(vW.x*.03,uT*.02)).r-.5)*7.+sin(uT*.7)*1.1; float f=smoothstep(1.6,.2,abs(e-1.4))+.6*smoothstep(.7,.1,abs(e-6.5)); c=mix(c,vec3(.86,.82,.74),clamp(f*smoothstep(.36,.62,texture2D(uN,vW.xz*.21+uT*.01).r+.12),0.,1.)); diffuseColor.rgb=c; }`)
-      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-{ float e=.35, h=wv(vW.xz), k=1.1/(1.+length(vViewPosition)*.012); vec3 N=normalize(vec3((h-wv(vW.xz+vec2(e,0.)))*k,1.,(h-wv(vW.xz+vec2(0.,e)))*k)); normal=normalize((viewMatrix*vec4(N,0.)).xyz); }`); };
-  m.customProgramCacheKey = () => 'sea' + shore; return m;
+  return waterMaterial({ key: 'sea', bed: 0xd9bd8c, deep: 0x0c4a50, ripple: 1.1, clear: 0.6, uniforms: { uShore: { value: shore } }, pars: 'uniform float uShore;', depth: 'clamp((uShore-w.z+(fxn(vec2(w.x*.03,fxT*.012))-.5)*6.+sin(fxT*.7)*.9)*.085,0.,9.)' });
 }
 // outrigger canoe with its mast
 export function pirogue(i) {
@@ -374,7 +369,7 @@ export function dressTrack(kart, place) {
     const pave = natureReady() ? photo().paving.clone() : tex.stone(); pave.repeat.set(1, 1); pave.needsUpdate = true; const wm = new THREE.MeshStandardMaterial({ map: pave, color: 0xc9b9a4, roughness: 0.88 }), km = new THREE.MeshStandardMaterial({ map: pave, color: 0xb7aa98, roughness: 0.85 });
     for (const sd of [-1, 1]) { scene.add(ribbon(P, NN, Y, sd * 8.35, sd * (WL + 9), 0.045, 3, wm)); const c = new THREE.Group(); c.add(ribbon(P, NN, Y, sd * 8.0, sd * 8.4, 0.13, 1.4, km)); scene.add(c); }
   }
-  const beach = (i, sd) => pl.sea && P[i].z < 46 && NN[i].z * sd < -0.45; if (pl.sea) { const w = new THREE.Mesh(new THREE.PlaneGeometry(1600, 700).rotateX(-Math.PI / 2), seaMaterial(SHORE)); w.position.set(centre.x, 0.06, SHORE - 350); w.userData.noCast = true; scene.add(w); const sm = sandTex().map.clone(); sm.repeat.set(220, 6); sm.needsUpdate = true; const b = new THREE.Mesh(new THREE.PlaneGeometry(900, 24).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: sm, roughness: 1 })); b.position.set(centre.x, 0.035, SHORE + 7); b.userData.noCast = true; scene.add(b); for (let q = 0; q < 9; q++) { const c = pirogue(q); c.position.set(-60 + q * 42 + r() * 20, q % 3 ? 0.05 : 0.1, q % 3 ? SHORE - 22 - r() * 50 : SHORE + 4); c.rotation.y = r() * 3; scene.add(c); } }
+  const beach = (i, sd) => pl.sea && P[i].z < 46 && NN[i].z * sd < -0.45; if (pl.sea) { const w = new THREE.Mesh(new THREE.PlaneGeometry(1600, 700).rotateX(-Math.PI / 2), seaMaterial(SHORE)); w.position.set(centre.x, 0.06, SHORE - 350); w.userData.noCast = true; mirrorSurface(scene, w, 0.03); scene.add(w); const sm = sandTex().map.clone(); sm.repeat.set(220, 6); sm.needsUpdate = true; const b = new THREE.Mesh(new THREE.PlaneGeometry(900, 24).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: sm, roughness: 1 })); b.position.set(centre.x, 0.035, SHORE + 7); b.userData.noCast = true; scene.add(b); for (let q = 0; q < 9; q++) { const c = pirogue(q); c.position.set(-60 + q * 42 + r() * 20, q % 3 ? 0.05 : 0.1, q % 3 ? SHORE - 22 - r() * 50 : SHORE + 4); c.rotation.y = r() * 3; scene.add(c); } }
   const taken = []; const free = (x, z, q) => taken.every(([a, b, e]) => (a - x) ** 2 + (b - z) ** 2 > (q + e) ** 2);
   for (const sd of [-1, 1]) {
     let i = 9; // houses side by side, with a gap now and then

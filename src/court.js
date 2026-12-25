@@ -1,4 +1,5 @@
 // The 3-a-side court of Toamasina: worn concrete by the sea, walls that keep the ball in play.
+import { mirrorSurface } from './light.js';
 import { THREE, rng, canvasTex, RoundedBoxGeometry, MOBILE } from './gfx.js';
 import { natureReady, plantTrees } from './nature.js';
 import { humansReady, makeCrowd } from './human.js';
@@ -11,7 +12,7 @@ export function buildCourt(F, scene, goal, bar) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(420, 120).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: sand, normalMap: sn, roughness: 1 })); ground.position.set(0, -0.05, 28); ground.userData.noCast = true; scene.add(ground);
   // beach sloping under the water
   const beach = new THREE.Mesh(new THREE.PlaneGeometry(420, 26, 60, 6).rotateX(-Math.PI / 2), ground.material); { const p = beach.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, -0.05 - Math.max(0, (13 - p.getZ(i)) / 26) ** 1.5 * 2.2 + Math.sin(p.getX(i) * 0.12) * 0.12); beach.geometry.computeVertexNormals(); } beach.position.set(0, 0, -45); beach.userData.noCast = true; scene.add(beach);
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(1500, 700).rotateX(-Math.PI / 2), seaMaterial(-47)); sea.position.set(0, -0.62, -397); sea.userData.noCast = true; scene.add(sea);
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(1500, 700).rotateX(-Math.PI / 2), seaMaterial(-47)); sea.position.set(0, -0.62, -397); sea.userData.noCast = true; mirrorSurface(scene, sea, -0.62); scene.add(sea);
   // the slab with its worn lines
   const S = 44, pw = 2 * (L + 1.6), ph = 2 * (W + 0.8), C = concrete();
   const t = canvasTex(Math.round(pw * S), Math.round(ph * S), (g, w, h) => {

@@ -1,4 +1,6 @@
 [build]
+  # refreshes the list of files kept for offline play
+  command = "node tools/offline.mjs"
   publish = "."
 
 [[headers]]

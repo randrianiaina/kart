@@ -17,7 +17,7 @@ export default class Bmx {
   static goal = 'A tenu puis relâché : saut. En l’air, le stick fait les figures. Retombez droit.';
 
   constructor(ctx) {
-    this.ctx = ctx; this.level = blend(LEVEL, ctx.level ?? 1); this.scene = sceneWithSky(ctx.renderer, 0xe0c9a0, 0.0028); this.scene.userData.moodId = 'clear'; this.scene.userData.renderer = ctx.renderer;
+    this.ctx = ctx; this.level = blend(LEVEL, ctx.level ?? 1); this.scene = sceneWithSky(ctx.renderer, 0xe0c9a0, 0.0028); this.scene.userData.moodId = 'clear'; this.scene.userData.slope = true; this.scene.userData.renderer = ctx.renderer;
     this.C = makeCourse(); this.end = this.C.len - 22; this.fans = buildDownhill(this.scene, ctx.renderer, this.C).fans; this.first = null; this.grace = ctx.variant === 'style' ? 45 : 25; enableShadows(this.scene); if (ctx.rich) mergeUnder(this.scene, { cell: 130 });
   }
   spawn(p, i) {

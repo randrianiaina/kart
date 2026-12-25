@@ -6,9 +6,11 @@ import { VEHICLES, vehicleId, makeVehicle } from '../vehicles.js';
 import { natureReady, roadMaterial, plantTrees, guardRail, Fx, wind } from '../nature.js';
 import { humansReady, makeCrowd } from '../human.js';
 import { placeOf, dressTrack, paveMaterial } from '../ultra.js';
+import { waterMaterial, mirrorSurface } from '../light.js';
 import { compact, mergeUnder } from '../batch.js';
 import { ITEMS, pickItem, startResult, DRIFT, driftLevel, band, RAMP, rampSpots, makeRamp, makeZebu, makeShield } from '../karting.js';
 import { THREE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeHouse, blobGeo, makeLabel, rng, glow, COLORS, RoundedBoxGeometry } from '../gfx.js';
+const spinIcon = () => { const L = Object.values(ITEMS); return L[Math.floor(performance.now() / 70) % L.length].icon; };
 
 const N = 900, HALF = 8, WALL = 15;
 // weight against an average car: decides who is pushed aside
@@ -104,6 +106,8 @@ export default class Kart {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
     const asph = tex.asphalt(); asph.repeat.set(1, 1);
     const road = new THREE.Mesh(g, this.ultra && this.place.road === 'pave' ? paveMaterial() : natureReady() ? roadMaterial() : new THREE.MeshStandardMaterial({ map: asph, roughness: 0.85 })); road.userData.noCast = true; this.scene.add(road);
+    // rain puddles and what they reflect, where the circuit is level
+    this.level = !this.Y.some((y) => Math.abs(y) > 0.02); this.scene.userData.slope = !this.level; if (this.level) { road.material.userData.puddle = true; mirrorSurface(this.scene, road, 0.02); }
     // centre dashes and curbs (red / white)
     const dash = new THREE.InstancedMesh(new THREE.PlaneGeometry(3, 0.3).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.6 }), Math.floor(N / 6));
     const curb = new THREE.InstancedMesh(new RoundedBoxGeometry(1, 0.22, 1.3, 2, 0.06), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), Math.floor(N / 2) * 2);
@@ -198,7 +202,7 @@ export default class Kart {
     let clear = 34;
     if (T0.lake) {
       const L = T0.lake;
-      const lake = new THREE.Mesh(new THREE.CircleGeometry(L.r, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2e5a73, metalness: 0.9, roughness: 0.08 }));
+      const lake = new THREE.Mesh(new THREE.CircleGeometry(L.r, 64).rotateX(-Math.PI / 2), waterMaterial({ key: 'lake', foam: 0, bed: 0x8d6c48, deep: 0x1c4a48, ripple: 0.6, uniforms: { uL: { value: new THREE.Vector4(L.x, L.z, L.r * L.sx, L.r * L.sz) } }, pars: 'uniform vec4 uL;', depth: 'clamp((1.-length((w.xz-uL.xy)/uL.zw))*uL.z*.17,0.,3.5)' })); mirrorSurface(sc, lake, 0.03);
       lake.position.set(L.x, 0.03, L.z); lake.scale.set(L.sx, 1, L.sz); lake.userData.noCast = true; sc.add(lake);
     }
     if (T0.landmark === 'anosy') {
@@ -289,7 +293,7 @@ export default class Kart {
       }
       const grass = new THREE.InstancedMesh(tuftGeo, new THREE.MeshStandardMaterial({ map: grassTex(), alphaTest: 0.3, side: THREE.DoubleSide, roughness: 0.9 }), tufts.length);
       // both faces of a tuft are lit from above, like the lawn under it
-      grass.material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);'); }; grass.material.customProgramCacheKey = () => 'tuft';
+      grass.material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifndef FLAT_SHADED\nnormal = normalize(vNormal);\n#endif'); }; grass.material.customProgramCacheKey = () => 'tuft';
       tufts.forEach(([x, z], k) => { const sc2 = 0.6 + r() * 0.9; m.compose(new THREE.Vector3(x, this.groundAt(x, z), z), q.clone().setFromAxisAngle(up, r() * 3), new THREE.Vector3(sc2, sc2 * (0.7 + r() * 0.6), sc2)); grass.setMatrixAt(k, m); grass.setColorAt(k, c.setHSL(0.21 + r() * 0.06, 0.38, 0.46 + r() * 0.22)); });
       grass.userData.noCast = true; sc.add(grass);
     }
@@ -400,7 +404,7 @@ export default class Kart {
       };
       const [rp, ru] = flat(R, nr, 0.01, true); const streets = mesh(rp, ru, null, new THREE.MeshStandardMaterial({ map: (() => { const t = tex.asphalt(); return t; })(), roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1 }));
       streets.userData.noCast = true; city.add(streets);
-      const [wp] = flat(W, nw, 0.015); const water = mesh(wp, null, null, new THREE.MeshStandardMaterial({ color: 0x2e5a73, metalness: 0.9, roughness: 0.08 }));
+      const [wp] = flat(W, nw, 0.015); const water = mesh(wp, null, null, waterMaterial({ key: 'city', foam: 0, bed: 0xa9845a, deep: 0x1c4a48, ripple: 0.6, depth: '3.' })); if (this.level) mirrorSurface(this.scene, water, 0.03);
       water.userData.noCast = true; city.add(water);
       // trees: leaf cards around a trunk, skipped where they would stand on the circuit
       const pts = []; for (let i = 0; i < nt; i++) { const x = T[i * 3] * Q, z = T[i * 3 + 1] * Q; if (near(x, z) > this.wall + 7) pts.push([x, z, Math.min(1.6, Math.max(0.8, T[i * 3 + 2] * Q / 6))]); }
@@ -633,11 +637,14 @@ export default class Kart {
       if (k.air > 0.5 && !k.trick && Math.random() < 0.03) drift = true;
       if (Math.random() < 0.002) k.botLane = (Math.random() - 0.5) * (sim ? 4 : 8);
     } else {
-      if (inp.pad) { thr = Math.max(inp.gas || 0, inp.a0 ? 1 : 0); brake = Math.max(inp.lt || 0, inp.y > 0.85 ? 1 : 0); drift = inp.b0; steer = Math.sign(inp.x) * Math.abs(inp.x) ** 1.5; }
+      const full = inp.pad && this.keysId !== 'moto'; // karts: RB hops and drifts, B or LT brakes, LB or X uses the item, Y looks back
+      if (inp.pad) { thr = Math.max(inp.gas || 0, inp.a0 ? 1 : 0); brake = Math.max(inp.lt || 0, inp.y > 0.85 || (full && inp.b0) ? 1 : 0); drift = full ? inp.rb : inp.b0; steer = Math.sign(inp.x) * Math.abs(inp.x) ** 1.5; }
       else { thr = inp.a || inp.y < -0.4 ? 1 : 0; brake = inp.y > 0.4 ? 1 : 0; drift = inp.b; steer = inp.x; }
-      use = inp.c;
+      use = full ? inp.it : inp.c; k.look = !!inp.look && this.keysId !== 'moto';
     }
     const flying = k.air > 0.02 && k.vy != null; if (flying) { if (drift && !k.airHeld && !k.trick) { k.trick = 0.01; k.trickSide = Math.sign(steer) || 1; if (!p.bot) this.ctx.sfx.swing(); } k.airHeld = drift; drift = false; steer *= 0.35; brake = 0; } else k.airHeld = drift;
+    // the hop that opens a drift
+    if (drift && !k.driftHeld && !flying && !sim && k.speed > 6 && k.spin <= 0) { k.hop = 0.26; if (!p.bot) this.ctx.sfx.swing(); } k.driftHeld = drift; k.hop = Math.max(0, (k.hop || 0) - dt);
     this.draft(p, dt);
     const max = (p.bot ? k.botMax * this.elastic(p, dt) : V.top) * (k.boost > 0 ? 1.3 : 1) * (1 + 0.1 * Math.min(1, k.draft)) * (!flying && this.offroad(p) ? V.off : 1) * (k.stall > 0 ? 0.35 : 1);
     if (k.stall > 0) k.stall -= dt;
@@ -675,6 +682,7 @@ export default class Kart {
     this.gearbox(k, V, dt);
     k.ax += ((k.speed - u0) / dt - k.ax) * Math.min(1, dt * 8);
     // items
+    if (k.roll > 0) { k.roll -= dt; if (k.roll <= 0) { k.item = k.got; k.uses = ITEMS[k.item].uses || 1; if (!p.bot) { this.ctx.sfx.pick(); this.ctx.rumble(p, 0.3, 90); } } }
     if (use && !k.itemHeld && k.item) this.useItem(p);
     k.itemHeld = use;
     if (k.shield > 0) k.shield -= dt;
@@ -866,7 +874,7 @@ export default class Kart {
     // item boxes
     for (const b of this.boxes) {
       if (b.back > 0) continue;
-      if (Math.hypot(b.mesh.position.x - k.x, b.mesh.position.z - k.z) < 1.9) { b.back = 3; b.mesh.visible = false; if (!k.item) { const R = this.ranking(this.cars || [p]); k.item = pickItem(R.indexOf(p) + 1, R.length); k.uses = ITEMS[k.item].uses || 1; if (!p.bot) { this.ctx.rumble(p, 0.3, 90); this.ctx.sfx.pick(); } } }
+      if (Math.hypot(b.mesh.position.x - k.x, b.mesh.position.z - k.z) < 1.9) { b.back = 3; b.mesh.visible = false; if (!k.item && !(k.roll > 0)) { const R = this.ranking(this.cars || [p]); k.got = pickItem(R.indexOf(p) + 1, R.length); k.roll = 1.1; if (!p.bot) { this.ctx.rumble(p, 0.2, 60); this.ctx.sfx.light(); } } }
     }
     // hazards (banana peels, coconuts)
     for (const [id, h] of this.hazards) {
@@ -887,7 +895,9 @@ export default class Kart {
     const fx = Math.cos(k.yaw), fz = -Math.sin(k.yaw);
     if (it === 'akondro') this.ctx.emit({ k: 'drop', id, owner: p.id, type: 'akondro', x: k.x - fx * 2.6, z: k.z - fz * 2.6 });
     else if (it === 'omby') { const R = this.ranking(this.cars || [p]), a = R[R.indexOf(p) - 1]; this.ctx.emit({ k: 'drop', id, owner: p.id, type: 'omby', target: a ? a.id : null, x: k.x + fx * 3, z: k.z + fz * 3, s: k.s, lat: k.lat }); if (!p.bot) this.ctx.sfx.stomp(); }
-    else this.ctx.emit({ k: 'drop', id, owner: p.id, type: 'voanio', x: k.x + fx * 3, z: k.z + fz * 3, s: k.s, lat: k.lat });
+    else { // thrown where the car points, or behind when looking back; it bounces off the sides of the road
+      const T = this.T[k.s], n = this.Nn[k.s], d = k.look ? -1 : 1, side = clamp((fx * n.x + fz * n.z) * 60, -20, 20) * d; this.ctx.emit({ k: 'drop', id, owner: p.id, type: 'voanio', x: k.x + fx * 3 * d, z: k.z + fz * 3 * d, s: k.s, lat: k.lat, d, lv: +side.toFixed(1) });
+    }
   }
 
   /* ---------- elimination: the last one leaves at every signal ---------- */
@@ -946,7 +956,7 @@ export default class Kart {
       if (!p.local && k.tx != null) { const a = 1 - Math.exp(-dt * 12); k.x += (k.tx - k.x) * a; k.z += (k.tz - k.z) * a; let d = k.tyaw - k.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); k.yaw += d * a; k.wheel += k.speed * dt; }
       const m = p.mesh, u = m.userData;
       const ky = this.Y[k.s] || 0; m.rotation.order = 'YZX'; m.rotation.z += ((k.pitch || 0) - m.rotation.z) * Math.min(1, dt * 8);
-      m.position.set(k.x, ky + (k.air || 0), k.z); if (k.guard) { k.guard.visible = k.shield > 0; k.guard.rotation.y = t; } m.rotation.y = k.yaw + (k.dSide ? k.dSide * -0.1 : 0) + ((p.local ? k.spin > 0 : k.spinV) ? t * 10 : 0) + (k.trick && !this.flips ? (1 - (1 - Math.min(1, k.trick)) ** 2) * Math.PI * 2 * (k.trickSide || 1) : 0); if (k.vy != null) m.rotation.z += (clamp(k.vy * 0.03, -0.2, 0.22) - m.rotation.z) * Math.min(1, dt * 6);
+      m.position.set(k.x, ky + (k.air || 0) + (k.hop > 0 ? Math.sin((1 - k.hop / 0.26) * Math.PI) * 0.34 : 0), k.z); if (k.guard) { k.guard.visible = k.shield > 0; k.guard.rotation.y = t; } m.rotation.y = k.yaw + (k.dSide ? k.dSide * -0.1 : 0) + ((p.local ? k.spin > 0 : k.spinV) ? t * 10 : 0) + (k.trick && !this.flips ? (1 - (1 - Math.min(1, k.trick)) ** 2) * Math.PI * 2 * (k.trickSide || 1) : 0); if (k.vy != null) m.rotation.z += (clamp(k.vy * 0.03, -0.2, 0.22) - m.rotation.z) * Math.min(1, dt * 6);
       // body roll and dive follow the forces on the car
       const S = k.sus || (k.sus = { r: 0, rv: 0, p: 0, pv: 0, h: 0, hv: 0 }), soft = SOFT[k.veh] || 1, rough = this.offroad(p) && !(k.air > 0.1) ? 1 : this.place && this.place.road === 'pave' ? 0.35 : 0.08, sp = Math.min(1, Math.abs(k.speed) / 24), D = Math.min(dt, 0.033);
       if (k.jolt) { S.rv += (Math.random() - 0.5) * 3 * k.jolt; S.pv += 1.4 * k.jolt; S.hv += 0.9 * k.jolt; k.jolt = 0; } if (k.squash === 1) S.hv -= 1.7; k.squash = Math.max(0, (k.squash || 0) - dt * 4);
@@ -966,7 +976,7 @@ export default class Kart {
     for (const [id, h] of this.hazards) {
       h.age += dt;
       if (h.type === 'voanio') { // coconuts roll along the track
-        h.s = (h.s + Math.round(70 * dt / (this.len / N))) % N;
+        h.run = (h.run ?? h.s) + ((h.d || 1) * 70 * dt) / (this.len / N); h.s = ((Math.floor(h.run) % N) + N) % N; h.lat += (h.lv || 0) * dt; if (Math.abs(h.lat) > HALF + 1.2 && h.lat * h.lv > 0) { h.lv = -h.lv; if (this.ctx.sfx.block && Math.random() < 0.5) this.fx && this.fx.puff(h.x || 0, 0.6 + this.Y[h.s], h.z || 0, 0, 0, 0.8, 0xc9a77c, 0.5, 0.4); }
         const P = this.P[h.s], n = this.Nn[h.s]; h.x = P.x + n.x * h.lat; h.z = P.z + n.z * h.lat; h.mesh.position.set(h.x, 0.6 + this.Y[h.s], h.z); h.mesh.rotation.z -= dt * 10;
       }
       if (h.type === 'omby') { // runs along the road towards the driver it was sent after
@@ -986,12 +996,14 @@ export default class Kart {
     g.yaw += wrap(dir - g.yaw) * (1 - Math.exp(-dt * 7)); g.d += (this.near + sp * 0.028 + clamp((k.ax || 0) * 0.03, -0.7, 0.8) - g.d) * (1 - Math.exp(-dt * 4));
     const ky = (this.Y[k.s] || 0) + (k.air || 0) * 0.7, fx = Math.cos(g.yaw), fz = -Math.sin(g.yaw), t = performance.now() / 1000, off = this.offroad(p) && k.ft == null; g.y += (ky - g.y) * (1 - Math.exp(-dt * 9));
     const sh = (off ? 0.05 : 0.007) * Math.min(1, sp / 25) + (k.bump > 0 ? 0.08 : 0), jx = Math.sin(t * 47) * sh, jy = Math.sin(t * 61 + 1) * sh;
-    cam.position.set(k.x - fx * g.d - fz * jx, g.y + 2.35 + jy, k.z - fz * g.d + fx * jx);
-    cam.lookAt(k.x + fx * 6, ky + 1.05 + jy * 0.5, k.z + fz * 6);
+    const lb = k.look && k.ft == null ? -1 : 1;
+    cam.position.set(k.x - fx * g.d * lb - fz * jx, g.y + 2.35 + jy, k.z - fz * g.d * lb + fx * jx);
+    cam.lookAt(k.x + fx * 6 * lb, ky + 1.05 + jy * 0.5, k.z + fz * 6 * lb);
     const fov = 60 + Math.min(20, sp * 0.36) + (k.boost > 0 ? 5 : 0); if (Math.abs(cam.fov - fov) > 0.1) { cam.fov += (fov - cam.fov) * (1 - Math.exp(-dt * 4)); cam.updateProjectionMatrix(); }
     followSun(this.scene, k.x, ky, k.z);
   }
 
+  useKey(p) { const d = this.ctx.device ? this.ctx.device(p) : 'kb1'; return { kb1: 'E', kb2: '/', touch: 'Objet' }[d] || (this.ctx.ps && this.ctx.ps(p) ? 'L1 ou □' : 'LB ou X'); }
   ranking(players) {
     return players.filter((p) => p.k).slice().sort((a, b) => {
       const A = a.k, B = b.k; if (A.out != null || B.out != null) return A.out == null ? -1 : B.out == null ? 1 : B.out - A.out;
@@ -1012,7 +1024,7 @@ export default class Kart {
     return `<div class="tower">${this.trial ? '' : `<div class="pos">${rank}<sup>${rank === 1 ? 'er' : 'e'}</sup></div>`}<div class="info"><b>${this.progress(p, true)}</b><span>${this.trial ? (goal ? `${goal[0]} : ${fmt(goal[1])}` : 'Contre-la-montre') : `${this.variant === 'knock' ? players.filter((q) => q.k && q.k.out == null).length + ' en piste' : players.length + ' pilotes'}`}</span></div></div>` +
       `<div class="clock">${this.variant === 'stunt' ? fmt(Math.max(0, 90 - t)) : fmt(k.ft ?? t)}${left != null ? `<small>Fin de course dans ${left} s</small>` : ''}</div>` +
       `<div class="dial"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="rgba(20,33,61,.84)"/><circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="8" stroke-dasharray="${arc} 999" transform="rotate(135 60 60)" stroke-linecap="round"/><circle cx="60" cy="60" r="52" fill="none" stroke="${k.boost > 0 || (k.V.gears > 1 && k.rpm > 0.9) ? '#e0483a' : '#ffc93c'}" stroke-width="8" stroke-dasharray="${arc * frac} 999" transform="rotate(135 60 60)" stroke-linecap="round"/></svg><b>${kmh}<small>km/h</small></b>${gear ? `<em class="gear">${gear}</em>` : ''}</div>` +
-      (this.trial || this.flips || k.out != null ? '' : `<div class="itemslot ${k.item ? 'full' : ''}"><div class="ic"><svg><use href="#${k.item ? ITEMS[k.item].icon : 'i-box'}"/></svg></div><span>${k.item ? `<b>${ITEMS[k.item].hint}${k.uses > 1 ? `, encore ${k.uses}` : ''}</b><br>X ou E pour l’utiliser` : 'Passez dans une boîte pour gagner un objet'}</span></div>`) +
+      (this.trial || this.flips || k.out != null ? '' : `<div class="itemslot ${k.item ? 'full' : ''}"><div class="ic"><svg><use href="#${k.roll > 0 ? spinIcon() : k.item ? ITEMS[k.item].icon : 'i-box'}"/></svg></div><span>${k.item ? `<b>${ITEMS[k.item].hint}${k.uses > 1 ? `, encore ${k.uses}` : ''}</b><br>${this.useKey(p)} pour l’utiliser` : k.roll > 0 ? 'Tirage de l’objet…' : 'Passez dans une boîte pour gagner un objet'}</span></div>`) +
       (this.gauge ? this.gauge(p) : '') + (no ? `<div class="turbo">${no.label} : ${no.big}${no.sub ? `<small>${no.sub}</small>` : ''}</div>` : '') +
       `<div class="minimap"><svg viewBox="0 0 100 100"><path d="${this.mapPath}" class="mm-road"/>` +
       players.filter((q) => q.k && q.k.out == null).map((q) => { const [x, y] = this.map(q.k.x, q.k.z); return `<circle cx="${x}" cy="${y}" r="${q === p ? 4.2 : 3}" fill="#${q.color.toString(16).padStart(6, '0')}" stroke="#fff" stroke-width="${q === p ? 1.6 : 0.8}"/>`; }).join('') + `</svg></div>`;

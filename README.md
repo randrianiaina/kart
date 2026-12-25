@@ -23,28 +23,36 @@ Chaque jeu se joue avec plusieurs règles, à choisir au menu ou dans la salle e
 
 **Difficulté automatique** : après chaque partie contre l'ordinateur, le niveau monte ou baisse un peu, jeu par jeu. Facile, Normal et Difficile restent au choix.
 
+## Lumière et matières
+
+Tout est calculé, sans image à télécharger (`src/light.js`) : bruit procédural, relief et rugosité des surfaces, ombres nettes au contact et floues au loin, brume au sol, rayons de soleil volumétriques, lumière à travers la peau et les feuilles, liseré de Fresnel, reflets plans sur l'eau et les flaques, caustiques, occlusion ambiante, lueurs et tons ACES. Ces effets concernent les styles Réaliste, Course réaliste, Ultra réaliste et, en partie, Cyberpunk.
+
+« Effets de lumière » au menu : Auto (s'adapte à la vitesse de l'appareil), Élevée ou Légère. Sur téléphone, les reflets plans, les rayons et l'occlusion sont coupés.
+
 ## Jouer
 
 - **Sur le même écran** : jusqu'à 4 joueurs en écran partagé. Chaque joueur rejoint en appuyant sur A (manette), Espace (clavier ZQSD/WASD) ou Entrée (flèches).
 - **En ligne** : jusqu'à 6 joueurs. Un joueur crée une salle et partage le code ou le lien, les autres le saisissent. Les appareils se connectent directement (WebRTC via [PeerJS](https://peerjs.com)), il n'y a pas de serveur de jeu à héberger.
 - **Manettes Bluetooth** : appairez la manette à l'appareil, puis appuyez sur un de ses boutons dans le jeu. Xbox, PlayStation et Switch Pro fonctionnent dans Chrome, Edge et Firefox (API Gamepad). Les vibrations sont utilisées quand la manette les gère.
+- **Commandes du football et de la baston** : la liste complète est dans le menu Pause, avec les noms PlayStation, Xbox, clavier ou tactile (`src/controls.js`).
 - **Mobile** : joystick et boutons tactiles à l'écran.
-- **Hors ligne** : après une première visite avec Internet, le jeu reste dans le navigateur (service worker `sw.js`). Sans connexion, la partie sur le même écran marche (manettes, clavier, tactile, karts de l'ordinateur) ; seul le jeu en ligne demande Internet. Sur mobile, « Ajouter à l'écran d'accueil » l'installe comme une appli.
+- **Hors ligne** : après une première visite, les huit jeux marchent sans Internet, en solo ou à plusieurs sur un écran. Le menu montre l'avancement du téléchargement (environ 12 Mo), qui reprend où il s'est arrêté et ne démarre pas seul en mode économie de données. Seul le jeu en ligne a besoin d'une connexion.
 - **Quartiers réels** : les circuits « Anosy », « Mahamasina », « Ivato » et « Ambohidratrimo » (carte réelle) utilisent les vrais bâtiments, rues, lac et arbres du quartier, extraits d'un modèle 3D terraprinter.com (`assets/real/*.bin`). Ivato et Ambohidratrimo ont le vrai relief : les karts montent et descendent, ralentissent en côte et accélèrent en descente. Données © contributeurs OpenStreetMap, licence ODbL.
 - **Solo** : course contre l'ordinateur (quatre réglages de difficulté, étoiles), 5 championnats, contre-la-montre avec médailles et fantôme de votre record.
-- **Football** : à 5, à 7 ou à 11, contre l'ordinateur, ensemble ou les uns contre les autres. Règles simplifiées (ni hors-jeu ni fautes). Solo, écran partagé et en ligne.
-- **Baston** : 2 à 4 combattants, enchaînements, parade, attaque spéciale. Solo, écran partagé et en ligne (jusqu'à 6).
+- **Football** : à 5, à 7 ou à 11, contre l'ordinateur, ensemble ou les uns contre les autres. Règles simplifiées (ni hors-jeu ni fautes). Passe courte, profondeur, centre, tir enroulé, lob, feintes, pressing, charge, tacle et sortie du gardien. Solo, écran partagé et en ligne.
+- **Baston** : 2 à 4 combattants. Garde, poing, pied et projection : les frappes battent les projections, les projections battent les contres, les contres battent les frappes. Coups hauts, moyens et bas, pas de côté, relevées, jauge. Solo, écran partagé et en ligne (jusqu'à 6).
 - **Tennis** : simple ou double sur la terre battue d'Antsirabe, en 2, 3 ou 6 jeux gagnants. Solo, écran partagé et en ligne.
 - **Moto** : course sur les mêmes circuits, au milieu des taxis. Trois motos, roue arrière, frôlements. Solo, écran partagé et en ligne.
 - **BMX** : descente des escaliers de Fianarantsoa, avec tremplins, rampes à glisser et figures. Solo, écran partagé et en ligne.
 - **Progression** (gardée sur l'appareil) : XP, niveaux, défis du jour, badges, 7 voitures originales et 6 couleurs à débloquer.
 - **Circuits sur carte réelle avec relief** : Fenoarivo et Ambohidratrimo est viennent de tuiles GLB géolocalisées (`tools/glb_export.py`).
 - **Rendu** : personnages réalistes animés (CC0), asphalte, pelouse et arbres d'après photos (CC0 et CC BY 4.0, voir `assets/human/LICENCE.md` et `assets/nature/LICENCE.md`), glissières, traces de pneus, fumée, flou de vitesse.
-- **Pédales progressives** : gâchettes RT (accélérer) et LT (freiner), B dérape. Les voitures se touchent et se poussent.
+- **Conduite à la manette** : RT ou A accélère, LT ou B freine, RB saute puis dérape (trois paliers d'étincelles, turbo au relâchement), LB ou X utilise l'objet, Y regarde derrière. Les gâchettes sont progressives. Les voitures se touchent et se poussent.
+- **Objets** : tirage d'une seconde après une boîte. La noix voanio part dans la direction du kart, rebondit sur les bords et se lance aussi en arrière en regardant derrière soi.
 - **Véhicules** (course) : Kart, Taxi de Tana, GT sport, 4x4 brousse, Monoplace, chacun avec sa vitesse, son freinage et son adhérence. La GT utilise le modèle « Car Concept » (CC BY 4.0, voir `assets/cars/LICENCE.md`).
 - **Conduite** : Arcade, ou Simulation (adhérence limitée des pneus, freinage avant les virages, sous-virage, frein à main, boîte automatique à rapports). Ce n'est pas un simulateur du niveau d'Assetto Corsa.
 - **Caméra** : vues Poursuite, Proche, Large, Pilote (cockpit) et Dessus, avec réglage de la distance, de la hauteur et du champ de vision (menu et pause). En course : bouton « Vue », touche V (ZQSD) ou O (flèches), bouton Select/Back de la manette. En écran partagé, chaque joueur change sa propre vue.
-- **Application (PWA)** : installable (bouton au menu, ou « Sur l’écran d’accueil » sur iPhone), jouable hors ligne sur un écran, démarre depuis le cache si la connexion est trop faible, écran maintenu allumé en course.
+- **Application (PWA)** : installable (bouton au menu, ou « Sur l’écran d’accueil » sur iPhone), avec des raccourcis vers les jeux. Une mise à jour ne télécharge que les fichiers modifiés et n'interrompt jamais une partie. L'écran reste allumé pendant le jeu.
 - **Style graphique** : Auto (choisi selon l'appareil), Réaliste, Low poly, Cartoon, Cyberpunk, Cubes, Course réaliste, Ultra réaliste. La résolution s'ajuste toute seule pour rester fluide. Les ciels photo (HDRI) viennent de Poly Haven, licence CC0, via le paquet @pmndrs/assets (`assets/hdri`).
 - **Vos photos dans le jeu** : « 📷 Visage » met une photo de visage sur le personnage et sur le pilote du kart ; « 🚗 Voiture » transforme la photo d'une voiture en décoration et couleur du kart. En local la photo reste sur l'appareil ; en ligne elle n'est envoyée qu'aux joueurs de la salle.
 
@@ -62,8 +70,8 @@ Chaque jeu se joue avec plusieurs règles, à choisir au menu ou dans la salle e
 - **Course** : accélérez juste avant le feu vert pour un départ canon. Un dérapage tenu donne un turbo de plus en plus long (trois niveaux d'étincelles). Restez derrière une voiture pour profiter de l'aspiration. Sur un tremplin, B en l'air fait une figure et donne un turbo à la réception. Objets : turbo, triple turbo, akondro, voanio, zébu (il charge la voiture de devant) et lamba (bouclier). Les tremplins, l'aspiration et le départ canon sont coupés en contre-la-montre, pour que les temps restent comparables.
 - **Plateformes** : X donne un élan, dix pièces donnent un sprint de 3 secondes.
 - **Aventure** : la boussole montre le fragment le plus proche, les mangues rendent un cœur.
-- **Football** : A court pour une passe, A tenu pour une passe en profondeur. Sprint appuyé deux fois : feinte. Le stick juste après le tir donne de l'effet. Chaque but est revu au ralenti.
-- **Baston** : B et une direction pour esquiver, B au dernier moment pour une parade parfaite qui ouvre la garde adverse. De près, avancer et frapper projette un adversaire qui pare.
+- **Football** : à 5, à 7 ou à 11, contre l'ordinateur, ensemble ou les uns contre les autres. Règles simplifiées (ni hors-jeu ni fautes). Passe courte, profondeur, centre, tir enroulé, lob, feintes, pressing, charge, tacle et sortie du gardien. Solo, écran partagé et en ligne.
+- **Baston** : 2 à 4 combattants. Garde, poing, pied et projection : les frappes battent les projections, les projections battent les contres, les contres battent les frappes. Coups hauts, moyens et bas, pas de côté, relevées, jauge. Solo, écran partagé et en ligne (jusqu'à 6).
 
 - **Tennis** : A lifte, X frappe à plat, B coupe la balle. Appuyez avant que la balle arrive : plus la préparation est longue, plus le coup est puissant. Le stick vise pendant la préparation. B vers le fond : lob, B vers soi : amorti. Au service, A lance la balle, puis A au plus haut.
 
@@ -84,7 +92,9 @@ Heure dorée, rues pavées, maisons à balcons, jacarandas, lanternes et colline
 
 ## Lancer en local
 
-Aucune étape de build : ce sont des fichiers statiques (three.js et PeerJS sont chargés depuis jsDelivr).
+Aucune étape de build : ce sont des fichiers statiques. three.js, PeerJS et les polices sont dans le dépôt (`lib/`, `assets/fonts/`), rien n'est chargé d'un autre site.
+
+La liste des fichiers gardés hors ligne est dans `sw.js`. Netlify la refait à chaque déploiement ; en local, lancez `node tools/offline.mjs` après une modification.
 
 ```
 python3 -m http.server 8080

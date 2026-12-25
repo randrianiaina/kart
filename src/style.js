@@ -3,6 +3,7 @@
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import * as THREE from 'three';
 import { goldenHour } from './ultra.js';
+import { dressMaterial, airy, setAir, fxTier, gpuClass, SunBeams, KeepDepth } from './light.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -19,12 +20,12 @@ for (const fn of ['rotateX', 'rotateY', 'rotateZ', 'translate', 'scale']) {
 
 export const STYLES = {
   auto: { name: 'Auto', hint: '' },
-  realistic: { name: 'Réaliste', hint: 'Vrai ciel photo, relief des matériaux, herbe et feuillage détaillés.', hdri: 'sky', photoSky: 0xc7d6e2 },
+  realistic: { name: 'Réaliste', hint: 'Vrai ciel photo, relief des matériaux, herbe et feuillage détaillés.', hdri: 'sky', photoSky: 0xc7d6e2, bloom: [0.16, 0.5, 0.95], ao: true, smaa: true, grade: 0.45, plain: true, sun: 5.2, hdriLevel: 0.3, hemi: 0.75 },
   lowpoly: { name: 'Low poly', hint: 'Formes à facettes, couleurs douces.', lowpoly: true, flat: true, sat: 0.75, toon: 5, sky: 0xbfe3f2, hemi: 1.7 },
   cartoon: { name: 'Cartoon', hint: 'Couleurs vives et ombres franches, façon jeu de plateforme.', toon: 3, sat: 1.35, sky: 0x6ec9ff, sun: 3.2, hemi: 1.6 },
   cyberpunk: { name: 'Cyberpunk', hint: 'Nuit de néons et reflets mouillés.', night: true, hdri: 'night', hdriLevel: 0.6, bloom: [0.85, 0.45, 0.72], sky: 0x0b0820, fog: 0.009, sat: 1.25 },
   voxel: { name: 'Cubes', hint: 'Rendu pixelisé à gros blocs.', pixel: 0.28, flat: true, toon: 6, lowpoly: true, sat: 1.15 },
-  racing: { name: 'Course réaliste', hint: 'Soleil de fin de journée, reflets et éclat sur la carrosserie.', bloom: [0.35, 0.4, 0.85], sun: 3.4, warm: true, shadow: 4096, smaa: true, hdri: 'sunset', photoSky: 0xd9b48f },
+  racing: { name: 'Course réaliste', hint: 'Soleil de fin de journée, reflets et éclat sur la carrosserie.', bloom: [0.35, 0.4, 0.85], sun: 3.4, warm: true, shadow: 4096, smaa: true, ao: true, dome: true },
   ultra: { name: 'Ultra réaliste', hint: 'Heure dorée, rues pavées, maisons à balcons et lanternes, avec son propre affichage. Demande une carte graphique récente.', bloom: [0.34, 0.55, 0.86], ao: true, warm: true, golden: true, shadow: 4096, smaa: true, ratio: 1.5 },
 };
 
@@ -33,13 +34,9 @@ export const STYLES = {
 let autoPick = null;
 export function autoStyle(renderer, mobile) {
   if (autoPick) return autoPick;
-  let gpu = '';
-  try { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'); gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch (e) {}
-  const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4;
-  const weak = /swiftshader|llvmpipe|software|mali-[gt]?[0-7]\d?\b|adreno \(tm\) [1-5]\d\d|powervr|intel\(r\) hd graphics [2-5]/i.test(gpu);
-  const strong = /nvidia|geforce|rtx|radeon rx|apple m[1-9]|adreno \(tm\) [7-9]\d\d/i.test(gpu);
+  const cores = navigator.hardwareConcurrency || 4, strong = gpuClass(renderer) === 'strong';
   // always a realistic look; slow devices keep up thanks to the dynamic resolution
-  autoPick = !mobile && !weak && strong && cores >= 8 ? 'ultra' : 'realistic';
+  autoPick = !mobile && strong && cores >= 8 ? 'ultra' : 'realistic';
   return autoPick;
 }
 export const resolveStyle = (id, renderer, mobile) => (id === 'auto' || !STYLES[id] ? autoStyle(renderer, mobile) : id);
@@ -59,7 +56,7 @@ function loadSky(renderer, name) {
 function toonify(mat, steps) {
   if (mat.userData.toon === steps) return;
   mat.userData.toon = steps;
-  const prev = mat.onBeforeCompile;
+  const prev = mat.onBeforeCompile, key = mat.customProgramCacheKey === THREE.Material.prototype.customProgramCacheKey ? null : mat.customProgramCacheKey.bind(mat);
   mat.onBeforeCompile = (shader, r) => {
     if (prev) prev(shader, r);
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
@@ -68,7 +65,7 @@ function toonify(mat, steps) {
         outgoingLight *= q / max(l, 1e-4); }
       #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'toon' + steps + (mat.userData.macro ? 'm' : '');
+  mat.customProgramCacheKey = () => `toon${steps}|${key ? key() : ''}`; // a material keeps its own shader
   mat.needsUpdate = true;
 }
 function saturate(color, k) { const h = {}; color.getHSL(h); color.setHSL(h.h, Math.min(1, h.s * k), h.l); }
@@ -113,16 +110,16 @@ export function applyStyle(scene, renderer, id) {
     if (st.night && (o.userData.sky || o.userData.cloud)) o.visible = false; // no sun or clouds at night
     if (st.night && o.isPoints) o.material.opacity *= 0.3;
   });
-  if (st.golden) goldenHour(scene, renderer, scene.userData.moodId);
+  if (st.golden || st.dome) goldenHour(scene, renderer, scene.userData.moodId);
   if (st.night) scene.environmentIntensity = 0.25;
-  styleObject(scene, id);
+  styleObject(scene, id); setAir(scene, id);
   // cyberpunk: a few coloured lights that follow the action
   if (st.night && !scene.userData.neon) {
     const g = new THREE.Group();
     [[0xff3cac, -8], [0x2de2e6, 8]].forEach(([c, x]) => { const l = new THREE.PointLight(c, 28, 36, 1.6); l.position.set(x, 6, 0); g.add(l); });
     scene.add(g); scene.userData.neon = g;
   }
-  renderer.toneMappingExposure = st.golden ? 1.08 : st.photoSky ? 0.9 : 0.92;
+  renderer.toneMappingExposure = st.golden ? 1.08 : st.dome ? 0.96 : st.photoSky ? 1 : 0.92;
   // real sky light and reflections; the two most realistic styles also show the photo sky
   if (st.hdri) loadSky(renderer, st.hdri).then(({ raw, env }) => {
     if (scene.userData.style !== id) return;
@@ -160,6 +157,7 @@ export function styleObject(root, id) {
       if (st.pixel && m.map) { m.map.magFilter = THREE.NearestFilter; m.map.minFilter = THREE.NearestFilter; m.map.needsUpdate = true; }
       if (st.night) {
         // wet streets: shiny dark surfaces; coloured objects glow a little
+        if (airy(id)) dressMaterial(m); if (m.userData.water) continue;
         if (m.userData.bright) { m.color.multiplyScalar(1.5); m.roughness = Math.min(m.roughness, 0.6); continue; } // floodlit: a match must stay readable
         if (m.vertexColors && m.emissiveIntensity > 0.8) { m.emissiveIntensity = 0.55; m.color.multiplyScalar(0.3); continue; } // street lamps: the night bloom does the rest
         const h = {}; m.color.getHSL(h);
@@ -167,6 +165,7 @@ export function styleObject(root, id) {
         else { m.color.multiplyScalar(0.3); m.roughness = Math.min(m.roughness, 0.35); m.metalness = Math.max(m.metalness, 0.3); }
       }
       if (st.warm && m.metalness > 0.3) m.roughness = Math.min(m.roughness, 0.25);
+      if (airy(id)) dressMaterial(m); else if (m.userData.water) m.roughness = 0.6; // drawn styles: no mirror-like glare
     }
   });
 }
@@ -186,17 +185,20 @@ void main(){ vec2 d=vUv-vec2(.5,.52); float r=length(d*vec2(1.,.8)); vec3 c=text
 // Post-processing chain for a single full-screen view (bloom, ambient occlusion, anti-aliasing).
 export function makeComposer(renderer, scene, camera, id, w, h) {
   const st = STYLES[id] || STYLES.realistic;
-  if (!st.bloom && !st.ao && !st.smaa) return null;
-  const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: st.ao && !matchMedia('(pointer:coarse)').matches ? 0 : 4 }));
+  const phone = matchMedia('(pointer:coarse)').matches, tier = fxTier(renderer); if (!st.bloom && !st.ao && !st.smaa) return null; if (st.plain && !tier) return null;
+  const ao_ = st.ao && !phone && tier > 1, beams = tier > 0 && !phone && scene.userData.beams ? new SunBeams(scene, camera, w, h) : null; // both too heavy for phones
+  const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: ao_ ? 0 : 4 }));
+  // each of the two pictures keeps its own depth (a clone would share it)
+  if (beams) { const p = renderer.getPixelRatio(); for (const t of [comp.renderTarget1, comp.renderTarget2]) t.depthTexture = new THREE.DepthTexture(Math.round(w * p), Math.round(h * p), THREE.UnsignedIntType); }
   comp.addPass(new RenderPass(scene, camera));
-  const ao_ = st.ao && !matchMedia('(pointer:coarse)').matches; // too heavy for phones
+  if (beams) comp.addPass(new KeepDepth(beams)), comp.addPass(beams); // right after the scene: the other passes write over its depth
   if (ao_) { const ao = new GTAOPass(scene, camera, w, h); ao.output = GTAOPass.OUTPUT.Default; ao.blendIntensity = st.golden ? 0.8 : 1; comp.addPass(ao);
     // leaves are cut-out cards: the occlusion pass would shade their invisible corners
-    const hide = ao.overrideVisibility.bind(ao); ao.overrideVisibility = () => { hide(); scene.traverse((o) => { if (o.userData.noAO || o.userData.noCast && o.material && (o.material.transparent || o.material.alphaTest)) { if (!ao._visibilityCache.has(o)) ao._visibilityCache.set(o, o.visible); o.visible = false; } }); }; }
+    const hide = ao.overrideVisibility.bind(ao); ao.overrideVisibility = () => { hide(); scene.traverse((o) => { if (o.isSprite || o.userData.noAO || o.userData.noCast && o.material && (o.material.transparent || o.material.alphaTest)) { if (!ao._visibilityCache.has(o)) ao._visibilityCache.set(o, o.visible); o.visible = false; } }); }; }
   if (st.bloom) comp.addPass(new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), ...st.bloom));
   comp.addPass(new OutputPass());
   if (st.smaa && ao_) comp.addPass(new SMAAPass(w * renderer.getPixelRatio(), h * renderer.getPixelRatio()));
-  if (!st.night && !st.toon && !st.flat) { const f = new ShaderPass(FINAL); comp.addPass(f); comp.final = f.uniforms; if (st.golden) f.uniforms.uWarm.value = 0.8 * (scene.userData.mood || { warm: 1 }).warm; }
+  if (!st.night && !st.toon && !st.flat) { const f = new ShaderPass(FINAL); comp.addPass(f); comp.final = f.uniforms; if (st.grade != null) f.uniforms.uGrade.value = st.grade; if (st.golden) f.uniforms.uWarm.value = 0.8 * (scene.userData.mood || { warm: 1 }).warm; }
   return comp;
 }
 

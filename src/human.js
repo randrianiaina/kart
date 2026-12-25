@@ -1,6 +1,7 @@
 // Realistic people: two scanned-looking bodies, real recorded movements, and clothes painted on the
 // body by the shader (any kit colour, sleeves, socks, shirt number, face photo) without extra meshes.
 // Falls back to the simple characters of gfx.js when the files are not loaded.
+import { SKIN } from './light.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -97,6 +98,8 @@ function dress(src, o) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + PARS_V).replace('#include <begin_vertex>', '#include <begin_vertex>' + MAIN_V);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + PARS_F).replace('#include <map_fragment>', '#include <map_fragment>' + MAIN_F)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif(cloth>.5) roughnessFactor=.88; if(soft>.5) roughnessFactor=.35;')
+      
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + SKIN('cloth<.5&&soft<.5'))
       .replace('#include <normal_fragment_maps>', 'vec3 plainN=normal;\n#include <normal_fragment_maps>\nif(cloth>.5) normal=normalize(mix(normal,plainN,.72));');
   };
   m.customProgramCacheKey = () => 'human' + (o.lod ? 1 : 0);

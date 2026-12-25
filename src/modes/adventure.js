@@ -1,5 +1,6 @@
 // Co-op adventure on an island near Tana: find the 12 fragments together, then open the temple.
 // The host decides who picked what and runs the bugs; everyone else just sends requests.
+import { waterMaterial, mirrorSurface } from '../light.js';
 import { natureReady, plantTrees, islandGround, wind } from '../nature.js';
 import { THREE, MOBILE, makeTag, sceneWithSky, followSun, enableShadows, tex, makeCharacter, animateCharacter, makeHouse, makeLabel, makeCrystal, makeBug, blobGeo, rng, glow, COLORS, RoundedBoxGeometry } from '../gfx.js';
 import { newBody, stepBody } from '../char.js';
@@ -28,6 +29,12 @@ export default class Adventure {
     enableShadows(this.scene);
   }
 
+  // the depth of the sea comes from the shape of the island, so that the bed shows near the beaches
+  seaMaterial() {
+    const S = 160, d = new Uint8Array(S * S * 4); for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const k = (j * S + i) * 4; d[k] = Math.max(0, Math.min(255, (0.4 - H((i / (S - 1) - 0.5) * 300, (j / (S - 1) - 0.5) * 300)) * 40)); d[k + 3] = 255; }
+    const t = new THREE.DataTexture(d, S, S); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
+    return waterMaterial({ key: 'isle', bed: 0xe0c795, deep: 0x0d4c5c, ripple: 1.1, clear: 0.7, uniforms: { uDep: { value: t } }, pars: 'uniform sampler2D uDep;', depth: 'mix(texture2D(uDep,clamp(w.xz/300.+.5,0.,1.)).r*6.4,7.,smoothstep(146.,150.,max(abs(w.x),abs(w.z))))' });
+  }
   build() {
     const sc = this.scene, r = this.r;
     // terrain with sand, grass and red laterite
@@ -39,7 +46,7 @@ export default class Adventure {
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
     const st = tex.stone(); st.repeat.set(60, 60);
     const land = new THREE.Mesh(g, natureReady() ? islandGround() : new THREE.MeshStandardMaterial({ vertexColors: true, map: st, roughness: 0.95 })); land.userData.noCast = true; sc.add(land);
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x2a6f8f, metalness: 0.85, roughness: 0.12, transparent: true, opacity: 0.92 }));
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), this.seaMaterial()); mirrorSurface(sc, sea, 0.4); sea.userData.noCast = true;
     sea.position.y = 0.4; sc.add(sea);
     const solid = (x, z, w, d, h, mat, y0) => {
       const y = y0 ?? Math.min(H(x - w / 2, z - d / 2), H(x + w / 2, z + d / 2), H(x, z)) - 0.3;

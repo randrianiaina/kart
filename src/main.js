@@ -1,6 +1,7 @@
 // Tana Rush: menus, lobbies (local split-screen or online), game loop and networking glue.
 import { THREE, makeRenderer, PLAYER_COLORS, MOBILE, followSun } from './gfx.js';
-import { Input } from './input.js';
+import { Input, RAW_MODES } from './input.js';
+import { isPS, listHTML } from './controls.js';
 import { hostRoom, joinRoom, makeCode } from './net.js';
 import { Host, Guest } from './sync.js';
 import { askPhoto, safePhoto } from './photo.js';
@@ -20,6 +21,8 @@ import Platform from './modes/platform.js';
 import Adventure from './modes/adventure.js';
 import { setUltra } from './ultra.js';
 import { cullFar } from './batch.js';
+import { renderMirror, U as AIR, QUALITY, quality, setQuality, stepDown, fxTier, phoneShadows } from './light.js';
+import { startOffline } from './offline.js';
 import { HUD } from './hud.js';
 import Foot, { SIZES } from './modes/foot.js';
 import Fight from './modes/fight.js';
@@ -94,6 +97,8 @@ function renderStyles() {
     renderStyles();
     if (game && game.attract) { game.dispose(); game = null; startAttract(); }
   }));
+  $('fxq').innerHTML = Object.entries(QUALITY).map(([k, n]) => `<button type="button" role="radio" aria-checked="${k === quality()}" class="${k === quality() ? 'on' : ''}" data-fx="${k}">${n}</button>`).join('');
+  $('fxq').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { setQuality(b.dataset.fx); renderStyles(); if (game && game.attract) { game.dispose(); game = null; startAttract(); } }));
 }
 renderStyles();
 // circuit choice (kart mode only); the race behind the menu shows the chosen circuit
@@ -375,12 +380,14 @@ function startGame(cfg) {
   if (game) game.dispose();
   game = new Game(cfg);
   show(null);
-  touchLabels(cfg.mode); $('touch').classList.toggle('on', MOBILE || cfg.players.some((p) => p.dev === 'touch'));
+  input.layout = !cfg.attract && RAW_MODES.includes(cfg.mode) ? cfg.mode : null; input.touchR = 0; touchLabels(cfg.mode); $('touch').classList.toggle('on', MOBILE || cfg.players.some((p) => p.dev === 'touch'));
 }
 // what each button does, written on it
 const TOUCH = { kart: ['Gaz', 'Déraper', 'Objet'], moto: ['Gaz', 'Cabrer', 'Turbo'], bmx: ['Sauter', 'Frein', 'Figure'], platform: ['Sauter', 'Courir', 'Élan'], adventure: ['Sauter', 'Courir', 'Élan'], foot: ['Passe', 'Sprint', 'Tir'], fight: ['Sauter', 'Parer', 'Frapper'], tennis: ['Lifté', 'Coupé', 'À plat'] };
-function touchLabels(mode) { const L = TOUCH[mode]; ['a', 'b', 'c'].forEach((k, i) => { const b = document.querySelector(`#touch [data-k=${k}]`); if (b && L) b.innerHTML = `<span>${L[i]}</span>`; }); }
-function endGame() { if (game) game.dispose(); game = null; $('hud').innerHTML = ''; $('count').classList.remove('on'); $('go').classList.remove('on'); sfx.silence(); startAttract(); }
+// football and brawl: six buttons, in the order they are drawn
+const TOUCH6 = { foot: [['L1', 'Changer'], ['N', 'Profondeur'], ['E', 'Centre, tacle'], ['R2', 'Sprint'], ['W', 'Tir'], ['S', 'Passe, presser']], fight: [['R1', 'Spécial'], ['S', 'Projeter'], ['L1', 'Coup lourd'], ['W', 'Garde'], ['E', 'Pied'], ['N', 'Poing']] };
+function touchLabels(mode) { const six = TOUCH6[mode]; $('touch').classList.toggle('six', !!six); if (six) document.querySelectorAll('#touch [data-r]').forEach((b, i) => { b.dataset.r = six[i][0]; b.innerHTML = `<span>${six[i][1]}</span>`; }); const L = TOUCH[mode]; ['a', 'b', 'c'].forEach((k, i) => { const b = document.querySelector(`#touch [data-k=${k}]`); if (b && L) b.innerHTML = `<span>${L[i]}</span>`; }); }
+function endGame() { input.layout = null; if (game) game.dispose(); game = null; $('hud').innerHTML = ''; $('count').classList.remove('on'); $('go').classList.remove('on'); sfx.silence(); startAttract(); }
 
 /* ---------- attract mode: a race between computer drivers behind the menu ---------- */
 let artTried = false;
@@ -425,6 +432,7 @@ class Game {
       toast, rumble: (p, s, ms) => p && p.dev && input.rumble(p.dev, s, ms),
       // what the player holds, for the controls shown on screen
       device: (p) => (p.dev === 'kb2' ? 'kb2' : p.dev === 'kb1' ? 'kb1' : p.dev === 'touch' || (MOBILE && !input.pads().length) ? 'touch' : (p.dev || '').startsWith('gp') || input.pads().length ? 'pad' : 'kb1'),
+      ps: (p) => isPS(input.padId(p.dev)),
       fps: () => this.fps || 0,
       restyle: (o) => styleObject(o, this.style),
     };
@@ -455,7 +463,7 @@ class Game {
     this.onResize = () => this.layout(); addEventListener('resize', this.onResize);
     this.last = performance.now(); this.acc = 0;
     this.raf = requestAnimationFrame((t) => this.loop(t));
-    renderer.shadowMap.enabled = !MOBILE && this.screens.length <= 2;
+    renderer.shadowMap.enabled = (MOBILE ? phoneShadows(renderer) && this.screens.length < 2 : this.screens.length <= 2);
     if (this.solo && this.solo.kind === 'cup') toast(Prog.CUPS[this.solo.cup].name, `Course ${Prog.P.cup.i + 1} sur ${Prog.CUPS[this.solo.cup].tracks.length} : ${TRACKS[this.track].name}`, 3200);
     else if (this.ctx.trial) toast('Contre-la-montre', this.mode.ghost ? 'Battez votre record, rejoué par la voiture transparente.' : 'Trois tours, seul en piste.', 3200);
     else if (!this.attract) { const v = this.ctx.variant, i = variantInfo(cfg.mode, v), first = v === VARIANTS[cfg.mode][0][0]; toast(first ? MODES[cfg.mode].title : i[1], first ? MODES[cfg.mode].goal : i[2], first ? 3200 : 4200); }
@@ -488,6 +496,9 @@ class Game {
     const fps = (P.n * 1000) / (t - P.t0); P.t0 = t; P.n = 0; this.fps = Math.round(fps);
     if (STYLES[this.style].pixel || document.hidden) return;
     let r = this.ratio;
+    if (MOBILE && fps < 32 && r < this.maxRatio * 0.72 && renderer.shadowMap.enabled && quality() !== 'high') { renderer.shadowMap.enabled = false; this.mode.scene.traverse((o) => { if (o.isDirectionalLight) o.castShadow = false; }); }
+    // still slow at a reduced resolution: give up the heaviest effects first
+    if (fps < 38 && r < this.maxRatio * 0.72) { this.slow = (this.slow || 0) + 1; if (this.slow > 1 && stepDown()) { this.slow = 0; r = Math.min(this.maxRatio, r * 1.3); this.ratio = r; renderer.setPixelRatio(r); this.layout(); return; } } else this.slow = 0;
     if (fps < 40) r = Math.max(0.5, r * 0.82); else if (fps > 57) r = Math.min(this.maxRatio, r * 1.1);
     if (Math.abs(r - this.ratio) < 0.02) return;
     this.ratio = r; renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight, false);
@@ -510,7 +521,7 @@ class Game {
   loop(t, back) {
     if (!game || game !== this) return;
     if (!back) this.raf = requestAnimationFrame((tt) => this.loop(tt));
-    const dt = Math.min(0.05, (t - this.last) / 1000); this.last = t;
+    const dt = Math.max(0, Math.min(0.05, (t - this.last) / 1000)); this.last = t;
     this.adapt(t);
     // game clock: advances with frames (paused when the game is paused locally)
     if (this.started && !(this.paused && !this.online)) this.clock += dt; this.started = true;
@@ -589,7 +600,8 @@ class Game {
   }
   draw(cam, x, y, w, h) {
     if (document.hidden) return;
-    cullFar(this.mode.scene, cam);
+    cullFar(this.mode.scene, cam); AIR.fxT.value = this.clock % 3600; if (this.mode.scene.userData.slope) AIR.fxMist.value.y = cam.position.y - 4; // hills: the mist follows the road
+    if (this.comp && fxTier(renderer) > 1 && this.mode.scene.userData.air) renderMirror(renderer, this.mode.scene, cam); else AIR.fxMirOn.value = 0;
     if (this.comp) { renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); this.comp.render(); renderer.setScissorTest(true); return; }
     renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.render(this.mode.scene, cam);
   }
@@ -608,9 +620,16 @@ class Game {
     if (this.views.length === 1) { camSet.view = this.viewIds[i]; saveCam(); renderCamera(); }
     toast('Vue ' + VIEWS[this.viewIds[i]].name, this.views.length > 1 ? this.views[i].name : '', 1200);
   }
+  // football and brawl: the full list of commands, with the names of the device in hand
+  commands() {
+    const box = $('pauseKeys'), on = RAW_MODES.includes(this.modeId), p = this.views[0]; box.hidden = !on; document.querySelector('#pause .panel').classList.toggle('wide', on); if (!on) return;
+    const d = this.ctx.device(p), now = d === 'pad' && this.ctx.ps(p) ? 'ps' : d === 'touch' && !MOBILE ? 'pad' : d;
+    const draw = (dev) => { box.innerHTML = `<div class="tabs" role="tablist" aria-label="Commandes">${[...(MOBILE ? [['touch', 'Écran tactile']] : []), ['ps', 'PlayStation'], ['pad', 'Xbox'], ['kb1', 'Clavier ZQSD'], ['kb2', 'Clavier flèches']].map(([k, t]) => `<button type="button" role="tab" data-dev="${k}" aria-selected="${k === dev}" class="${k === dev ? 'on' : ''}">${t}</button>`).join('')}</div>${dev === 'kb2' ? `<p class="shint">Les chiffres sont ceux du pavé numérique.${this.modeId === 'fight' ? ' Sans pavé, combinez : garde + poing pour projeter, poing + pied pour le coup puissant.' : ''}</p>` : ''}<div class="cmdgrid">${listHTML(this.modeId, dev)}</div>`; box.querySelectorAll('[data-dev]').forEach((b) => b.addEventListener('click', () => draw(b.dataset.dev))); };
+    draw(now);
+  }
   togglePause() {
     this.paused = !this.paused;
-    if (this.paused) { $('pauseHint').textContent = this.online ? 'La partie continue pour les autres joueurs.' : ''; $('restart').hidden = !this.solo || this.solo.kind === 'cup'; show('pause'); } else show(null);
+    if (this.paused) { $('pauseHint').textContent = this.online ? 'La partie continue pour les autres joueurs.' : ''; $('restart').hidden = !this.solo || this.solo.kind === 'cup'; this.commands(); show('pause'); } else show(null);
   }
   showResults(res) {
     $('resTitle').textContent = res.title;
@@ -695,37 +714,12 @@ function lobbyLoop() {
   if (!game || screen) input.endFrame();
 }
 startAttract();
-window.__tr = { get game() { return game; }, THREE }; // handy for debugging in the console
+window.__tr = { get game() { return game; }, THREE, input }; // handy for debugging in the console
 lobbyLoop();
 input.bindTouch($('touch'));
 
-/* ---------- offline play ---------- */
-// A service worker keeps the game in the browser so local play works without a connection.
-function offlineLine(state) {
-  const msg = ({ ready: 'Disponible hors ligne : la partie sur cet écran marche sans Internet.', off: 'Hors ligne : partie sur cet écran uniquement.', none: 'Ce navigateur ne garde pas le jeu hors ligne.', wait: 'Préparation du jeu hors ligne…' })[state];
-  $('offlineMsg').textContent = !navigator.onLine && state !== 'none' ? 'Hors ligne : partie sur cet écran uniquement.' : msg;
-  $('goOnline').classList.toggle('off', !navigator.onLine);
-}
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  offlineLine(navigator.serviceWorker.controller ? 'ready' : 'wait');
-  navigator.serviceWorker.register('sw.js').then((reg) => navigator.serviceWorker.ready).then((reg) => {
-    // hand over every file the page loaded from the CDN (three.js modules, fonts) so they are cached too
-    const warm = () => reg.active && reg.active.postMessage({ warm: performance.getEntriesByType('resource').map((e) => e.name) });
-    navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.ready) offlineLine('ready'); });
-    if (document.readyState === 'complete') setTimeout(warm, 1500); else addEventListener('load', () => setTimeout(warm, 1500));
-  }).catch(() => offlineLine('none'));
-} else offlineLine('none');
-addEventListener('online', () => offlineLine('ready'));
-addEventListener('offline', () => offlineLine('off'));
-
 /* ---------- installed app ---------- */
-const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
-let installPrompt = null;
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; $('install').hidden = false; });
-addEventListener('appinstalled', () => { $('install').hidden = true; toast('Application installée', 'Tana Rush est sur votre écran d’accueil.', 3000); });
-$('install').addEventListener('click', async () => { if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; $('install').hidden = true; });
-const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-$('iosInstall').hidden = !ios || standalone;
+startOffline({ toast, playing: () => document.body.classList.contains('playing'), online: () => !!net || $('online').classList.contains('on') });
 // keep the screen on while playing (a gamepad does not count as touching the screen)
 let wakeLock = null, wakeWanted = false;
 async function keepAwake(on) {
@@ -739,5 +733,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && wa
 new MutationObserver(() => keepAwake(document.body.classList.contains('playing'))).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
 // Invitation links: ?room=CODE opens the join form directly.
+// Shortcuts of the installed app: ?jeu=foot opens the menu on that game.
+const asked = new URLSearchParams(location.search).get('jeu'); if (MODES[asked]) pickMode(asked);
 const room = new URLSearchParams(location.search).get('room');
 if (room) { $('goOnline').click(); $('codeIn').value = room.toUpperCase(); }

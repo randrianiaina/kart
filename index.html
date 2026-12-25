@@ -11,15 +11,11 @@
 <link rel="apple-touch-icon" href="icons/apple-180.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="preconnect" href="https://cdn.jsdelivr.net">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/bricolage-grotesque@5/standard.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree@5/400.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree@5/600.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/figtree@5/700.css">
+<link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="ultra.css">
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" defer></script>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
+<script src="lib/peerjs.min.js" defer></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -76,6 +72,7 @@
       <details class="help"><summary>Votre personnage</summary><div class="cambox" id="whoBox"></div></details>
       <details class="help"><summary>Caméra et vue</summary><div class="cambox"></div></details>
       <div class="stylebox"><p class="slabel">Style graphique</p><div class="styles" id="styles" role="radiogroup" aria-label="Style graphique"></div><p class="shint" id="styleHint"></p></div>
+      <div class="stylebox"><p class="slabel">Effets de lumière</p><div class="styles" id="fxq" role="radiogroup" aria-label="Effets de lumière"></div><p class="shint">Rayons de soleil, reflets et occlusion ambiante. « Auto » s’adapte à la vitesse de l’appareil.</p></div>
       </div>
       <div class="row sticky">
         <button class="btn go" type="button" id="goSolo"><svg><use href="#i-play"/></svg>Jouer en solo</button>
@@ -84,8 +81,9 @@
       </div>
       <div class="foot" id="menuFoot">
       <p class="pads"><svg><use href="#i-pad"/></svg><span id="pads"></span></p>
-      <p class="pads" id="offline"><svg><use href="#i-bolt"/></svg><span id="offlineMsg">Préparation du jeu hors ligne…</span></p>
+      <div class="pads" id="offline"><svg><use href="#i-bolt"/></svg><span id="offlineMsg" role="status">Préparation du jeu hors ligne…</span><div class="offbar" id="offlineBar" role="progressbar" aria-label="Téléchargement du jeu" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div><button class="ibtn" type="button" id="offlineGo" hidden>Télécharger</button></div>
       <button class="btn" type="button" id="install" hidden><svg><use href="#i-play"/></svg>Installer l’application</button>
+      <button class="btn" type="button" id="update" hidden><svg><use href="#i-bolt"/></svg>Installer la mise à jour</button>
       <p class="shint" id="iosInstall" hidden>Sur iPhone ou iPad : touchez Partager, puis « Sur l’écran d’accueil ».</p>
       <button class="ibtn" type="button" id="helpBtn" aria-expanded="false">Commandes et crédits</button>
       <details class="help" id="helpBox">
@@ -97,10 +95,10 @@
           <tr><td>Sauter, accélérer</td><td>A ou RT</td><td>Espace</td><td>Entrée</td></tr>
           <tr><td>Courir, déraper, freiner</td><td>B ou LT</td><td>Maj gauche</td><td>Maj droite</td></tr>
           <tr><td>Objet</td><td>X ou RB</td><td>E</td><td>/ ou :</td></tr>
-          <tr><td>Course</td><td colspan="3">Accélérez au dernier feu rouge pour un départ canon. Suivez une voiture de près pour l’aspiration. En l’air, B ou Maj fait une figure.</td></tr>
+          <tr><td>Course</td><td colspan="3">Manette : A ou RT accélère, B ou LT freine, RB saute et dérape, LB ou X utilise l’objet, Y regarde derrière (C au clavier). Accélérez au dernier feu rouge pour un départ canon. Suivez une voiture de près pour l’aspiration. En l’air, B ou Maj fait une figure.</td></tr>
           <tr><td>Plateformes, aventure</td><td colspan="3">X ou E : élan, qui assomme aussi les bestioles.</td></tr>
-          <tr><td>Football</td><td colspan="3">A : passe, gardé appuyé : passe en profondeur ; sans ballon, change de joueur. X ou E : tir (gardez appuyé), le stick donne de l’effet, ou tacle. B : sprint, deux fois de suite : feinte.</td></tr>
-          <tr><td>Baston</td><td colspan="3">X ou E : frappe, avec une direction pour le pied ou le balayage. B : parade, au dernier moment elle ouvre l’adversaire. B et une direction : esquive. Contre une garde, X vers l’adversaire tout près : projection. A : saut. Jauge pleine : B puis X.</td></tr>
+          <tr><td>Football</td><td colspan="3">Passe courte, profondeur, centre, tir enroulé, lob, feintes, pressing, tacle, sortie du gardien. La liste complète, avec les noms de votre manette, s’affiche dans le menu Pause.</td></tr>
+          <tr><td>Baston</td><td colspan="3">Garde, poing, pied et projection. Les frappes battent les projections, les projections battent les contres, les contres battent les frappes. Liste complète dans le menu Pause.</td></tr>
           <tr><td>Pause</td><td>Start</td><td>Échap</td><td>Retour arrière</td></tr>
         </table>
       <p class="shint">Modèle de la GT : « Car Concept » par Eric Chadwick, © 2024 Darmstadt Graphics Group, CC BY 4.0, allégé. Personnages : Tonio Loewald, animations : Quaternius (CC0). Asphalte : Rob Tuytel, Poly Haven (CC0). Pelouse et feuillages : Babylon.js Assets (CC BY 4.0), modifiés.</p>
@@ -188,12 +186,13 @@
     <div class="panel">
       <h2>Pause</h2>
       <p class="lead" id="pauseHint"></p>
-      <div class="cambox"></div>
       <div class="row">
         <button class="btn go" type="button" id="resume"><svg><use href="#i-play"/></svg>Reprendre</button>
         <button class="btn" type="button" id="restart" hidden>Recommencer</button>
         <button class="btn" type="button" id="quit">Retour au menu</button>
       </div>
+      <div id="pauseKeys" hidden></div>
+      <div class="cambox"></div>
     </div>
   </section>
 
@@ -229,6 +228,7 @@
 <div id="touch" aria-hidden="true">
   <div class="stick"><i></i></div>
   <div class="tbtns"><button data-k="c" aria-label="Objet">✦</button><button data-k="b" aria-label="Déraper ou courir">B</button><button data-k="a" class="big" aria-label="Accélérer ou sauter">A</button></div>
+  <div class="tsix"><button data-r="L1"></button><button data-r="N"></button><button data-r="E"></button><button data-r="R2"></button><button data-r="W"></button><button data-r="S"></button></div>
   <button class="tpause" data-k="start" aria-label="Pause">II</button>
 </div>
 

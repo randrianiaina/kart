@@ -79,7 +79,7 @@ export function pensDraw(m, t) {
 }
 export const pensDots = (m, t) => { const l = m.pens.log[t], n = Math.max(5, m.pens.log[0].length, m.pens.log[1].length); return Array.from({ length: Math.min(n, 8) }, (_, i) => { const v = l[n > 8 ? i + n - 8 : i]; return `<i class="${v == null ? '' : v ? 'ok' : 'no'}"></i>`; }).join(''); };
 export function pensHint(m, p) {
-  const P = m.pens; if (m.call && m.ctx.time() < m.call.until) return m.call.text; const key = { kb1: ['E', 'Espace'], kb2: ['/', 'Entrée'], touch: ['Tir', 'Passe'] }[m.ctx.device ? m.ctx.device(p) : 'pad'] || ['X', 'A'], me = m.ctx.online ? p : null, k = m.men[P.k], g = m.men[P.g], mine = (q) => q && q.human && q.human.local && (!me || q.human === me); if (P.st !== 'aim' && P.st !== 'run') return '';
+  const P = m.pens; if (m.call && m.ctx.time() < m.call.until) return m.call.text; const key = { kb1: ['E', 'Espace'], kb2: ['/', 'Entrée'], touch: ['Tir', 'Passe'] }[m.ctx.device ? m.ctx.device(p) : 'pad'] || (m.ctx.ps && m.ctx.ps(p) ? ['□', '✕'] : ['X', 'A']), me = m.ctx.online ? p : null, k = m.men[P.k], g = m.men[P.g], mine = (q) => q && q.human && q.human.local && (!me || q.human === me); if (P.st !== 'aim' && P.st !== 'run') return '';
   const name = (q) => (m.humans.length > 1 ? `${q.human.name} : ` : ''); if (mine(k) && P.st === 'aim') return `${name(k)}${name(k) ? 'v' : 'V'}isez, tenez ${key[0]} pour la puissance, relâchez pour tirer`; if (mine(g)) return `${name(g)}${name(g) ? 'u' : 'U'}ne direction et ${key[1]} pour plonger`; return '';
 }
 export const pensPack = (m) => { const P = m.pens, q = (v) => Math.round(v * 100) / 100; return [P.log, P.st, P.k, P.g, q(P.aim), q(P.charge), P.spot, P.last]; };
