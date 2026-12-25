@@ -47,7 +47,8 @@ Tout est calculé, sans image à télécharger (`src/light.js`) : bruit procédu
 - **Progression** (gardée sur l'appareil) : XP, niveaux, défis du jour, badges, 7 voitures originales et 6 couleurs à débloquer.
 - **Circuits sur carte réelle avec relief** : Fenoarivo et Ambohidratrimo est viennent de tuiles GLB géolocalisées (`tools/glb_export.py`).
 - **Rendu** : personnages réalistes animés (CC0), asphalte, pelouse et arbres d'après photos (CC0 et CC BY 4.0, voir `assets/human/LICENCE.md` et `assets/nature/LICENCE.md`), glissières, traces de pneus, fumée, flou de vitesse.
-- **Pédales progressives** : gâchettes RT (accélérer) et LT (freiner), B dérape. Les voitures se touchent et se poussent.
+- **Conduite à la manette** : RT ou A accélère, LT ou B freine, RB saute puis dérape (trois paliers d'étincelles, turbo au relâchement), LB ou X utilise l'objet, Y regarde derrière. Les gâchettes sont progressives. Les voitures se touchent et se poussent.
+- **Objets** : tirage d'une seconde après une boîte. La noix voanio part dans la direction du kart, rebondit sur les bords et se lance aussi en arrière en regardant derrière soi.
 - **Véhicules** (course) : Kart, Taxi de Tana, GT sport, 4x4 brousse, Monoplace, chacun avec sa vitesse, son freinage et son adhérence. La GT utilise le modèle « Car Concept » (CC BY 4.0, voir `assets/cars/LICENCE.md`).
 - **Conduite** : Arcade, ou Simulation (adhérence limitée des pneus, freinage avant les virages, sous-virage, frein à main, boîte automatique à rapports). Ce n'est pas un simulateur du niveau d'Assetto Corsa.
 - **Caméra** : vues Poursuite, Proche, Large, Pilote (cockpit) et Dessus, avec réglage de la distance, de la hauteur et du champ de vision (menu et pause). En course : bouton « Vue », touche V (ZQSD) ou O (flèches), bouton Select/Back de la manette. En écran partagé, chaque joueur change sa propre vue.

@@ -20,8 +20,8 @@ const RAW = {
 };
 export const RAW_MODES = Object.keys(RAW);
 const KB = {
-  kb1: { left: ['KeyA', 'KeyQ'], right: ['KeyD'], up: ['KeyW', 'KeyZ'], down: ['KeyS'], a: ['Space'], b: ['ShiftLeft'], c: ['KeyE'], start: ['Escape'], camL: ['KeyJ'], camR: ['KeyL'], view: ['KeyV'] },
-  kb2: { left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], a: ['Enter', 'Numpad0'], b: ['ShiftRight', 'ControlRight'], c: ['Slash', 'Numpad1', 'Period'], view: ['KeyO'], start: ['Backspace'] },
+  kb1: { left: ['KeyA', 'KeyQ'], right: ['KeyD'], up: ['KeyW', 'KeyZ'], down: ['KeyS'], a: ['Space'], b: ['ShiftLeft'], c: ['KeyE'], start: ['Escape'], camL: ['KeyJ'], camR: ['KeyL'], view: ['KeyV'], look: ['KeyC'] },
+  kb2: { left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'], a: ['Enter', 'Numpad0'], b: ['ShiftRight', 'ControlRight'], c: ['Slash', 'Numpad1', 'Period'], view: ['KeyO'], start: ['Backspace'], look: ['Numpad3', 'KeyN'] },
 };
 export const DEVICE_LABEL = { kb1: 'Clavier (ZQSD / WASD)', kb2: 'Clavier (flèches)', touch: 'Écran tactile' };
 
@@ -65,25 +65,25 @@ export class Input {
     if (dev === 'touch') return { r: this.touchR, cx: 0, cy: 0 };
     if (KB[dev]) { const M = RAW[this.layout][dev]; let r = 0; for (const c in M) if (this.down.has(c) || this.tap.has(c)) r |= M[c]; return { r, cx: 0, cy: 0 }; }
     const p = this.pads().find((q) => 'gp' + q.index === dev); if (!p) return { r: 0, cx: 0, cy: 0 };
-    let r = 0; PAD.forEach((b, i) => { const q = p.buttons[i]; if (q && (q.pressed || q.value > 0.4)) r |= b; }); const ax = (v) => (Math.abs(v || 0) < 0.35 ? 0 : v); return { r, cx: ax(p.axes[2]), cy: ax(p.axes[3]) };
+    let r = 0; PAD.forEach((b, i) => { const q = p.buttons[i]; if (q && (q.pressed || q.value > 0.4)) r |= b; }); const ax = (v) => (Math.abs(v || 0) < 0.35 ? 0 : v); return { r, cx: ax(p.axes[2]), cy: ax(p.axes[3]), gas: (p.buttons[7] && p.buttons[7].value) || 0 };
   }
   read(dev) {
-    const o = this.basic(dev); if (!this.layout || !dev) return o; let r = 0, cx = 0, cy = 0;
-    for (const d of dev === 'any' ? this.devices() : [dev]) { const q = this.raw(d); r |= q.r; cx = cx || q.cx; cy = cy || q.cy; }
-    return { x: o.x, y: o.y, start: o.start, view: false, r, cx, cy, a: !!(r & BTN.S), b: !!(r & (BTN.E | BTN.R2)), c: !!(r & BTN.W) };
+    const o = this.basic(dev); if (!this.layout || !dev) return o; let r = 0, cx = 0, cy = 0, gas = 0;
+    for (const d of dev === 'any' ? this.devices() : [dev]) { const q = this.raw(d); r |= q.r; gas = Math.max(gas, q.gas || 0); cx = cx || q.cx; cy = cy || q.cy; }
+    return { x: o.x, y: o.y, start: o.start, view: false, r, cx, cy, gas, a: !!(r & BTN.S), b: !!(r & (BTN.E | BTN.R2)), c: !!(r & BTN.W) };
   }
   basic(dev) {
     if (!dev) return { x: 0, y: 0, a: false, b: false, c: false, start: false };
     if (dev === 'any') { // single-player online: merge every device
       const out = { x: 0, y: 0, a: false, b: false, c: false, start: false };
-      for (const d of this.devices()) { const s = this.basic(d); out.x += s.x; out.y += s.y; out.cx = (out.cx || 0) + (s.cx || 0); out.a ||= s.a; out.b ||= s.b; out.c ||= s.c; out.start ||= s.start; out.view ||= s.view; if (s.pad) { out.gas = Math.max(out.gas || 0, s.gas); out.lt = Math.max(out.lt || 0, s.lt); out.a0 ||= s.a0; out.b0 ||= s.b0; out.pad ||= s.gas > 0.03 || s.lt > 0.03 || s.a0 || s.b0 || Math.abs(s.x) > 0.2; } }
+      for (const d of this.devices()) { const s = this.basic(d); out.x += s.x; out.y += s.y; out.cx = (out.cx || 0) + (s.cx || 0); out.a ||= s.a; out.b ||= s.b; out.c ||= s.c; out.start ||= s.start; out.view ||= s.view; out.look ||= s.look; if (s.pad) { out.gas = Math.max(out.gas || 0, s.gas); out.lt = Math.max(out.lt || 0, s.lt); out.a0 ||= s.a0; out.b0 ||= s.b0; out.rb ||= s.rb; out.it ||= s.it; out.pad ||= s.gas > 0.03 || s.lt > 0.03 || s.a0 || s.b0 || s.rb || s.it || Math.abs(s.x) > 0.2; } }
       out.x = Math.max(-1, Math.min(1, out.x)); out.y = Math.max(-1, Math.min(1, out.y));
       return out;
     }
     if (dev === 'touch') return { ...this.touch };
     if (KB[dev]) {
       const k = KB[dev], has = (arr) => arr.some((c) => this.down.has(c) || this.tap.has(c));
-      return { x: (has(k.right) ? 1 : 0) - (has(k.left) ? 1 : 0), y: (has(k.down) ? 1 : 0) - (has(k.up) ? 1 : 0), a: has(k.a), b: has(k.b), c: has(k.c), start: has(k.start), view: !!(k.view && has(k.view)), cx: k.camL ? (has(k.camR) ? 1 : 0) - (has(k.camL) ? 1 : 0) : 0 };
+      return { x: (has(k.right) ? 1 : 0) - (has(k.left) ? 1 : 0), y: (has(k.down) ? 1 : 0) - (has(k.up) ? 1 : 0), a: has(k.a), b: has(k.b), c: has(k.c), start: has(k.start), view: !!(k.view && has(k.view)), look: !!(k.look && has(k.look)), cx: k.camL ? (has(k.camR) ? 1 : 0) - (has(k.camL) ? 1 : 0) : 0 };
     }
     const p = this.pads().find((q) => 'gp' + q.index === dev);
     if (!p) return { x: 0, y: 0, a: false, b: false, c: false, start: false };
@@ -93,7 +93,7 @@ export class Input {
     if (btn(14)) x = -1; if (btn(15)) x = 1; if (btn(12)) y = -1; if (btn(13)) y = 1;
     // A / RT = accelerate or jump, B / LT = brake or drift, X / RB = item or action
     let cx = p.axes[2] || 0; if (Math.abs(cx) < DEAD) cx = 0;
-    return { x, y, a: btn(0) || btn(7), b: btn(1) || btn(6), c: btn(2) || btn(5) || btn(3), start: btn(9), view: btn(8), cx, pad: true, gas: (p.buttons[7] && p.buttons[7].value) || 0, lt: (p.buttons[6] && p.buttons[6].value) || 0, a0: btn(0), b0: btn(1) };
+    return { x, y, a: btn(0) || btn(7), b: btn(1) || btn(6), c: btn(2) || btn(5) || btn(3), start: btn(9), view: btn(8), cx, pad: true, gas: (p.buttons[7] && p.buttons[7].value) || 0, lt: (p.buttons[6] && p.buttons[6].value) || 0, a0: btn(0), b0: btn(1), rb: btn(5), it: btn(4) || btn(2), look: btn(3) };
   }
 
   // the pad a device stands for (any: the first one connected)

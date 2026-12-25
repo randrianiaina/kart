@@ -11,17 +11,17 @@ export const isPS = (id) => /054c|dualsense|dualshock|playstation|^wireless cont
 // dev: pad, ps, kb1 or kb2
 export const names = (mode, dev) => (dev === 'ps' ? PS : (KEYS[mode] && KEYS[mode][dev]) || XB);
 // the other games name their buttons the Xbox way
-const TO_PS = { A: '✕', B: '○', X: '□', Y: '△', LT: 'L2', RT: 'R2', 'LT / RT': 'L2 / R2' };
+const TO_PS = { A: '✕', B: '○', X: '□', Y: '△', LT: 'L2', RT: 'R2', LB: 'L1', RB: 'R1', 'LT / RT': 'L2 / R2' };
 export const toPS = (k) => TO_PS[k] || k;
 
 // the full list, for the help page and the pause menu
 export const LIST = {
   foot: [
     ['En attaque, avec le ballon', [
-      ['Stick G', 'Se déplacer'], ['{R2}', 'Sprinter'], ['{S}', 'Passe courte au sol'], ['{N}', 'Passe en profondeur'], ['{E}', 'Passe en hauteur, centre'], ['{W}', 'Tir, gardé appuyé : plus fort. Près de son but : dégagement'],
+      ['Stick G', 'Se déplacer'], ['{R2}', 'Sprinter, dosé par la gâchette'], ['{S}', 'Passe courte au sol. Gardé appuyé : plus forte'], ['{N}', 'Passe en profondeur'], ['{L1} + {N}', 'Passe lobée en profondeur'], ['{E}', 'Passe en hauteur, centre'], ['{W}', 'Tir, gardé appuyé : plus fort. Près de son but : dégagement'],
       ['{R1} + {W}', 'Tir enroulé'], ['{L1} + {W}', 'Lob'], ['{W} puis {S}', 'Feinte de frappe'], ['Stick D', 'Gestes : crochet, roulette vers l’avant, râteau vers l’arrière']]],
     ['En défense, sans le ballon', [
-      ['{L1}', 'Changer de joueur (ou stick D vers un joueur)'], ['{S}', 'Gardé appuyé : presser le porteur'], ['{L2}', 'Gardé appuyé : défense rapprochée'], ['{E}', 'Tacle glissé'], ['{W}', 'Charge à l’épaule, ou dégager un ballon libre'],
+      ['{L1}', 'Changer de joueur (ou stick D vers un joueur)'], ['{S}', 'Gardé appuyé : presser le porteur'], ['{L2}', 'Gardé appuyé : défense rapprochée, coupe les passes'], ['{E}', 'Tacle glissé'], ['{W}', 'Charge à l’épaule, ou dégager un ballon libre'],
       ['{R1}', 'Gardé appuyé : pressing d’un coéquipier'], ['{N}', 'Gardé appuyé : sortie du gardien']]],
   ],
   fight: [

@@ -7,7 +7,7 @@
 // The code ("core") is fetched when the worker is installed. Scenery, characters and skies are
 // fetched by the page (src/offline.js), which shows the progress and can wait.
 /* files:start */
-const VERSION = '882082bbbd';
+const VERSION = '62c560f433';
 const FILES = {
   'assets/cars/gt.glb': ["fcf8492239ed",1249844,0],
   'assets/fonts/bricolage-grotesque-latin-ext-standard-normal.woff2': ["e1a04c169c02",53588,1],
@@ -82,7 +82,7 @@ const FILES = {
   'icons/icon-192.png': ["c5f05d7902a6",5846,1],
   'icons/icon-512.png': ["6635fc8fe578",18770,1],
   'icons/maskable-512.png': ["cb5a4b6cc543",11566,1],
-  'index.html': ["df270301e597",19925,1],
+  'index.html': ["7b177d0af278",20055,1],
   'lib/addons/environments/RoomEnvironment.js': ["85869bdd22f7",3606,1],
   'lib/addons/geometries/RoundedBoxGeometry.js': ["d20aeaf7077c",4625,1],
   'lib/addons/libs/fflate.module.js': ["209a4412eb48",89384,1],
@@ -115,21 +115,22 @@ const FILES = {
   'src/cameras.js': ["6479b7b3dfe8",2909,1],
   'src/char.js': ["a880503db6f4",4597,1],
   'src/clay.js': ["9d5442ea10c3",11016,1],
-  'src/controls.js': ["5a1bde3b14f7",5201,1],
+  'src/controls.js': ["909cbd7de224",5338,1],
   'src/court.js': ["9b2a7578d4fd",8802,1],
   'src/downhill.js': ["fba2ff37a05e",16186,1],
   'src/gfx.js': ["c6a3fbc868c1",38603,1],
-  'src/hud.js': ["2d1af113329c",14999,1],
+  'src/goalnet.js': ["1a6ae747787f",2661,1],
+  'src/hud.js': ["1af69091cdce",15161,1],
   'src/human.js': ["4196929e0dcf",17404,1],
-  'src/input.js': ["488497492ae7",10067,1],
+  'src/input.js': ["05a3471aec72",10357,1],
   'src/karting.js': ["c98c1ba55d73",9929,1],
   'src/light.js': ["56c43ef192cb",21229,1],
   'src/main.js': ["af4ec2a4556e",62340,1],
   'src/modes/adventure.js': ["4706acb2ecde",26472,1],
   'src/modes/bmx.js': ["aeb9fc5c7f0b",20965,1],
   'src/modes/fight.js': ["e71fced54ea7",47045,1],
-  'src/modes/foot.js': ["40543fe1b012",60668,1],
-  'src/modes/kart.js': ["3430d5166cd7",89919,1],
+  'src/modes/foot.js': ["72458129d3cb",63250,1],
+  'src/modes/kart.js': ["0658b99d5bc2",91623,1],
   'src/modes/moto.js': ["bebc8c0cafc2",13602,1],
   'src/modes/platform.js': ["c2b14256d2dd",20769,1],
   'src/modes/tennis.js': ["5a24098e08de",41593,1],
