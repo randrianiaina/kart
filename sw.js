@@ -7,7 +7,7 @@
 // The code ("core") is fetched when the worker is installed. Scenery, characters and skies are
 // fetched by the page (src/offline.js), which shows the progress and can wait.
 /* files:start */
-const VERSION = '62c560f433';
+const VERSION = '48d1bd5ea0';
 const FILES = {
   'assets/cars/gt.glb': ["fcf8492239ed",1249844,0],
   'assets/fonts/bricolage-grotesque-latin-ext-standard-normal.woff2': ["e1a04c169c02",53588,1],
@@ -82,7 +82,7 @@ const FILES = {
   'icons/icon-192.png': ["c5f05d7902a6",5846,1],
   'icons/icon-512.png': ["6635fc8fe578",18770,1],
   'icons/maskable-512.png': ["cb5a4b6cc543",11566,1],
-  'index.html': ["7b177d0af278",20055,1],
+  'index.html': ["0a49318bb9bc",21086,1],
   'lib/addons/environments/RoomEnvironment.js': ["85869bdd22f7",3606,1],
   'lib/addons/geometries/RoundedBoxGeometry.js': ["d20aeaf7077c",4625,1],
   'lib/addons/libs/fflate.module.js': ["209a4412eb48",89384,1],
@@ -136,7 +136,7 @@ const FILES = {
   'src/modes/tennis.js': ["5a24098e08de",41593,1],
   'src/nature.js': ["45625afb4a01",18389,1],
   'src/net.js': ["081b1dbfa446",4270,1],
-  'src/offline.js': ["036c3daaf446",7363,1],
+  'src/offline.js': ["dabe6ae719c9",9558,1],
   'src/pens.js': ["79b4875dfe7d",10600,1],
   'src/photo.js': ["a8f17e3519b1",5499,1],
   'src/progress.js': ["976f9ab5b27a",15071,1],
@@ -151,8 +151,8 @@ const FILES = {
   'src/variants.js': ["ab2990e22a91",2936,1],
   'src/vehicles.js': ["ec82e8dedbf1",31793,1],
   'src/wave.js': ["1714b9e4c0fc",2567,1],
-  'style.css': ["ff0d1cac7147",30675,1],
-  'ultra.css': ["4bc2c79e0ea5",17057,1],
+  'style.css': ["ae3fb3e59b47",32064,1],
+  'ultra.css': ["2d1d3769abf7",16936,1],
 };
 /* files:end */
 const STORE = 'tana-files';

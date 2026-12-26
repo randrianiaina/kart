@@ -32,7 +32,10 @@ h2{font:800 clamp(28px,4vw,44px)/1 var(--display);font-stretch:80%;letter-spacin
 
 /* menu sits low-left, title above it, like a broadcast opener */
 #menu{flex-direction:column;justify-content:flex-end;padding:clamp(16px,4vw,56px);gap:20px}
-#menu .title{pointer-events:none}
+#menu .title{pointer-events:none;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;width:min(760px,100%)}
+.app{pointer-events:auto;display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex:none}.app [hidden]{display:none}.app .btn,.chip{white-space:nowrap}.app .btn:not(.go){background:var(--ink-glass)}.app .btn{padding:11px 16px;font-size:15px}
+.chip{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 15px;border:1px solid rgba(255,255,255,.28);border-radius:999px;background:var(--ink-glass);color:var(--paper);font:600 14px/1.2 var(--sans);cursor:pointer}.chip::before{content:"";position:absolute;left:0;bottom:0;height:4px;width:var(--pc,0%);background:var(--gold)}.chip svg{width:18px;height:18px;flex:none;color:var(--gold)}.chip.ok svg{color:#6fd08c}.chip:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#appBox{pointer-events:auto;width:min(460px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;padding:22px 24px;border:0;border-radius:22px;background:var(--ink);color:var(--paper)}#appBox::backdrop{background:rgba(8,14,30,.62)}#appBox h2{margin:0 0 10px;font-size:26px}#appBox h3{margin:18px 0 6px;font:800 18px var(--display)}#appBox p{margin:0 0 12px}#appBox ol{margin:0 0 10px;padding-left:22px;line-height:1.5}#appBox .offbar{width:100%;height:8px;margin:0 0 14px}#appBox .offbar[hidden],#appBox [hidden]{display:none}#appClose{margin-top:6px}
 #menu .panel{margin:0;width:min(760px,100%);min-height:0;flex:0 1 auto}
 #menu .title{flex:none}
 
@@ -67,9 +70,8 @@ h2{font:800 clamp(28px,4vw,44px)/1 var(--display);font-stretch:80%;letter-spacin
 #c.pixel{image-rendering:pixelated}
 .pads{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--muted)}
 .btn.off{opacity:.55}
-#install,#update{align-self:flex-start}
-#install[hidden],#update[hidden],#iosInstall[hidden],#offlineGo[hidden],.offbar[hidden]{display:none}
-#offline{flex-wrap:wrap}#offline span{flex:1 1 200px;min-width:0}.offbar{flex:none;width:120px;height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden}.offbar i{display:block;height:100%;width:0;background:var(--gold)}
+
+.offbar{flex:none;width:120px;height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden}.offbar i{display:block;height:100%;width:0;background:var(--gold)}
 .pads svg{width:20px;height:20px;color:var(--sky);flex:none}
 .help{color:var(--mist);font-size:14px}
 .help summary{cursor:pointer;font-weight:700;color:var(--paper)}
@@ -326,3 +328,4 @@ body:has(#touch.on) .itemslot span{font-size:0;max-width:150px}body:has(#touch.o
 @media (max-width:640px){#touch .tsix{grid-template-columns:repeat(3,58px);gap:7px}#touch .tsix button{width:58px;height:58px}#touch .tsix button span{font-size:10px}}
 #pauseKeys .cmdgrid{columns:2;column-gap:28px;max-height:48vh;overflow:auto;margin:12px 0}.cmds{margin:0 0 14px}.cmds h3{margin:0 0 6px;font:800 17px var(--display);break-after:avoid}.cmds dl{margin:0}.cmds dl>div{display:grid;grid-template-columns:minmax(108px,38%) 1fr;gap:10px;padding:4px 0;border-top:1px solid rgba(128,128,128,.25);break-inside:avoid;font-size:14px;line-height:1.35}.cmds dt{font-weight:800}.cmds dd{margin:0}@media (max-width:720px){#pauseKeys .cmdgrid{columns:1}}
 @media (max-width:640px){body:has(#touch.six.on) .fradar{bottom:auto;top:62px;left:12px;transform:none}}
+@media (max-width:640px){#menu .title{align-items:flex-start}.app .btn{padding:10px 14px;font-size:14px}.chip{padding:8px 13px;font-size:13px}}
