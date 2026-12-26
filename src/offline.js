@@ -14,10 +14,12 @@ function draw() {
   const off = !navigator.onLine, pc = S.total ? Math.floor((S.done / S.total) * 100) : 0, rest = mo(S.total - S.done);
   $('offlineMsg').textContent = S.what === 'none' ? 'Ce navigateur ne garde pas le jeu hors ligne.'
     : S.what === 'ready' ? (off ? 'Hors ligne : tout marche, sauf le jeu en ligne.' : 'Prêt hors ligne : les huit jeux marchent sans Internet, en solo ou à plusieurs sur cet écran.')
-      : off ? `Hors ligne. Téléchargement arrêté à ${pc} %, il reprendra avec la connexion.`
+      : off ? `Hors ligne. Téléchargement arrêté à ${pc} %, il reprendra avec la connexion.`
         : S.what === 'ask' ? `Pour jouer sans Internet, il reste ${rest} à télécharger.`
-          : S.what === 'stop' ? `Téléchargement interrompu à ${pc} %. Il reste ${rest}.`
-            : S.what === 'load' ? `Téléchargement pour jouer hors ligne : ${pc} %` : 'Préparation du jeu hors ligne…';
+          : S.what === 'stop' ? `Téléchargement interrompu à ${pc} %. Il reste ${rest}.`
+            : S.what === 'load' ? `Téléchargement pour jouer hors ligne : ${pc} %` : 'Préparation du jeu hors ligne…';
+  const chip = $('offline'); chip.classList.toggle('ok', S.what === 'ready'); chip.querySelector('use').setAttribute('href', S.what === 'ready' ? '#i-check' : '#i-down'); chip.style.setProperty('--pc', S.what === 'load' || S.what === 'stop' ? `${pc}%` : '0%');
+  $('offlineShort').textContent = S.what === 'none' ? 'Hors ligne indisponible' : S.what === 'ready' ? (off ? 'Vous jouez hors ligne' : 'Prêt hors ligne') : off ? `Hors ligne : ${pc} % gardés` : S.what === 'ask' ? `Télécharger (${rest})` : S.what === 'stop' ? `Interrompu à ${pc} %` : S.what === 'load' ? `Hors ligne : ${pc} %` : 'Hors ligne : préparation…';
   const load = S.what === 'load' || (S.what === 'stop' && !off), bar = $('offlineBar'); bar.hidden = !load; bar.setAttribute('aria-valuenow', pc); bar.firstElementChild.style.width = `${pc}%`;
   const b = $('offlineGo'); b.hidden = off || !(S.what === 'ask' || S.what === 'stop'); b.textContent = S.what === 'ask' ? 'Télécharger' : 'Reprendre';
   $('goOnline').classList.toggle('off', off);
@@ -81,9 +83,25 @@ export function startOffline(h) {
   addEventListener('online', () => { draw(); fill(); }); addEventListener('offline', draw); net.addEventListener?.('change', () => { if (S.what === 'ask') fill(); });
 
   /* ---------- installing ---------- */
-  const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true, ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  let prompt = null; $('iosInstall').hidden = !ios || standalone;
-  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); prompt = e; $('install').hidden = false; });
-  addEventListener('appinstalled', () => { $('install').hidden = true; S.asked = true; fill(); hooks.toast('Application installée', 'Tana Rush est sur votre écran d’accueil.', 3000); });
-  $('install').addEventListener('click', async () => { if (!prompt) return; prompt.prompt(); await prompt.userChoice; prompt = null; $('install').hidden = true; });
+  // The button is always there outside the installed app. Chrome, Edge and Samsung Internet give a
+  // real install window; the other browsers get the steps to follow.
+  const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true, box = $('appBox');
+  const open = () => { $('how').innerHTML = steps().map((t) => `<li>${t}</li>`).join(''); if (!box.open) box.showModal(); };
+  $('install').hidden = standalone; $('howBox').hidden = standalone;
+  addEventListener('appinstalled', () => { window.installPrompt = null; $('install').hidden = true; S.asked = true; fill(); hooks.toast('Application installée', 'Tana Rush est sur votre écran d’accueil.', 3000); });
+  $('install').addEventListener('click', async () => {
+    const p = window.installPrompt; if (!p) { open(); return; } window.installPrompt = null;
+    try { p.prompt(); await p.userChoice; } catch (e) { open(); }
+  });
+  $('offline').addEventListener('click', () => { if (S.what === 'ask') { S.asked = true; fill(); } open(); });
+  $('appClose').addEventListener('click', () => box.close()); box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
+}
+function steps() {
+  const u = navigator.userAgent, ios = /iP(hone|ad|od)/.test(u) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), droid = /Android/.test(u);
+  if (ios) return ['Touchez Partager, le carré avec une flèche vers le haut.', 'Choisissez « Sur l’écran d’accueil ».', 'Touchez « Ajouter ».'];
+  if (droid && /Firefox/.test(u)) return ['Ouvrez le menu ⋮ de Firefox.', 'Choisissez « Ajouter à l’écran d’accueil ».'];
+  if (droid) return ['Ouvrez le menu ⋮ du navigateur.', 'Choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil ».'];
+  if (/Firefox/.test(u)) return ['Firefox sur ordinateur n’installe pas toujours les applications web : ouvrez le jeu dans Chrome ou Edge.', 'Cliquez sur l’icône d’installation, à droite de la barre d’adresse.'];
+  if (/^((?!Chrome|Chromium).)*Safari/.test(u)) return ['Ouvrez le menu Fichier de Safari.', 'Choisissez « Ajouter au Dock ».'];
+  return ['Cliquez sur l’icône d’installation, à droite de la barre d’adresse.', 'Sinon, ouvrez le menu du navigateur et cherchez « Installer Tana Rush ».'];
 }

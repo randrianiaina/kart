@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="ultra.css">
+<script>addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.installPrompt = e; }); // may come before the game has loaded</script>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
 <script src="lib/peerjs.min.js" defer></script>
 </head>
@@ -29,6 +30,8 @@
   <symbol id="i-fist" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><path d="M12 22v-8a4 4 0 0 1 8 0v6-9a4 4 0 0 1 8 0v9-7a4 4 0 0 1 8 0v13c0 9-5 14-13 14S10 35 10 27a5 5 0 0 1 5-5h9a4 4 0 0 1 0 8h-6"/><path d="M41 8l3-3M43 15h4M38 4V1"/></symbol>
   <symbol id="i-pad" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 7h10a5 5 0 0 1 4.8 6.4l-1.2 4A3 3 0 0 1 15.7 18L14 16h-4l-1.7 2a3 3 0 0 1-4.9-.6l-1.2-4A5 5 0 0 1 7 7z"/><path d="M8 10v4M6 12h4"/><circle cx="16" cy="11" r=".6"/><circle cx="18" cy="13" r=".6"/></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4.500 4.500L19 7"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></symbol>
   <symbol id="i-cam" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
   <symbol id="i-car" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 16v-3l2-5h10l4 4h2v4z"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></symbol>
@@ -51,7 +54,12 @@
 <main id="ui">
   <!-- main menu, over a race driven by the computer -->
   <section class="screen on" id="menu">
-    <div class="title"><h1>Tana <br><span class="rush">Rush</span></h1></div>
+    <div class="title"><h1>Tana <br><span class="rush">Rush</span></h1>
+      <div class="app">
+        <button class="btn go" type="button" id="update" hidden><svg><use href="#i-bolt"/></svg>Installer la mise à jour</button>
+        <button class="btn" type="button" id="install" hidden><svg><use href="#i-down"/></svg>Installer l’application</button>
+        <button class="chip" type="button" id="offline" aria-haspopup="dialog"><svg><use href="#i-down"/></svg><span id="offlineShort">Hors ligne : préparation…</span></button>
+      </div></div>
     <div class="panel">
       <p class="lead">Huit jeux dans les rues d’Antananarivo, seul ou à quatre sur le même écran avec des manettes. Tous se jouent aussi en ligne, jusqu’à six.</p>
       <div class="modes" role="radiogroup" aria-label="Jeu">
@@ -81,10 +89,6 @@
       </div>
       <div class="foot" id="menuFoot">
       <p class="pads"><svg><use href="#i-pad"/></svg><span id="pads"></span></p>
-      <div class="pads" id="offline"><svg><use href="#i-bolt"/></svg><span id="offlineMsg" role="status">Préparation du jeu hors ligne…</span><div class="offbar" id="offlineBar" role="progressbar" aria-label="Téléchargement du jeu" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div><button class="ibtn" type="button" id="offlineGo" hidden>Télécharger</button></div>
-      <button class="btn" type="button" id="install" hidden><svg><use href="#i-play"/></svg>Installer l’application</button>
-      <button class="btn" type="button" id="update" hidden><svg><use href="#i-bolt"/></svg>Installer la mise à jour</button>
-      <p class="shint" id="iosInstall" hidden>Sur iPhone ou iPad : touchez Partager, puis « Sur l’écran d’accueil ».</p>
       <button class="ibtn" type="button" id="helpBtn" aria-expanded="false">Commandes et crédits</button>
       <details class="help" id="helpBox">
         <summary>Commandes et manettes</summary>
@@ -208,6 +212,14 @@
       </div>
     </div>
   </section>
+  <!-- installing the game and playing without a connection -->
+  <dialog id="appBox" aria-labelledby="appTitle"><h2 id="appTitle">Application et hors ligne</h2>
+    <p id="offlineMsg" role="status">Préparation du jeu hors ligne…</p>
+    <div class="offbar" id="offlineBar" role="progressbar" aria-label="Téléchargement du jeu" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
+    <button class="btn go" type="button" id="offlineGo" hidden>Télécharger</button>
+    <div id="howBox"><h3>Installer sur cet appareil</h3><ol id="how"></ol><p class="shint">L’application s’ouvre en plein écran depuis l’écran d’accueil. Si elle est déjà installée, ouvrez-la de là.</p></div>
+    <button class="btn" type="button" id="appClose">Fermer</button>
+  </dialog>
 </main>
 
 <div id="photo" role="dialog" aria-modal="true" aria-label="Photo">
